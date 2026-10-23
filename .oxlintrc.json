@@ -36,7 +36,9 @@
           "**/*.css"
         ]
       }
-    ]
+    ],
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/require-post-message-target-origin": "off"
   },
   "ignorePatterns": [
     "dist/**",

@@ -69,7 +69,8 @@ export function timeOp(op: OpCost, ceil: OpCeilings): OpTiming {
 function timePhase(ops: OpCost[], kind: "decode" | "prefill", quant: QuantId, c: Ceilings, dispatches: number, syncs: number): PhasePrediction {
   const timed = ops.map((o) => timeOp(o, ceilingsFor(o.op, kind, quant, c)));
   const roofS = timed.reduce((s, o) => s + o.timeS, 0);
-  const overheadS = (dispatches * c.dispatchUs + syncs * c.syncUs) * 1e-6;
+  // The engine runs in a Web Worker, so its round trip is the one measured in a worker when available.
+  const overheadS = (dispatches * c.dispatchUs + syncs * (c.syncWorkerUs ?? c.syncUs)) * 1e-6;
   return {
     ops: timed,
     roofS,

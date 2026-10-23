@@ -1,0 +1,58 @@
+{
+  "$comment": "Published quality numbers only. Each value applies to the ORIGINAL (bf16) weights of the named model as evaluated by the source; no source publishes results for MLC's q4f16_1/q4f32_1 schemes, so 4-bit configurations have unknown quality unless the user opts into the optimistic assumption in Recommend. Metrics with different settings get different metric ids and are never plotted on one axis.",
+  "metrics": {
+    "mmlu-5shot-base": {
+      "label": "MMLU, 5-shot, base model (developer-reported)",
+      "note": "Accuracy on MMLU with 5 examples, for the pretrained base model behind each instruct model. Reported by each model's developer with their own harness: close in setup but not strictly identical."
+    },
+    "mmlu-5shot-instruct": {
+      "label": "MMLU, 5-shot, instruct model (developer-reported)",
+      "note": "Accuracy on MMLU with 5 examples for the instruction-tuned model, as reported by its developer."
+    },
+    "mmlu-cloze-0shot-instruct": {
+      "label": "MMLU (cloze), 0-shot, instruct model (Hugging Face SmolLM2 evaluation)",
+      "note": "Cloze formulation of MMLU, zero-shot, evaluated with lighteval by the SmolLM2 authors for all models in the row. Not comparable to 5-shot multiple-choice MMLU."
+    },
+    "mmlu-pro-mcf-instruct": {
+      "label": "MMLU-Pro (MCF), instruct model (Hugging Face SmolLM2 evaluation)",
+      "note": "Harder 10-option MMLU-Pro in multiple-choice format, evaluated by the SmolLM2 authors. Not comparable to MMLU."
+    },
+    "mmlu-redux-instruct": {
+      "label": "MMLU-redux, instruct model (Qwen-reported)",
+      "note": "Re-annotated MMLU subset, reported in the Qwen2.5 announcement for the instruct models."
+    }
+  },
+  "entries": [
+    { "model": "qwen2.5-0.5b", "metric": "mmlu-5shot-base", "value": 47.5, "variant": "Qwen2.5-0.5B (base)", "source_url": "https://qwenlm.github.io/blog/qwen2.5-llm/", "retrieved_on": "2026-10-24" },
+    { "model": "qwen2.5-1.5b", "metric": "mmlu-5shot-base", "value": 60.9, "variant": "Qwen2.5-1.5B (base)", "source_url": "https://qwenlm.github.io/blog/qwen2.5-llm/", "retrieved_on": "2026-10-24" },
+    { "model": "qwen2.5-3b", "metric": "mmlu-5shot-base", "value": 65.6, "variant": "Qwen2.5-3B (base)", "source_url": "https://qwenlm.github.io/blog/qwen2.5-llm/", "retrieved_on": "2026-10-24" },
+    { "model": "qwen3-0.6b", "metric": "mmlu-5shot-base", "value": 52.81, "variant": "Qwen3-0.6B-Base (Table 8)", "source_url": "https://arxiv.org/abs/2505.09388", "retrieved_on": "2026-10-24" },
+    { "model": "qwen3-1.7b", "metric": "mmlu-5shot-base", "value": 62.63, "variant": "Qwen3-1.7B-Base (Table 8)", "source_url": "https://arxiv.org/abs/2505.09388", "retrieved_on": "2026-10-24" },
+    { "model": "qwen3-4b", "metric": "mmlu-5shot-base", "value": 72.99, "variant": "Qwen3-4B-Base (Table 7)", "source_url": "https://arxiv.org/abs/2505.09388", "retrieved_on": "2026-10-24" },
+    { "model": "qwen3-30b-a3b", "metric": "mmlu-5shot-base", "value": 81.38, "variant": "Qwen3-30B-A3B-Base (Table 5)", "source_url": "https://arxiv.org/abs/2505.09388", "retrieved_on": "2026-10-24" },
+    { "model": "gemma2-2b", "metric": "mmlu-5shot-base", "value": 51.3, "variant": "Gemma 2 PT 2B, top-1", "source_url": "https://ai.google.dev/gemma/docs/core/model_card_2", "retrieved_on": "2026-10-24" },
+    { "model": "tinyllama-1.1b", "metric": "mmlu-5shot-base", "value": 25.34, "variant": "TinyLlama v1.0 (InstructEval, Table 4); the chat model is fine-tuned from it", "source_url": "https://arxiv.org/abs/2401.02385", "retrieved_on": "2026-10-24" },
+    { "model": "llama3.2-1b", "metric": "mmlu-5shot-instruct", "value": 49.3, "variant": "Llama 3.2 1B Instruct bf16, macro_avg/acc", "source_url": "https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/MODEL_CARD.md", "retrieved_on": "2026-10-24" },
+    { "model": "llama3.2-3b", "metric": "mmlu-5shot-instruct", "value": 63.4, "variant": "Llama 3.2 3B Instruct bf16, macro_avg/acc", "source_url": "https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/MODEL_CARD.md", "retrieved_on": "2026-10-24" },
+    { "model": "phi3.5-mini", "metric": "mmlu-5shot-instruct", "value": 69.0, "variant": "Phi-3.5-mini-instruct", "source_url": "https://huggingface.co/microsoft/Phi-3.5-mini-instruct", "retrieved_on": "2026-10-24" },
+    { "model": "smollm2-135m", "metric": "mmlu-cloze-0shot-instruct", "value": 29.3, "variant": "SmolLM2-135M-Instruct", "source_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct", "retrieved_on": "2026-10-24" },
+    { "model": "smollm2-360m", "metric": "mmlu-cloze-0shot-instruct", "value": 32.8, "variant": "SmolLM2-360M-Instruct", "source_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct", "retrieved_on": "2026-10-24" },
+    { "model": "qwen2.5-0.5b", "metric": "mmlu-cloze-0shot-instruct", "value": 31.7, "variant": "Qwen2.5-0.5B-Instruct (evaluated by the SmolLM2 authors)", "source_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct", "retrieved_on": "2026-10-24" },
+    { "model": "smollm2-1.7b", "metric": "mmlu-pro-mcf-instruct", "value": 19.3, "variant": "SmolLM2-1.7B-Instruct", "source_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct", "retrieved_on": "2026-10-24" },
+    { "model": "qwen2.5-1.5b", "metric": "mmlu-pro-mcf-instruct", "value": 24.2, "variant": "Qwen2.5-1.5B-Instruct (evaluated by the SmolLM2 authors)", "source_url": "https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct", "retrieved_on": "2026-10-24" },
+    { "model": "qwen2.5-0.5b", "metric": "mmlu-redux-instruct", "value": 24.1, "variant": "Qwen2.5-0.5B-Instruct", "source_url": "https://qwenlm.github.io/blog/qwen2.5-llm/", "retrieved_on": "2026-10-24" },
+    { "model": "qwen2.5-1.5b", "metric": "mmlu-redux-instruct", "value": 50.7, "variant": "Qwen2.5-1.5B-Instruct", "source_url": "https://qwenlm.github.io/blog/qwen2.5-llm/", "retrieved_on": "2026-10-24" },
+    { "model": "qwen2.5-3b", "metric": "mmlu-redux-instruct", "value": 64.4, "variant": "Qwen2.5-3B-Instruct", "source_url": "https://qwenlm.github.io/blog/qwen2.5-llm/", "retrieved_on": "2026-10-24" }
+  ],
+  "quantization_evidence": [
+    {
+      "$comment": "Published effect of 4-bit post-training quantization on one model, shown only as context for the optimistic assumption. It is Meta's own quantization, not MLC's q4f16_1, and is never applied to any configuration.",
+      "model": "llama3.2-1b",
+      "metric": "MMLU, 5-shot, instruct (macro_avg/acc)",
+      "bf16": 49.3,
+      "variants": { "Vanilla PTQ (not released)": 43.3, "SpinQuant": 47.3, "QLoRA": 49.0 },
+      "source_url": "https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/MODEL_CARD.md",
+      "retrieved_on": "2026-10-24"
+    }
+  ]
+}

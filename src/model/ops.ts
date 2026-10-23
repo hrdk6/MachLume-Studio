@@ -35,7 +35,10 @@ function otherPerTokenLayer(m: ModelArch): { flops: number; elems: number } {
  * (D2) ffn:       F = 2 b L N_ffn,active,         B = L N_ffn,read b_w + act   (N_ffn,read: experts touched)
  * (D3) attention: F = 4 b L h d_h c,              B = 2 b L h_kv d_h c a  (read K and V)
  * (D4) lm_head:   F = 2 b V d,                    B = V d b_w + b V 4
- * (D5) other:     lumped elementwise work (norms, RoPE, residuals, activation, softmax)
+ * (D5) other:     lumped elementwise work (norms, RoPE, residuals, activation, attention softmax)
+ *                 + the sampler's softmax over the vocabulary: 5 b V FLOPs, 2 b V 4 bytes (WebLLM's
+ *                 sampler runs softmax, a full-vocabulary argsort and top-p on the GPU every token;
+ *                 the argsort is not modelled: see MODEL.md §9)
  */
 export function decodeOps(m: ModelArch, quant: QuantId, c: number, b = 1): OpCost[] {
   const q = QUANTS[quant];
@@ -80,9 +83,9 @@ export function decodeOps(m: ModelArch, quant: QuantId, c: number, b = 1): OpCos
     {
       op: "other",
       label: "Norms, RoPE, softmax, residuals",
-      flops: b * L * (other.flops + 5 * m.heads * c),
+      flops: b * L * (other.flops + 5 * m.heads * c) + b * 5 * m.vocab,
       dequantOps: 0,
-      bytes: b * L * other.elems * a + b * d * bw,
+      bytes: b * L * other.elems * a + b * d * bw + b * 2 * m.vocab * LOGIT_BYTES,
     },
   ];
 }
@@ -97,7 +100,7 @@ export function decodeOps(m: ModelArch, quant: QuantId, c: number, b = 1): OpCos
  * (P3) attention: F = 2 L h d_h [(s+P)(s+P+1) - s(s+1)]  [= Σ 4 h d_h i over i = s+1..s+P, causal; s = offset],
  *                 B = L P (2 h d_h + 4 h_kv d_h) a + 2 L h_kv d_h s a  (Q,K,V,O, new K/V, cached K/V)
  * (P4) lm_head:   F = 2 V d,                      B = V d b_w + V 4
- * (P5) other:     lumped, P x per-token elementwise work
+ * (P5) other:     lumped, P x per-token elementwise work + first-token sampler softmax
  * (Q2/Q3) dequantization ALU work for quantized weights: N_w x ceil(P / T) x ops/weight.
  */
 export function prefillOps(m: ModelArch, quant: QuantId, P: number, offset = 0, includeHead = true): OpCost[] {
@@ -144,9 +147,9 @@ export function prefillOps(m: ModelArch, quant: QuantId, P: number, offset = 0, 
     {
       op: "other",
       label: "Norms, RoPE, softmax, residuals",
-      flops: P * L * other.flops + (L * 5 * m.heads * ((offset + P) * (offset + P + 1) - offset * (offset + 1))) / 2,
+      flops: P * L * other.flops + (L * 5 * m.heads * ((offset + P) * (offset + P + 1) - offset * (offset + 1))) / 2 + (includeHead ? 5 * m.vocab : 0),
       dequantOps: 0,
-      bytes: P * L * other.elems * a + P * d * bw,
+      bytes: P * L * other.elems * a + P * d * bw + (includeHead ? 2 * m.vocab * LOGIT_BYTES : 0),
     },
   ];
 }

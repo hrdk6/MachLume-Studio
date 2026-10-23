@@ -47,8 +47,10 @@ export interface Ceilings {
   bwGemvQ4?: number;
   /** Marginal cost of one extra compute dispatch inside a submitted command buffer (µs). */
   dispatchUs: number;
-  /** Fixed submit -> GPU -> CPU round trip for a tiny command buffer (µs). */
+  /** Fixed submit -> GPU -> CPU round trip for a tiny command buffer (µs), main thread. */
   syncUs: number;
+  /** The same readback round trip measured inside a Web Worker, where the Verify engine runs (µs). */
+  syncWorkerUs?: number;
 }
 
 export type CeilingKey = keyof Ceilings;

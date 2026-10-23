@@ -287,7 +287,9 @@ export function gemvBytes(rows: number, bytesPerWeight: number, xBytes: number):
 
 /* ------------------------------------------------------------------ dispatch overhead */
 
+/** Near-empty kernel with one storage and one uniform binding (engines pass shape arguments as uniforms). */
 export const tinyKernel = `
 @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+@group(0) @binding(1) var<uniform> P: vec4<u32>;
 @compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) { out[gid.x] = out[gid.x] + gid.x; }`;
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) { out[gid.x] = out[gid.x] + gid.x + P.x; }`;

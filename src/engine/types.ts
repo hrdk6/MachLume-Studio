@@ -10,17 +10,51 @@ export interface Trial {
   /** Per-token decode time in seconds, as reported by the engine. */
   tpotS: number;
   e2eS: number;
-  /** GPU dispatches and queue submits counted in the worker during this trial. */
-  dispatches?: { total: number; submits: number };
+  /** WebGPU calls counted in the worker during this trial. */
+  gpu?: GpuCounts;
+}
+
+/** Counts of WebGPU calls (and ms blocked on GPU promises) made by the engine. */
+export interface GpuCounts {
+  dispatches: number;
+  submits: number;
+  /** queue.writeBuffer: small CPU->GPU uploads (token ids, positions, sampler parameters). */
+  writes: number;
+  /** buffer.mapAsync: GPU->CPU readbacks. */
+  maps: number;
+  /** queue.onSubmittedWorkDone: explicit waits for the GPU to finish. */
+  syncs: number;
+  /** Time spent blocked on mapAsync / onSubmittedWorkDone promises. */
+  waitMs: number;
+}
+
+/** Raw profile of one generation from the worker's timestamp instrumentation. */
+export interface RawKernelProfile {
+  available: boolean;
+  passes: number;
+  busyNs: number;
+  spanNs: number;
+  encoders: number;
+  kernels: { name: string; passes: number; ns: number }[];
+}
+
+export type KernelCategory = "matmul" | "attention" | "sampling" | "norm" | "rope / kv append" | "elementwise" | "other";
+
+/** GPU time per decoded token by kernel category, from (G-token profile − 1-token profile) / (G − 1). */
+export interface DecodeKernelProfile {
+  /** Sum of compute-pass durations per token (µs). */
+  busyUs: number;
+  /** First pass start to last pass end, summed over command buffers, per token (µs). */
+  spanUs: number;
+  categories: { category: KernelCategory; usPerToken: number; passesPerToken: number }[];
+  top: { name: string; usPerToken: number; passesPerToken: number }[];
 }
 
 export interface DispatchCounts {
-  /** Dispatches in one prefill forward (incl. first-token sampling). */
-  prefill: number;
-  /** Average dispatches per decoded token. */
-  perDecodeToken: number;
-  /** Average queue submits (sync points) per decoded token. */
-  submitsPerDecodeToken: number;
+  /** One prefill forward including first-token sampling (from a 1-token generation). */
+  prefill: GpuCounts;
+  /** Averages per decoded token (warm-up generation minus the prefill-only generation). */
+  perDecodeToken: GpuCounts;
 }
 
 /** Predictions frozen at the moment of the run so later model changes cannot rewrite history. */
@@ -57,6 +91,10 @@ export interface VerifiedRun {
   predicted: FrozenPrediction;
   /** Quick bandwidth probe (GEMV GB/s) just before and after the trials: thermal evidence. */
   probe?: { before: number; after: number };
+  /** GPU time per decoded token by kernel, from a separate profiled generation (not a trial). */
+  kernels?: DecodeKernelProfile | null;
+  /** GPU time of one prefill (+ first-token sampling) by kernel, from a profiled 1-token generation. */
+  prefillKernels?: DecodeKernelProfile | null;
   note?: string;
 }
 
@@ -76,6 +114,8 @@ export interface InferenceEngine {
   readonly name: string;
   load(engineModelId: string, contextWindow: number, onProgress: (p: EngineProgress) => void): Promise<{ loadS: number }>;
   generate(req: GenerateRequest): Promise<Trial>;
+  /** Optional: one generation with per-kernel GPU timestamps (never used as a timing trial). */
+  profile?(req: GenerateRequest): Promise<RawKernelProfile | null>;
   interrupt(): Promise<void>;
   unload(): Promise<void>;
 }

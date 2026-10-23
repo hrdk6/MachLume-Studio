@@ -31,6 +31,42 @@ export interface SuiteOptions {
   streamMiB: number;
   signal: AbortSignal;
   onProgress: (p: { fraction: number; label: string; result?: BenchResult }) => void;
+  /** Run only the GEMV f32 bandwidth benchmark (a quick probe used before/after Verify trials). */
+  probeOnly?: boolean;
+}
+
+/** GPU readback round trip measured inside a dedicated worker (null if WebGPU is unavailable there). */
+async function workerSync(reps: number): Promise<{ doneUs: number; mapUs: number; mapSamples: number[] } | null> {
+  const w = new Worker(new URL("./syncWorker.ts", import.meta.url), { type: "module" });
+  try {
+    return await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), 20_000);
+      w.onmessage = (ev) => {
+        clearTimeout(timer);
+        const d = ev.data as { ok: boolean; doneUs: number; mapUs: number; mapSamples: number[] };
+        resolve(d.ok ? d : null);
+      };
+      w.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
+      w.postMessage({ reps });
+    });
+  } finally {
+    w.terminate();
+  }
+}
+
+/** Quick decode-bandwidth probe (GEMV f32, 128 MiB, K = 5). Returns GB/s or null if unavailable. */
+export async function bandwidthProbe(signal: AbortSignal): Promise<number | null> {
+  try {
+    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+    if (!adapter) return null;
+    const out = await runSuite(adapter, { reps: 5, budgetS: 10, streamMiB: 128, signal, onProgress: () => {}, probeOnly: true });
+    return out.results[0]?.stat?.median ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export interface SuiteOutput {
@@ -45,7 +81,6 @@ export interface SuiteOutput {
   errors: string[];
 }
 
-const STORAGE = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
 const MAX_DISPATCH_PER_SAMPLE = 2000;
 
 /** Number of dispatches needed so one sample lasts at least `targetS`, given a calibration run. */
@@ -76,6 +111,7 @@ function grid(workgroups: number, maxDim: number): [number, number] {
 }
 
 export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise<SuiteOutput> {
+  const STORAGE = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
   const t0 = performance.now();
   const bd = await createBenchDevice(adapter);
   const { device } = bd;
@@ -102,6 +138,7 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
     "gemv-f16",
     "gemv-q4",
     "dispatch",
+    "sync-worker",
     "thermal",
   ];
   let stepIdx = 0;
@@ -407,17 +444,26 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
     const out = await createBufferChecked(device, 256, STORAGE, "tiny-out");
     const rb = device.createBuffer({ size: 256, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const layout = pipe.getBindGroupLayout(0);
+    const uni = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const args = new Uint32Array(4);
+    const entries = [
+      { binding: 0, resource: { buffer: out } },
+      { binding: 1, resource: { buffer: uni } },
+    ];
     const ns = [1, 64, 256, 1024];
     /**
-     * Mirrors how WebLLM's TVM runtime issues kernels: one shared command encoder, a new compute
-     * pass and a new bind group per kernel, one submit, then wait. Timed on the wall clock from
-     * the start of encoding (JS encoding cost is part of the real per-dispatch overhead).
+     * Mirrors how WebLLM's TVM runtime issues kernels (read from its source, and confirmed by the
+     * Verify call counts: ~1 writeBuffer per dispatch): one shared command encoder, and per kernel a
+     * small uniform upload, a new bind group and a new compute pass; one submit, then wait. Timed on
+     * the wall clock from the start of encoding, since JS encoding is part of the real overhead.
      */
     const once = async (n: number) => {
       const t = performance.now();
       const enc = device.createCommandEncoder();
       for (let i = 0; i < n; i++) {
-        const bg = device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: out } }] });
+        args[0] = i;
+        device.queue.writeBuffer(uni, 0, args);
+        const bg = device.createBindGroup({ layout, entries });
         const pass = enc.beginComputePass();
         pass.setPipeline(pipe);
         pass.setBindGroup(0, bg);
@@ -453,7 +499,7 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: out } }] }));
+      pass.setBindGroup(0, device.createBindGroup({ layout, entries }));
       pass.dispatchWorkgroups(1);
       pass.end();
       enc.copyBufferToBuffer(out, 0, rb, 0, 256);
@@ -464,7 +510,20 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
     }
     out.destroy();
     rb.destroy();
+    uni.destroy();
     return { slopeUs: Math.max(0, fit.b), interceptUs: fit.a, perN, sync: summarize(syncSamples) };
+  }
+
+  /* ---------------- probe mode: one GEMV bandwidth number (Verify's thermal evidence) ---------------- */
+  if (opts.probeOnly) {
+    try {
+      const r = (await gemv("f32"))!;
+      push({ id: "gemv-f32", group: "gemv", label: "GEMV f32 (probe)", unit: "GB/s", status: "ok", stat: r.stat, timing: timer.effectiveSource });
+    } finally {
+      timer.destroy();
+      device.destroy();
+    }
+    return { results, ceilings: null, thermal: null, timing: timer.effectiveSource, totalMs: performance.now() - t0, cancelled: false, checks, streamBytes, errors: bd.errors };
   }
 
   /* ---------------- run everything ---------------- */
@@ -636,6 +695,23 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
     });
     stepIdx++;
 
+    if (!opts.signal.aborted) {
+      progress("Readback round trip inside a Web Worker");
+      const w = await workerSync(Math.max(opts.reps, 7));
+      if (w)
+        push({
+          id: "sync-worker",
+          group: "dispatch",
+          label: "Readback round trip (in a worker)",
+          unit: "µs",
+          status: "ok",
+          stat: summarize(w.mapSamples),
+          timing: "wall-clock",
+          note: `Same readback as above, from a dedicated worker (where the Verify engine runs). submit + onSubmittedWorkDone alone: ${w.doneUs.toFixed(0)} µs.`,
+        });
+      else unavailable("sync-worker", "dispatch", "Readback round trip (in a worker)", "µs", "WebGPU is not available in workers in this browser.");
+    }
+
     progress("Thermal re-check (FMA f32 again)");
     const end = await fma("f32", { reps: fmaStart.reps });
     const dropPct = (fmaStart.stat.median - end.stat.median) / fmaStart.stat.median;
@@ -700,6 +776,7 @@ export function ceilingsFrom(results: BenchResult[]): Ceilings | null {
     bwGemvQ4: get("gemv-q4"),
     dispatchUs,
     syncUs,
+    syncWorkerUs: get("sync-worker"),
   };
 }
 

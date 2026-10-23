@@ -52,6 +52,7 @@ export async function runMeasurement(caps: Capabilities, opts: Omit<SuiteOptions
         "gemv-q4": "bwGemvQ4",
         dispatch: "dispatchUs",
         sync: "syncUs",
+        "sync-worker": "syncWorkerUs",
       };
       for (const r of output.results) {
         if (r.status !== "ok" || !r.stat) continue;

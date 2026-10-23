@@ -579,6 +579,24 @@ caption {
   font-size: 0.85rem;
   color: var(--ink-2);
   padding: 0 4px 6px;
+  white-space: normal;
+  /* Keep the caption on screen while a wide table scrolls sideways on phones. */
+  position: sticky;
+  left: 0;
+  max-width: calc(100vw - 2 * var(--gutter) - 34px);
+}
+@media (max-width: 520px) {
+  table {
+    font-size: 0.84rem;
+  }
+  th,
+  td {
+    padding: 6px 5px;
+  }
+  .table-wrap th[scope="row"] {
+    white-space: normal;
+    min-width: 8.5em;
+  }
 }
 th,
 td {
@@ -622,6 +640,9 @@ th.wrap {
 input[type="number"],
 input[type="text"],
 select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
   font: inherit;
   min-height: 46px;
   padding: 0 12px;

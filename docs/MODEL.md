@@ -80,7 +80,7 @@ WebLLM ships no int8 builds for these models, so the app offers none.
 | (D2) FFN | 2·b·L·N_ffn,active | L·N_ffn,read·b_w + b·L·(2d + 3·d_ff)·a |
 | (D3) attention | 4·b·L·h·d_h·c | 2·b·L·kv·c·a (read K and V) + b·L·(2q + 2kv)·a |
 | (D4) LM head | 2·b·V·d | V·d·b_w + b·(4V + d·a) |
-| (D5) other | norms, RoPE, residuals, activation, softmax (lumped, small) | elementwise reads and writes |
+| (D5) other | norms, RoPE, residuals, activation, attention softmax (lumped), plus the sampler's softmax over V: 5·b·V | elementwise reads and writes, plus 2·b·V·4 |
 
 N_ffn,read is the expert weights touched by the batch. (O1) A batch of b tokens picking k of E experts
 touches E·(1 − (1 − k/E)^b) experts on average, which is k for b = 1.
@@ -195,9 +195,10 @@ Qwen2.5-0.5B-Instruct, q4f16_1, P = 128, G = 64. The ceilings are this laptop's 
 **Decode total.**
 
 - The other ops are worked the same way: Q/K/V/O 0.347 ms, LM head 1.072 ms, attention at c̄ = 160
-  0.033 ms, other 0.018 ms. Roofline = **3.933 ms**.
+  0.033 ms, other 0.037 ms (half of it is the sampler's softmax over 151,936 logits).
+  Roofline = **3.952 ms**.
 - Overhead: n_disp = 24·10 + 8 = 248, so 248·3.5 µs + 2900 µs = **3.768 ms**.
-- t_token = 7.701 ms, so **129.9 tok/s** predicted. On this device, launch and round-trip overhead is
+- t_token = 7.720 ms, so **129.5 tok/s** predicted. On this device, launch and round-trip overhead is
   as large as the whole memory-bound roofline time. That is the hypothesis Verify tests.
 
 **Prefill FFN (P2).**
@@ -206,7 +207,7 @@ Qwen2.5-0.5B-Instruct, q4f16_1, P = 128, G = 64. The ceilings are this laptop's 
 - Dequant D = 313,786,368·⌈128/64⌉·4 = 2.51·10⁹ instructions.
 - t_compute = 80.33·10⁹/3000·10⁹ + 2.51·10⁹/3475·10⁹ = 26.78 + 0.72 = **27.50 ms**.
 - t_memory = 4.40 ms, so the op is **compute-bound**.
-- TTFT = roofline 35.14 ms + overhead 3.77 ms = **38.91 ms**.
+- TTFT = roofline 35.16 ms + overhead 3.77 ms = **38.93 ms**.
 
 **Memory at 192 tokens.**
 
@@ -217,6 +218,11 @@ Qwen2.5-0.5B-Instruct, q4f16_1, P = 128, G = 64. The ceilings are this laptop's 
 
 These are deliberate, and each is a candidate explanation when predictions miss:
 
+- **Sampling.** WebLLM 0.2.86 does not shortcut greedy decoding. Even at temperature 0, every token
+  runs a softmax over V, a **full-vocabulary argsort**, and a top-p kernel on the GPU, then copies the
+  token to the CPU (read from `index.js`, `sampleTokenFromLogits`). The softmax and the round trip are
+  modelled. The argsort is not, because its pass count depends on TVM's sort implementation. Its
+  launches do show up in the counted dispatches.
 - **Cache effects.** Weights are assumed to stream from DRAM every token. A small model whose weights
   fit in a big last-level cache would beat the prediction.
 - **Kernel quality.** The engine's kernels may reach more or less of a ceiling than my benchmark kernels.

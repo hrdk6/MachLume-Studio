@@ -1,0 +1,3241 @@
+{
+ "browser": "chrome 155.0.8059.85",
+ "date": "2026-10-23T20:37:40.004Z",
+ "profile": {
+  "id": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+  "createdAt": "2026-10-23T20:36:08.375Z",
+  "source": "measured",
+  "label": "intel xe-lpg (Windows, Chrome 155)",
+  "env": {
+   "browser": "Chrome",
+   "browserMajor": 155,
+   "os": "Windows",
+   "mobile": false,
+   "gpuVendor": "intel",
+   "gpuArchitecture": "xe-lpg",
+   "gpuDevice": "",
+   "gpuDescription": "",
+   "isFallbackAdapter": false,
+   "webgpu": true,
+   "features": [
+    "bgra8unorm-storage",
+    "chromium-experimental-multi-draw-indirect",
+    "chromium-experimental-sampling-resource-table",
+    "chromium-experimental-timestamp-query-inside-passes",
+    "clip-distances",
+    "core-features-and-limits",
+    "depth-clip-control",
+    "depth32float-stencil8",
+    "dual-source-blending",
+    "float32-blendable",
+    "float32-filterable",
+    "indirect-first-instance",
+    "primitive-index",
+    "rg11b10ufloat-renderable",
+    "shader-f16",
+    "subgroup-size-control",
+    "subgroups",
+    "texture-component-swizzle",
+    "texture-compression-bc",
+    "texture-compression-bc-sliced-3d",
+    "texture-compression-unaligned",
+    "texture-formats-tier1",
+    "texture-formats-tier2",
+    "timestamp-query"
+   ],
+   "limits": {
+    "maxBufferSize": 2147483648,
+    "maxStorageBufferBindingSize": 2147483644,
+    "maxComputeWorkgroupStorageSize": 32768,
+    "maxComputeInvocationsPerWorkgroup": 1024,
+    "maxComputeWorkgroupSizeX": 1024,
+    "maxComputeWorkgroupsPerDimension": 65535,
+    "maxStorageBuffersPerShaderStage": 16
+   },
+   "deviceMemoryGB": 16,
+   "cores": 14
+  },
+  "ceilings": {
+   "peakF32": 3800.0677217521693,
+   "peakF16": 7007.885229708846,
+   "gemmF32": 2417.6621534166784,
+   "gemmF16": 3095.6481817703498,
+   "bwRead": 64.43981518490271,
+   "bwCopy": 57.79217536876489,
+   "bwGemvF32": 69.73623987588932,
+   "bwGemvF16": 69.43964794436256,
+   "bwGemvQ4": 72.54131122207923,
+   "dispatchUs": 7.610337226448785,
+   "syncUs": 3000,
+   "syncWorkerUs": 3000
+  },
+  "stats": {
+   "peakF32": {
+    "median": 3800.0677217521693,
+    "min": 3758.2666591042025,
+    "max": 3809.075404384263,
+    "mean": 3793.115071650656,
+    "cv": 0.004943030614179284,
+    "n": 7
+   },
+   "peakF16": {
+    "median": 7007.885229708846,
+    "min": 6998.042889123679,
+    "max": 7093.972849532262,
+    "mean": 7030.488886527916,
+    "cv": 0.0059513284719449775,
+    "n": 7
+   },
+   "bwRead": {
+    "median": 64.43981518490271,
+    "min": 62.09206330456699,
+    "max": 64.76072380413046,
+    "mean": 63.69512584664612,
+    "cv": 0.017895416987317135,
+    "n": 7
+   },
+   "bwCopy": {
+    "median": 57.79217536876489,
+    "min": 54.56790263829623,
+    "max": 58.092689749617655,
+    "mean": 57.369732926113436,
+    "cv": 0.021680841934045694,
+    "n": 7
+   },
+   "bwGemvF32": {
+    "median": 69.73623987588932,
+    "min": 66.23615885847796,
+    "max": 72.62916152467199,
+    "mean": 70.0393683344648,
+    "cv": 0.03325087875969761,
+    "n": 7
+   },
+   "bwGemvF16": {
+    "median": 69.43964794436256,
+    "min": 66.65983465138038,
+    "max": 71.0022026044479,
+    "mean": 69.55819827225486,
+    "cv": 0.021219430215371714,
+    "n": 7
+   },
+   "bwGemvQ4": {
+    "median": 72.54131122207923,
+    "min": 70.11762889780796,
+    "max": 73.85834137541336,
+    "mean": 72.07511422269204,
+    "cv": 0.020248644557660133,
+    "n": 7
+   },
+   "dispatchUs": {
+    "median": 7.610337226448785,
+    "min": 7.610337226448785,
+    "max": 7.610337226448785,
+    "mean": 7.610337226448785,
+    "cv": 0,
+    "n": 4
+   },
+   "syncUs": {
+    "median": 3000,
+    "min": 2299.9999970197678,
+    "max": 4000,
+    "mean": 3171.4285718543188,
+    "cv": 0.18717648041630755,
+    "n": 7
+   },
+   "syncWorkerUs": {
+    "median": 3000,
+    "min": 2399.9999910593033,
+    "max": 3799.9999970197678,
+    "mean": 3000,
+    "cv": 0.14529663171724386,
+    "n": 7
+   },
+   "gemmF32": {
+    "median": 2417.6621534166784,
+    "min": 2179.3105720074177,
+    "max": 2483.150769990374,
+    "mean": 2381.24475361511,
+    "cv": 0.044167359050728425,
+    "n": 7
+   },
+   "gemmF16": {
+    "median": 3095.6481817703498,
+    "min": 3069.554487401223,
+    "max": 3126.9426022199495,
+    "mean": 3098.2768023323965,
+    "cv": 0.007428867890033392,
+    "n": 7
+   }
+  },
+  "results": [
+   {
+    "id": "fma-f32",
+    "group": "fma",
+    "label": "FMA peak, f32",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 3800.0677217521693,
+     "min": 3758.2666591042025,
+     "max": 3809.075404384263,
+     "mean": 3793.115071650656,
+     "cv": 0.004943030614179284,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "threads": 131072,
+     "flopPerDispatch": 8589934592,
+     "dispatchesPerSample": 11,
+     "sampleMs": 24.87
+    }
+   },
+   {
+    "id": "fma-f16",
+    "group": "fma",
+    "label": "FMA peak, f16",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 7007.885229708846,
+     "min": 6998.042889123679,
+     "max": 7093.972849532262,
+     "mean": 7030.488886527916,
+     "cv": 0.0059513284719449775,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "threads": 131072,
+     "flopPerDispatch": 8589934592,
+     "dispatchesPerSample": 20,
+     "sampleMs": 24.52
+    }
+   },
+   {
+    "id": "gemm-f32-256",
+    "group": "gemm",
+    "label": "Tiled GEMM 256³, f32",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 747.2120315799519,
+     "min": 734.2834710536011,
+     "max": 758.1283322322104,
+     "mean": 747.2719019154556,
+     "cv": 0.011660121513903944,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 256,
+     "flopPerDispatch": 33554432,
+     "dispatchesPerSample": 564,
+     "sampleMs": 25.33
+    }
+   },
+   {
+    "id": "gemm-f32-512",
+    "group": "gemm",
+    "label": "Tiled GEMM 512³, f32",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 1306.5371047998647,
+     "min": 1305.631544513969,
+     "max": 1307.7536868323762,
+     "mean": 1306.5994209945463,
+     "cv": 0.0005084301561742059,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 512,
+     "flopPerDispatch": 268435456,
+     "dispatchesPerSample": 106,
+     "sampleMs": 21.78
+    }
+   },
+   {
+    "id": "gemm-f32-1024",
+    "group": "gemm",
+    "label": "Tiled GEMM 1024³, f32",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 2191.9691131592895,
+     "min": 2178.8127972110983,
+     "max": 2207.6764051181303,
+     "mean": 2192.4707283264515,
+     "cv": 0.005366511192188993,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 1024,
+     "flopPerDispatch": 2147483648,
+     "dispatchesPerSample": 24,
+     "sampleMs": 23.51
+    }
+   },
+   {
+    "id": "gemm-f32-2048",
+    "group": "gemm",
+    "label": "Tiled GEMM 2048³, f32",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 2417.6621534166784,
+     "min": 2179.3105720074177,
+     "max": 2483.150769990374,
+     "mean": 2381.24475361511,
+     "cv": 0.044167359050728425,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 2048,
+     "flopPerDispatch": 17179869184,
+     "dispatchesPerSample": 4,
+     "sampleMs": 28.42
+    }
+   },
+   {
+    "id": "gemm-f16-256",
+    "group": "gemm",
+    "label": "Tiled GEMM 256³, f16",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 562.0678120886314,
+     "min": 556.3613393795339,
+     "max": 567.8549617557542,
+     "mean": 562.1782877649786,
+     "cv": 0.007712926471464121,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 256,
+     "flopPerDispatch": 33554432,
+     "dispatchesPerSample": 386,
+     "sampleMs": 23.04
+    }
+   },
+   {
+    "id": "gemm-f16-512",
+    "group": "gemm",
+    "label": "Tiled GEMM 512³, f16",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 1490.9381598777152,
+     "min": 1483.9279408154944,
+     "max": 1492.1983269229975,
+     "mean": 1489.0626978677435,
+     "cv": 0.0021352205186360293,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 512,
+     "flopPerDispatch": 268435456,
+     "dispatchesPerSample": 124,
+     "sampleMs": 22.33
+    }
+   },
+   {
+    "id": "gemm-f16-1024",
+    "group": "gemm",
+    "label": "Tiled GEMM 1024³, f16",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 2144.9116946008694,
+     "min": 2130.7450224240797,
+     "max": 2150.8845036695166,
+     "mean": 2143.561556409807,
+     "cv": 0.002879016276042481,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 1024,
+     "flopPerDispatch": 2147483648,
+     "dispatchesPerSample": 21,
+     "sampleMs": 21.03
+    }
+   },
+   {
+    "id": "gemm-f16-2048",
+    "group": "gemm",
+    "label": "Tiled GEMM 2048³, f16",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 3095.6481817703498,
+     "min": 3069.554487401223,
+     "max": 3126.9426022199495,
+     "mean": 3098.2768023323965,
+     "cv": 0.007428867890033392,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "n": 2048,
+     "flopPerDispatch": 17179869184,
+     "dispatchesPerSample": 5,
+     "sampleMs": 27.75
+    }
+   },
+   {
+    "id": "read",
+    "group": "stream",
+    "label": "Stream read (sum)",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 64.43981518490271,
+     "min": 62.09206330456699,
+     "max": 64.76072380413046,
+     "mean": 63.69512584664612,
+     "cv": 0.017895416987317135,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "footprintMiB": 512,
+     "bytesPerDispatchSet": 536870912,
+     "bindings": 1,
+     "dispatchesPerSample": 3,
+     "sampleMs": 24.99
+    }
+   },
+   {
+    "id": "copy",
+    "group": "stream",
+    "label": "Stream copy",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 57.79217536876489,
+     "min": 54.56790263829623,
+     "max": 58.092689749617655,
+     "mean": 57.369732926113436,
+     "cv": 0.021680841934045694,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "footprintMiB": 512,
+     "bytesPerDispatchSet": 536870912,
+     "bindings": 1,
+     "dispatchesPerSample": 3,
+     "sampleMs": 27.87
+    }
+   },
+   {
+    "id": "gemv-f32",
+    "group": "gemv",
+    "label": "GEMV f32",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 69.73623987588932,
+     "min": 66.23615885847796,
+     "max": 72.62916152467199,
+     "mean": 70.0393683344648,
+     "cv": 0.03325087875969761,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "rows": 32768,
+     "cols": 4096,
+     "bytesPerWeight": 4,
+     "footprintMiB": 512,
+     "dispatchesPerSample": 4,
+     "sampleMs": 30.8
+    }
+   },
+   {
+    "id": "gemv-f16",
+    "group": "gemv",
+    "label": "GEMV f16",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 69.43964794436256,
+     "min": 66.65983465138038,
+     "max": 71.0022026044479,
+     "mean": 69.55819827225486,
+     "cv": 0.021219430215371714,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "rows": 65536,
+     "cols": 4096,
+     "bytesPerWeight": 2,
+     "footprintMiB": 512,
+     "dispatchesPerSample": 4,
+     "sampleMs": 30.94
+    }
+   },
+   {
+    "id": "gemv-q4",
+    "group": "gemv",
+    "label": "GEMV 4-bit (f16 scales)",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 72.54131122207923,
+     "min": 70.11762889780796,
+     "max": 73.85834137541336,
+     "mean": 72.07511422269204,
+     "cv": 0.020248644557660133,
+     "n": 7
+    },
+    "timing": "timestamp-query",
+    "detail": {
+     "rows": 233008,
+     "cols": 4096,
+     "bytesPerWeight": 0.5625,
+     "footprintMiB": 513,
+     "dispatchesPerSample": 4,
+     "sampleMs": 29.65
+    }
+   },
+   {
+    "id": "dispatch",
+    "group": "dispatch",
+    "label": "Per-dispatch overhead",
+    "unit": "µs",
+    "status": "ok",
+    "stat": {
+     "median": 7.610337226448785,
+     "min": 7.610337226448785,
+     "max": 7.610337226448785,
+     "mean": 7.610337226448785,
+     "cv": 0,
+     "n": 4
+    },
+    "timing": "wall-clock",
+    "note": "Slope of a linear fit of wall time vs number of dispatches (N = 1, 64, 256, 1024) in one submit; each N is the median of 7+ runs.",
+    "detail": {
+     "interceptUs": 3116,
+     "N=1": 3400,
+     "N=64": 3600,
+     "N=256": 4700,
+     "N=1024": 11000
+    }
+   },
+   {
+    "id": "sync",
+    "group": "dispatch",
+    "label": "Submit + readback round trip",
+    "unit": "µs",
+    "status": "ok",
+    "stat": {
+     "median": 3000,
+     "min": 2299.9999970197678,
+     "max": 4000,
+     "mean": 3171.4285718543188,
+     "cv": 0.18717648041630755,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "note": "One tiny kernel, copy to a mappable buffer, mapAsync: what an engine pays when it reads logits back each token."
+   },
+   {
+    "id": "sync-worker",
+    "group": "dispatch",
+    "label": "Readback round trip (in a worker)",
+    "unit": "µs",
+    "status": "ok",
+    "stat": {
+     "median": 3000,
+     "min": 2399.9999910593033,
+     "max": 3799.9999970197678,
+     "mean": 3000,
+     "cv": 0.14529663171724386,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "note": "Same readback as above, from a dedicated worker (where the Verify engine runs). submit + onSubmittedWorkDone alone: 3200 µs."
+   },
+   {
+    "id": "fma-f32-end",
+    "group": "fma",
+    "label": "FMA peak, f32 (end of run)",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 3808.507805767283,
+     "min": 3749.055706575217,
+     "max": 3808.835570643211,
+     "mean": 3785.772084396348,
+     "cv": 0.007645185467118714,
+     "n": 7
+    },
+    "timing": "timestamp-query"
+   }
+  ],
+  "timing": "timestamp-query",
+  "thermal": {
+   "start": 3800.0677217521693,
+   "end": 3808.507805767283,
+   "dropPct": -0.0022210351586108563,
+   "warning": false
+  },
+  "totalMs": 5361.29999999702
+ },
+ "runs": [
+  {
+   "id": "2a600c73-ed26-439f-861f-aec19ecdd0c4",
+   "createdAt": "2026-10-23T20:37:39.939Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "smollm2-135m",
+   "quant": "q0f16",
+   "engineModelId": "SmolLM2-135M-Instruct-q0f16-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 32,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.26879999999702,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 53,
+    "completionTokens": 64,
+    "ttftS": 1.4067999999970198,
+    "decodeTps": 53.31753554663744,
+    "tpotS": 0.01875555555498789,
+    "e2eS": 2.6,
+    "gpu": {
+     "dispatches": 20737,
+     "submits": 384,
+     "writes": 21696,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 2397.2000000029802
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.05809999999403954,
+     "decodeTps": 61.87997249815227,
+     "tpotS": 0.016160317460222853,
+     "e2eS": 1.086,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 938.899999961257
+     }
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.05920000000298023,
+     "decodeTps": 61.53545614216593,
+     "tpotS": 0.016250793651219404,
+     "e2eS": 1.09,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 929.3999999463558
+     }
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.06070000000298023,
+     "decodeTps": 59.636501323236686,
+     "tpotS": 0.01676825396882163,
+     "e2eS": 1.126,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 965.399999961257
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.05920000000298023,
+    "min": 0.05809999999403954,
+    "max": 0.06070000000298023,
+    "mean": 0.05933333333333333,
+    "cv": 0.02199637304923471,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 61.53545614216593,
+    "min": 59.636501323236686,
+    "max": 61.87997249815227,
+    "mean": 61.017309987851625,
+    "cv": 0.019800260663857806,
+    "n": 3
+   },
+   "promptTokens": 53,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 325,
+     "submits": 6,
+     "writes": 339,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 55.8999999910593
+    },
+    "perDecodeToken": {
+     "dispatches": 324,
+     "submits": 6,
+     "writes": 339,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 14.10582010526821
+    }
+   },
+   "predicted": {
+    "ttftS": 0.010570135167292799,
+    "decodeTps": 107.81239109790448,
+    "ttftRoofS": 0.005226151301546574,
+    "tpotRoofS": 0.003931387822206596,
+    "overheadPrefillS": 0.005343983865746226,
+    "overheadDecodeS": 0.005343983865746226,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 69.29441095359167,
+    "after": 71.45966003930002
+   },
+   "kernels": {
+    "busyUs": 9245.350873015872,
+    "spanUs": 9428.91819047619,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 6979.662095238095,
+      "passesPerToken": 121
+     },
+     {
+      "category": "attention",
+      "usPerToken": 901.557873015873,
+      "passesPerToken": 30
+     },
+     {
+      "category": "norm",
+      "usPerToken": 534.7963809523809,
+      "passesPerToken": 61
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 412.63952380952384,
+      "passesPerToken": 18
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 235.73079365079366,
+      "passesPerToken": 60
+     },
+     {
+      "category": "other",
+      "usPerToken": 148.6565873015873,
+      "passesPerToken": 2
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 147.57949206349207,
+      "passesPerToken": 32
+     }
+    ],
+    "top": [
+     {
+      "name": "NT_matmul12_kernel",
+      "usPerToken": 2696.635904761905,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul14_kernel",
+      "usPerToken": 1276.4594285714286,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_NT_matmul13_add2_kernel",
+      "usPerToken": 1215.5900634920636,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul10_kernel",
+      "usPerToken": 1099.4277142857143,
+      "passesPerToken": 30
+     },
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 901.557873015873,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul11_add2_kernel",
+      "usPerToken": 691.5489841269841,
+      "passesPerToken": 30
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 534.7963809523809,
+      "passesPerToken": 61
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 264.07738095238096,
+      "passesPerToken": 9
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 58777.129,
+    "spanUs": 58975.1,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 52379.04200000001,
+      "passesPerToken": 121
+     },
+     {
+      "category": "attention",
+      "usPerToken": 4291.065,
+      "passesPerToken": 30
+     },
+     {
+      "category": "norm",
+      "usPerToken": 654.218,
+      "passesPerToken": 61
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 465.51699999999994,
+      "passesPerToken": 18
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 454.688,
+      "passesPerToken": 60
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 278.851,
+      "passesPerToken": 32
+     },
+     {
+      "category": "other",
+      "usPerToken": 253.748,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "NT_matmul7_kernel_2",
+      "usPerToken": 24149.952,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul8_add1_kernel_2",
+      "usPerToken": 13724.548,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul5_kernel_2",
+      "usPerToken": 7473.808,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul6_add1_kernel_2",
+      "usPerToken": 5679.076,
+      "passesPerToken": 30
+     },
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 4291.065,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul14_kernel",
+      "usPerToken": 1351.658,
+      "passesPerToken": 1
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 654.218,
+      "passesPerToken": 61
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 297.758,
+      "passesPerToken": 9
+     }
+    ]
+   }
+  },
+  {
+   "id": "66fe7b4d-dc4d-4896-a903-ca897af7b535",
+   "createdAt": "2026-10-23T20:37:39.939Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "smollm2-135m",
+   "quant": "q0f16",
+   "engineModelId": "SmolLM2-135M-Instruct-q0f16-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 128,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.26879999999702,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 129,
+    "completionTokens": 64,
+    "ttftS": 0.125,
+    "decodeTps": 52.12642727340801,
+    "tpotS": 0.019184126983322797,
+    "e2eS": 1.343,
+    "gpu": {
+     "dispatches": 20737,
+     "submits": 384,
+     "writes": 21696,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 1148.6000000834465
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 0.1135,
+     "decodeTps": 58.862001308208384,
+     "tpotS": 0.01698888888884158,
+     "e2eS": 1.192,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1042.199999973178
+     }
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 0.11029999999701977,
+     "decodeTps": 60.72874493979464,
+     "tpotS": 0.01646666666652475,
+     "e2eS": 1.156,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 997.9000000208616
+     }
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 0.11720000000298023,
+     "decodeTps": 57.10142300078552,
+     "tpotS": 0.017512698413597212,
+     "e2eS": 1.228,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1062.500000089407
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.1135,
+    "min": 0.11029999999701977,
+    "max": 0.11720000000298023,
+    "mean": 0.11366666666666665,
+    "cv": 0.03037845753606156,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 58.862001308208384,
+    "min": 57.10142300078552,
+    "max": 60.72874493979464,
+    "mean": 58.89738974959619,
+    "cv": 0.030797967415389826,
+    "n": 3
+   },
+   "promptTokens": 129,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 325,
+     "submits": 6,
+     "writes": 339,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 108.6000000089407
+    },
+    "perDecodeToken": {
+     "dispatches": 324,
+     "submits": 6,
+     "writes": 339,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 14.692063492363092
+    }
+   },
+   "predicted": {
+    "ttftS": 0.01660456633611032,
+    "decodeTps": 107.49746497852664,
+    "ttftRoofS": 0.011260582470364095,
+    "tpotRoofS": 0.003958561084497551,
+    "overheadPrefillS": 0.005343983865746226,
+    "overheadDecodeS": 0.005343983865746226,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 69.29441095359167,
+    "after": 71.45966003930002
+   },
+   "kernels": {
+    "busyUs": 9370.24653968254,
+    "spanUs": 9541.522587301586,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 6712.334968253968,
+      "passesPerToken": 121
+     },
+     {
+      "category": "attention",
+      "usPerToken": 1325.4876984126986,
+      "passesPerToken": 30
+     },
+     {
+      "category": "norm",
+      "usPerToken": 503.4163968253968,
+      "passesPerToken": 61
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 376.3381904761905,
+      "passesPerToken": 18
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 219.0054603174603,
+      "passesPerToken": 60
+     },
+     {
+      "category": "other",
+      "usPerToken": 141.2698253968254,
+      "passesPerToken": 2
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 137.7716349206349,
+      "passesPerToken": 32
+     }
+    ],
+    "top": [
+     {
+      "name": "NT_matmul12_kernel",
+      "usPerToken": 2597.279952380952,
+      "passesPerToken": 30
+     },
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 1325.4876984126986,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul14_kernel",
+      "usPerToken": 1234.5433650793652,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_NT_matmul13_add2_kernel",
+      "usPerToken": 1166.1086825396824,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul10_kernel",
+      "usPerToken": 1050.8450158730159,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul11_add2_kernel",
+      "usPerToken": 663.5579523809523,
+      "passesPerToken": 30
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 503.4163968253968,
+      "passesPerToken": 61
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 240.17450793650795,
+      "passesPerToken": 9
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 105895.435,
+    "spanUs": 106078.035,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 81667.148,
+      "passesPerToken": 121
+     },
+     {
+      "category": "attention",
+      "usPerToken": 21971.687,
+      "passesPerToken": 30
+     },
+     {
+      "category": "norm",
+      "usPerToken": 767.545,
+      "passesPerToken": 61
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 656.0350000000001,
+      "passesPerToken": 60
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 377.13399999999996,
+      "passesPerToken": 18
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 306.14599999999996,
+      "passesPerToken": 32
+     },
+     {
+      "category": "other",
+      "usPerToken": 149.73999999999998,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "NT_matmul7_kernel_2",
+      "usPerToken": 28482.946,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul8_add1_kernel_2",
+      "usPerToken": 26010.568,
+      "passesPerToken": 30
+     },
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 21971.687,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul5_kernel_2",
+      "usPerToken": 15765.839,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul6_add1_kernel_2",
+      "usPerToken": 10166.969,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul14_kernel",
+      "usPerToken": 1240.826,
+      "passesPerToken": 1
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 767.545,
+      "passesPerToken": 61
+     },
+     {
+      "name": "fused_rope_kernel",
+      "usPerToken": 378.696,
+      "passesPerToken": 30
+     }
+    ]
+   }
+  },
+  {
+   "id": "0d76d6cf-2d64-42ff-99d5-8eff21d50d3d",
+   "createdAt": "2026-10-23T20:37:39.939Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "smollm2-135m",
+   "quant": "q0f16",
+   "engineModelId": "SmolLM2-135M-Instruct-q0f16-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 512,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.26879999999702,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 436,
+    "completionTokens": 64,
+    "ttftS": 0.3535,
+    "decodeTps": 48.05491990901304,
+    "tpotS": 0.02080952380928728,
+    "e2eS": 1.673,
+    "gpu": {
+     "dispatches": 20737,
+     "submits": 384,
+     "writes": 21696,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 1471.7999999821186
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 0.3515999999940395,
+     "decodeTps": 49.98809807023275,
+     "tpotS": 0.02000476190542418,
+     "e2eS": 1.62,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1423.9000000059605
+     }
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 0.34320000000298023,
+     "decodeTps": 50.23122308731285,
+     "tpotS": 0.01990793650916645,
+     "e2eS": 1.606,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1404.7999999672174
+     }
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 0.3395,
+     "decodeTps": 51.33637548754649,
+     "tpotS": 0.01947936507988544,
+     "e2eS": 1.575,
+     "gpu": {
+      "dispatches": 20737,
+      "submits": 384,
+      "writes": 21696,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1413.2999999374151
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.34320000000298023,
+    "min": 0.3395,
+    "max": 0.3515999999940395,
+    "mean": 0.34476666666567324,
+    "cv": 0.01798395670811289,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 50.23122308731285,
+    "min": 49.98809807023275,
+    "max": 51.33637548754649,
+    "mean": 50.51856554836403,
+    "cv": 0.014224491548345576,
+    "n": 3
+   },
+   "promptTokens": 436,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 325,
+     "submits": 6,
+     "writes": 339,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 337.59999999403954
+    },
+    "perDecodeToken": {
+     "dispatches": 324,
+     "submits": 6,
+     "writes": 339,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 17.085714285335843
+    }
+   },
+   "predicted": {
+    "ttftS": 0.042637727011468375,
+    "decodeTps": 106.24383740649304,
+    "ttftRoofS": 0.03729374314572215,
+    "tpotRoofS": 0.004068326762436012,
+    "overheadPrefillS": 0.005343983865746226,
+    "overheadDecodeS": 0.005343983865746226,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 69.29441095359167,
+    "after": 71.45966003930002
+   },
+   "kernels": {
+    "busyUs": 11194.363634920635,
+    "spanUs": 11356.079777777777,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 6620.782253968255,
+      "passesPerToken": 121
+     },
+     {
+      "category": "attention",
+      "usPerToken": 3238.707634920635,
+      "passesPerToken": 30
+     },
+     {
+      "category": "norm",
+      "usPerToken": 495.25485714285713,
+      "passesPerToken": 61
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 366.8288253968253,
+      "passesPerToken": 18
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 209.8169523809524,
+      "passesPerToken": 60
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 137.6911111111111,
+      "passesPerToken": 32
+     },
+     {
+      "category": "other",
+      "usPerToken": 137.54288888888888,
+      "passesPerToken": 2
+     }
+    ],
+    "top": [
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 3238.707634920635,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul12_kernel",
+      "usPerToken": 2566.543936507937,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul14_kernel",
+      "usPerToken": 1204.3129206349208,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_NT_matmul13_add2_kernel",
+      "usPerToken": 1148.3062063492064,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul10_kernel",
+      "usPerToken": 1039.9065555555555,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul11_add2_kernel",
+      "usPerToken": 661.712634920635,
+      "passesPerToken": 30
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 495.25485714285713,
+      "passesPerToken": 61
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 233.76823809523808,
+      "passesPerToken": 9
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 329985.326,
+    "spanUs": 330470.227,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 172062.407,
+      "passesPerToken": 121
+     },
+     {
+      "category": "attention",
+      "usPerToken": 153776.018,
+      "passesPerToken": 30
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 1800.4560000000001,
+      "passesPerToken": 60
+     },
+     {
+      "category": "norm",
+      "usPerToken": 991.715,
+      "passesPerToken": 61
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 681.608,
+      "passesPerToken": 32
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 450.8309999999999,
+      "passesPerToken": 18
+     },
+     {
+      "category": "other",
+      "usPerToken": 222.29100000000003,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 153776.018,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul7_kernel_2",
+      "usPerToken": 72218.874,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul8_add1_kernel_2",
+      "usPerToken": 52908.623,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul5_kernel_2",
+      "usPerToken": 25000.884,
+      "passesPerToken": 30
+     },
+     {
+      "name": "fused_NT_matmul6_add1_kernel_2",
+      "usPerToken": 19881.695,
+      "passesPerToken": 30
+     },
+     {
+      "name": "NT_matmul14_kernel",
+      "usPerToken": 2052.331,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_rope_kernel",
+      "usPerToken": 1223.794,
+      "passesPerToken": 30
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 991.715,
+      "passesPerToken": 61
+     }
+    ]
+   }
+  },
+  {
+   "id": "b0e2dbed-06e5-4848-8d29-41b1b88fae73",
+   "createdAt": "2026-10-23T20:37:13.690Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "qwen2.5-0.5b",
+   "quant": "q4f16_1",
+   "engineModelId": "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 32,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.2893999999910593,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 41,
+    "completionTokens": 64,
+    "ttftS": 1.4793999999910592,
+    "decodeTps": 40.61371841186445,
+    "tpotS": 0.02462222222203301,
+    "e2eS": 3.044,
+    "gpu": {
+     "dispatches": 17153,
+     "submits": 384,
+     "writes": 18112,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 2830.4000000953674
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 41,
+     "completionTokens": 64,
+     "ttftS": 0.11879999999701976,
+     "decodeTps": 56.25502276959076,
+     "tpotS": 0.017776190476285085,
+     "e2eS": 1.247,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1102.8999999314547
+     }
+    },
+    {
+     "promptTokens": 41,
+     "completionTokens": 64,
+     "ttftS": 0.11090000000596047,
+     "decodeTps": 57.734604107779376,
+     "tpotS": 0.01732063491997265,
+     "e2eS": 1.211,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1070.3999999463558
+     }
+    },
+    {
+     "promptTokens": 41,
+     "completionTokens": 64,
+     "ttftS": 0.11470000000298024,
+     "decodeTps": 57.0497147515802,
+     "tpotS": 0.017528571428524126,
+     "e2eS": 1.228,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1077.9000000208616
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.11470000000298024,
+    "min": 0.11090000000596047,
+    "max": 0.11879999999701976,
+    "mean": 0.11480000000198683,
+    "cv": 0.034415934220132116,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 57.0497147515802,
+    "min": 56.25502276959076,
+    "max": 57.734604107779376,
+    "mean": 57.01311387631679,
+    "cv": 0.012987703407552936,
+    "n": 3
+   },
+   "promptTokens": 41,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 269,
+     "submits": 6,
+     "writes": 283,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 131.09999999403954
+    },
+    "perDecodeToken": {
+     "dispatches": 268,
+     "submits": 6,
+     "writes": 283,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 15.121164020722505
+    }
+   },
+   "predicted": {
+    "ttftS": 0.01678865130986158,
+    "decodeTps": 113.73671139497344,
+    "ttftRoofS": 0.01190128767770228,
+    "tpotRoofS": 0.003904872293559534,
+    "overheadPrefillS": 0.0048873636321592985,
+    "overheadDecodeS": 0.0048873636321592985,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 67.81897770241599,
+    "after": 71.91746145333747
+   },
+   "kernels": {
+    "busyUs": 10644.887380952381,
+    "spanUs": 10778.534793650795,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 7853.005047619048,
+      "passesPerToken": 97
+     },
+     {
+      "category": "attention",
+      "usPerToken": 1084.2426031746031,
+      "passesPerToken": 24
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 776.0659841269841,
+      "passesPerToken": 22
+     },
+     {
+      "category": "norm",
+      "usPerToken": 506.41636507936505,
+      "passesPerToken": 49
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 188.62042857142856,
+      "passesPerToken": 48
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 118.5616349206349,
+      "passesPerToken": 26
+     },
+     {
+      "category": "other",
+      "usPerToken": 101.39644444444444,
+      "passesPerToken": 2
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul12_kernel",
+      "usPerToken": 3279.5666507936508,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 1912.3359523809522,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul13_add5_kernel",
+      "usPerToken": 1526.5661904761905,
+      "passesPerToken": 24
+     },
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 1084.2426031746031,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize1_fused_NT_matmul10_add4_kernel",
+      "usPerToken": 626.1721904761904,
+      "passesPerToken": 24
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 529.6893968253968,
+      "passesPerToken": 11
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul11_add5_kernel",
+      "usPerToken": 508.3640634920635,
+      "passesPerToken": 24
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 506.41636507936505,
+      "passesPerToken": 49
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 104940.532,
+    "spanUs": 105597.308,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 97444.386,
+      "passesPerToken": 97
+     },
+     {
+      "category": "attention",
+      "usPerToken": 4987.834,
+      "passesPerToken": 24
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 862.0240000000002,
+      "passesPerToken": 22
+     },
+     {
+      "category": "norm",
+      "usPerToken": 800.775,
+      "passesPerToken": 49
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 381.351,
+      "passesPerToken": 48
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 305.726,
+      "passesPerToken": 26
+     },
+     {
+      "category": "other",
+      "usPerToken": 158.436,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul7_kernel_2",
+      "usPerToken": 41269.844,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul8_add3_kernel_2",
+      "usPerToken": 35141.08,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize1_fused_NT_matmul5_add2_kernel_2",
+      "usPerToken": 11239.982,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul6_add3_kernel_2",
+      "usPerToken": 6915.113,
+      "passesPerToken": 24
+     },
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 4987.834,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 2878.367,
+      "passesPerToken": 1
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 800.775,
+      "passesPerToken": 49
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 560.725,
+      "passesPerToken": 11
+     }
+    ]
+   }
+  },
+  {
+   "id": "fc934509-5168-48a4-9502-d8b019cbc7a9",
+   "createdAt": "2026-10-23T20:37:13.690Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "qwen2.5-0.5b",
+   "quant": "q4f16_1",
+   "engineModelId": "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 128,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.2893999999910593,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 119,
+    "completionTokens": 64,
+    "ttftS": 0.21970000000298023,
+    "decodeTps": 43.388429753847205,
+    "tpotS": 0.023047619046672945,
+    "e2eS": 1.682,
+    "gpu": {
+     "dispatches": 17153,
+     "submits": 384,
+     "writes": 18112,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 1437.800000011921
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 119,
+     "completionTokens": 64,
+     "ttftS": 0.20479999999701975,
+     "decodeTps": 47.10984820013041,
+     "tpotS": 0.02122698412764641,
+     "e2eS": 1.551,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1333.899999961257
+     }
+    },
+    {
+     "promptTokens": 119,
+     "completionTokens": 64,
+     "ttftS": 0.21919999998807907,
+     "decodeTps": 51.1156186631116,
+     "tpotS": 0.019563492062782486,
+     "e2eS": 1.459,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1290.199999988079
+     }
+    },
+    {
+     "promptTokens": 119,
+     "completionTokens": 64,
+     "ttftS": 0.22279999999701977,
+     "decodeTps": 49.79449889509766,
+     "tpotS": 0.020082539681877416,
+     "e2eS": 1.496,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1309.699999973178
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.21919999998807907,
+    "min": 0.20479999999701975,
+    "max": 0.22279999999701977,
+    "mean": 0.21559999999403953,
+    "cv": 0.04417766566978767,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 49.79449889509766,
+    "min": 47.10984820013041,
+    "max": 51.1156186631116,
+    "mean": 49.339988586113215,
+    "cv": 0.041370027801836434,
+    "n": 3
+   },
+   "promptTokens": 119,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 269,
+     "submits": 6,
+     "writes": 283,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 204.09999999403954
+    },
+    "perDecodeToken": {
+     "dispatches": 268,
+     "submits": 6,
+     "writes": 283,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 17.574074073758705
+    }
+   },
+   "predicted": {
+    "ttftS": 0.03674694156852696,
+    "decodeTps": 113.54462846151286,
+    "ttftRoofS": 0.031859577936367664,
+    "tpotRoofS": 0.003919746079234583,
+    "overheadPrefillS": 0.0048873636321592985,
+    "overheadDecodeS": 0.0048873636321592985,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 67.81897770241599,
+    "after": 71.91746145333747
+   },
+   "kernels": {
+    "busyUs": 11522.56438095238,
+    "spanUs": 11665.384444444444,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 7882.565968253969,
+      "passesPerToken": 97
+     },
+     {
+      "category": "attention",
+      "usPerToken": 1927.5489523809524,
+      "passesPerToken": 24
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 766.0617460317458,
+      "passesPerToken": 22
+     },
+     {
+      "category": "norm",
+      "usPerToken": 509.94880952380953,
+      "passesPerToken": 49
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 190.22239682539686,
+      "passesPerToken": 48
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 119.32479365079364,
+      "passesPerToken": 26
+     },
+     {
+      "category": "other",
+      "usPerToken": 101.48173015873016,
+      "passesPerToken": 2
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul12_kernel",
+      "usPerToken": 3292.9091428571433,
+      "passesPerToken": 24
+     },
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 1927.5489523809524,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 1919.2075396825396,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul13_add5_kernel",
+      "usPerToken": 1534.8028412698413,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize1_fused_NT_matmul10_add4_kernel",
+      "usPerToken": 625.9709365079366,
+      "passesPerToken": 24
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 521.8817936507936,
+      "passesPerToken": 11
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 509.94880952380953,
+      "passesPerToken": 49
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul11_add5_kernel",
+      "usPerToken": 509.6755079365079,
+      "passesPerToken": 24
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 193493.688,
+    "spanUs": 193816.341,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 172876.782,
+      "passesPerToken": 97
+     },
+     {
+      "category": "attention",
+      "usPerToken": 17778.066,
+      "passesPerToken": 24
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 888.6409999999997,
+      "passesPerToken": 22
+     },
+     {
+      "category": "norm",
+      "usPerToken": 750.102,
+      "passesPerToken": 49
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 539.476,
+      "passesPerToken": 48
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 502.861,
+      "passesPerToken": 26
+     },
+     {
+      "category": "other",
+      "usPerToken": 157.76,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul7_kernel_2",
+      "usPerToken": 75818.431,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul8_add3_kernel_2",
+      "usPerToken": 64378.608,
+      "passesPerToken": 24
+     },
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 17778.066,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize1_fused_NT_matmul5_add2_kernel_2",
+      "usPerToken": 17231.559,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul6_add3_kernel_2",
+      "usPerToken": 12562.994,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 2885.19,
+      "passesPerToken": 1
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 750.102,
+      "passesPerToken": 49
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 585.621,
+      "passesPerToken": 11
+     }
+    ]
+   }
+  },
+  {
+   "id": "bbf3dc1d-6dfc-4046-b04c-6c1ed527cb14",
+   "createdAt": "2026-10-23T20:37:13.690Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "qwen2.5-0.5b",
+   "quant": "q4f16_1",
+   "engineModelId": "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 512,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.2893999999910593,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 427,
+    "completionTokens": 64,
+    "ttftS": 0.6949000000059604,
+    "decodeTps": 40.28648164504297,
+    "tpotS": 0.02482222222359407,
+    "e2eS": 2.267,
+    "gpu": {
+     "dispatches": 17153,
+     "submits": 384,
+     "writes": 18112,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 2050.4999999552965
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 427,
+     "completionTokens": 64,
+     "ttftS": 0.6839000000059605,
+     "decodeTps": 44.46954189069967,
+     "tpotS": 0.02248730158853153,
+     "e2eS": 2.109,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1924.2000001370907
+     }
+    },
+    {
+     "promptTokens": 427,
+     "completionTokens": 64,
+     "ttftS": 0.6837000000029803,
+     "decodeTps": 38.90329751709795,
+     "tpotS": 0.025704761905093042,
+     "e2eS": 2.314,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 2078.5999998748302
+     }
+    },
+    {
+     "promptTokens": 427,
+     "completionTokens": 64,
+     "ttftS": 0.6845999999940395,
+     "decodeTps": 37.33997155043191,
+     "tpotS": 0.026780952380999683,
+     "e2eS": 2.383,
+     "gpu": {
+      "dispatches": 17153,
+      "submits": 384,
+      "writes": 18112,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 2134.500000014901
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.6839000000059605,
+    "min": 0.6837000000029803,
+    "max": 0.6845999999940395,
+    "mean": 0.6840666666676601,
+    "cv": 0.0006908413756758673,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 38.90329751709795,
+    "min": 37.33997155043191,
+    "max": 44.46954189069967,
+    "mean": 40.237603652743175,
+    "cv": 0.0931316765812827,
+    "n": 3
+   },
+   "promptTokens": 427,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 269,
+     "submits": 6,
+     "writes": 283,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 675.0999999940395
+    },
+    "perDecodeToken": {
+     "dispatches": 268,
+     "submits": 6,
+     "writes": 283,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 21.756613756850285
+    }
+   },
+   "predicted": {
+    "ttftS": 0.11779225152341521,
+    "decodeTps": 112.792444213235,
+    "ttftRoofS": 0.11290488789125591,
+    "tpotRoofS": 0.003978478463695033,
+    "overheadPrefillS": 0.0048873636321592985,
+    "overheadDecodeS": 0.0048873636321592985,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 67.81897770241599,
+    "after": 71.91746145333747
+   },
+   "kernels": {
+    "busyUs": 15206.018206349207,
+    "spanUs": 15352.779285714285,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 8139.346523809524,
+      "passesPerToken": 97
+     },
+     {
+      "category": "attention",
+      "usPerToken": 5350.542571428571,
+      "passesPerToken": 24
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 774.1113492063494,
+      "passesPerToken": 22
+     },
+     {
+      "category": "norm",
+      "usPerToken": 530.0590158730159,
+      "passesPerToken": 49
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 199.5505873015873,
+      "passesPerToken": 48
+     },
+     {
+      "category": "other",
+      "usPerToken": 122.25201587301588,
+      "passesPerToken": 2
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 121.92263492063492,
+      "passesPerToken": 26
+     }
+    ],
+    "top": [
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 5350.542571428571,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize3_NT_matmul12_kernel",
+      "usPerToken": 3398.259984126984,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 1979.575888888889,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul13_add5_kernel",
+      "usPerToken": 1596.9916666666668,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize1_fused_NT_matmul10_add4_kernel",
+      "usPerToken": 636.661746031746,
+      "passesPerToken": 24
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 530.0590158730159,
+      "passesPerToken": 49
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul11_add5_kernel",
+      "usPerToken": 527.8572380952381,
+      "passesPerToken": 24
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 526.6080158730159,
+      "passesPerToken": 11
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 667533.015,
+    "spanUs": 668016.502,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 472316.996,
+      "passesPerToken": 97
+     },
+     {
+      "category": "attention",
+      "usPerToken": 182777.869,
+      "passesPerToken": 24
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 9083.17,
+      "passesPerToken": 26
+     },
+     {
+      "category": "norm",
+      "usPerToken": 1170.876,
+      "passesPerToken": 49
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 1139.266,
+      "passesPerToken": 48
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 887.8080000000001,
+      "passesPerToken": 22
+     },
+     {
+      "category": "other",
+      "usPerToken": 157.02999999999997,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul7_kernel_2",
+      "usPerToken": 259133.016,
+      "passesPerToken": 24
+     },
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 182777.869,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul8_add3_kernel_2",
+      "usPerToken": 151351.813,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize1_fused_NT_matmul5_add2_kernel_2",
+      "usPerToken": 32399.123,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul6_add3_kernel_2",
+      "usPerToken": 26557.072,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_split1_silu1_multiply1_kernel",
+      "usPerToken": 9003.9,
+      "passesPerToken": 24
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 2875.972,
+      "passesPerToken": 1
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 1170.876,
+      "passesPerToken": 49
+     }
+    ]
+   }
+  },
+  {
+   "id": "368e04f5-fa46-47a9-8323-23d51a936f59",
+   "createdAt": "2026-10-23T20:36:40.556Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "smollm2-360m",
+   "quant": "q4f16_1",
+   "engineModelId": "SmolLM2-360M-Instruct-q4f16_1-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 32,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.086100000008941,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 53,
+    "completionTokens": 64,
+    "ttftS": 0.18909999999403954,
+    "decodeTps": 56.471853714326464,
+    "tpotS": 0.017707936506895786,
+    "e2eS": 1.319,
+    "gpu": {
+     "dispatches": 22017,
+     "submits": 384,
+     "writes": 22976,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 1083.2000000178814
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.1083999999910593,
+     "decodeTps": 55.91550546270753,
+     "tpotS": 0.017884126982755138,
+     "e2eS": 1.244,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1063.0999998897314
+     }
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.11609999999403954,
+     "decodeTps": 55.8164259759032,
+     "tpotS": 0.017915873016156842,
+     "e2eS": 1.253,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1079.8999999761581
+     }
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.11590000000596047,
+     "decodeTps": 55.12293289332263,
+     "tpotS": 0.018141269840181815,
+     "e2eS": 1.266,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1092.4999999850988
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.11590000000596047,
+    "min": 0.1083999999910593,
+    "max": 0.11609999999403954,
+    "mean": 0.11346666666368643,
+    "cv": 0.03868097600030154,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 55.8164259759032,
+    "min": 55.12293289332263,
+    "max": 55.91550546270753,
+    "mean": 55.61828811064445,
+    "cv": 0.007764373295926162,
+    "n": 3
+   },
+   "promptTokens": 53,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 345,
+     "submits": 6,
+     "writes": 359,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 104.49999998509884
+    },
+    "perDecodeToken": {
+     "dispatches": 344,
+     "submits": 6,
+     "writes": 359,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 15.460317459765564
+    }
+   },
+   "predicted": {
+    "ttftS": 0.018159986075857917,
+    "decodeTps": 119.09044634712373,
+    "ttftRoofS": 0.012663795465582715,
+    "tpotRoofS": 0.0029007885822051873,
+    "overheadPrefillS": 0.005496190610275202,
+    "overheadDecodeS": 0.005496190610275202,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 62.70363350477885,
+    "after": 70.50074174933725
+   },
+   "kernels": {
+    "busyUs": 10131.886809523809,
+    "spanUs": 10318.841095238095,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 6576.525761904762,
+      "passesPerToken": 129
+     },
+     {
+      "category": "attention",
+      "usPerToken": 1760.455238095238,
+      "passesPerToken": 32
+     },
+     {
+      "category": "norm",
+      "usPerToken": 728.7676031746031,
+      "passesPerToken": 65
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 406.66749206349203,
+      "passesPerToken": 18
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 254.23531746031745,
+      "passesPerToken": 64
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 153.76201587301588,
+      "passesPerToken": 34
+     },
+     {
+      "category": "other",
+      "usPerToken": 139.47501587301588,
+      "passesPerToken": 2
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul12_kernel",
+      "usPerToken": 2703.2012698412695,
+      "passesPerToken": 32
+     },
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 1760.455238095238,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul13_add2_kernel",
+      "usPerToken": 1345.0687301587302,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize1_NT_matmul10_kernel",
+      "usPerToken": 1088.8656984126985,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul11_add2_kernel",
+      "usPerToken": 757.1422857142857,
+      "passesPerToken": 32
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 728.7676031746031,
+      "passesPerToken": 65
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 682.2477777777777,
+      "passesPerToken": 1
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 261.6013492063492,
+      "passesPerToken": 9
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 107578.074,
+    "spanUs": 108211.875,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 97672.97899999999,
+      "passesPerToken": 129
+     },
+     {
+      "category": "attention",
+      "usPerToken": 7363.287,
+      "passesPerToken": 32
+     },
+     {
+      "category": "norm",
+      "usPerToken": 966.872,
+      "passesPerToken": 65
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 568.431,
+      "passesPerToken": 64
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 482.81100000000004,
+      "passesPerToken": 18
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 305.05,
+      "passesPerToken": 34
+     },
+     {
+      "category": "other",
+      "usPerToken": 218.644,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul7_kernel_2",
+      "usPerToken": 37492.002,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul8_add1_kernel_2",
+      "usPerToken": 29049.925,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize1_NT_matmul5_kernel_2",
+      "usPerToken": 19039.152,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul6_add1_kernel_2",
+      "usPerToken": 11069.719,
+      "passesPerToken": 32
+     },
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 7363.287,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 1022.181,
+      "passesPerToken": 1
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 966.872,
+      "passesPerToken": 65
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 308.645,
+      "passesPerToken": 9
+     }
+    ]
+   }
+  },
+  {
+   "id": "9fe15893-16e9-4ad4-8679-4bec5b9b1ae6",
+   "createdAt": "2026-10-23T20:36:40.557Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "smollm2-360m",
+   "quant": "q4f16_1",
+   "engineModelId": "SmolLM2-360M-Instruct-q4f16_1-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 128,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.086100000008941,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 129,
+    "completionTokens": 64,
+    "ttftS": 0.2623999999910593,
+    "decodeTps": 50.075510689775136,
+    "tpotS": 0.019969841270219713,
+    "e2eS": 1.529,
+    "gpu": {
+     "dispatches": 22017,
+     "submits": 384,
+     "writes": 22976,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 1322.8999999910593
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 0.2573999999910593,
+     "decodeTps": 50.54151624427898,
+     "tpotS": 0.019785714286187337,
+     "e2eS": 1.513,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1306.5000000298023
+     }
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 0.24620000000298023,
+     "decodeTps": 42.965286775016956,
+     "tpotS": 0.023274603175265446,
+     "e2eS": 1.724,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1475.2000000476837
+     }
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 0.2788999999910593,
+     "decodeTps": 53.29047538205448,
+     "tpotS": 0.01876507936607278,
+     "e2eS": 1.468,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1281.300000026822
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.2573999999910593,
+    "min": 0.24620000000298023,
+    "max": 0.2788999999910593,
+    "mean": 0.2608333333283663,
+    "cv": 0.06371180606843278,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 50.54151624427898,
+    "min": 42.965286775016956,
+    "max": 53.29047538205448,
+    "mean": 48.93242613378347,
+    "cv": 0.10928049861242428,
+    "n": 3
+   },
+   "promptTokens": 129,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 345,
+     "submits": 6,
+     "writes": 359,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 240.1000000089407
+    },
+    "perDecodeToken": {
+     "dispatches": 344,
+     "submits": 6,
+     "writes": 359,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 17.686243386653366
+    }
+   },
+   "predicted": {
+    "ttftS": 0.03591890002377782,
+    "decodeTps": 118.40923518895605,
+    "ttftRoofS": 0.030422709413502617,
+    "tpotRoofS": 0.0029490966040557733,
+    "overheadPrefillS": 0.005496190610275202,
+    "overheadDecodeS": 0.005496190610275202,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 62.70363350477885,
+    "after": 70.50074174933725
+   },
+   "kernels": {
+    "busyUs": 10946.271857142858,
+    "spanUs": 11133.904412698414,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 6546.315412698413,
+      "passesPerToken": 129
+     },
+     {
+      "category": "attention",
+      "usPerToken": 2870.951777777778,
+      "passesPerToken": 32
+     },
+     {
+      "category": "norm",
+      "usPerToken": 737.3408412698412,
+      "passesPerToken": 65
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 387.86131746031737,
+      "passesPerToken": 18
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 252.34239682539683,
+      "passesPerToken": 64
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 153.06053968253968,
+      "passesPerToken": 34
+     },
+     {
+      "category": "other",
+      "usPerToken": 139.7271746031746,
+      "passesPerToken": 2
+     }
+    ],
+    "top": [
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 2870.951777777778,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize3_NT_matmul12_kernel",
+      "usPerToken": 2693.512253968254,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul13_add2_kernel",
+      "usPerToken": 1343.536507936508,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize1_NT_matmul10_kernel",
+      "usPerToken": 1075.5125396825397,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul11_add2_kernel",
+      "usPerToken": 750.7499841269841,
+      "passesPerToken": 32
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 737.3408412698412,
+      "passesPerToken": 65
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 683.004126984127,
+      "passesPerToken": 1
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 248.8882380952381,
+      "passesPerToken": 9
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 245720.814,
+    "spanUs": 246477.729,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 211826.749,
+      "passesPerToken": 129
+     },
+     {
+      "category": "attention",
+      "usPerToken": 30438.613,
+      "passesPerToken": 32
+     },
+     {
+      "category": "norm",
+      "usPerToken": 1369.472,
+      "passesPerToken": 65
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 925.674,
+      "passesPerToken": 64
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 478.22600000000006,
+      "passesPerToken": 34
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 467.133,
+      "passesPerToken": 18
+     },
+     {
+      "category": "other",
+      "usPerToken": 214.94699999999997,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "fused_dequantize3_NT_matmul7_kernel_2",
+      "usPerToken": 75588.331,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul8_add1_kernel_2",
+      "usPerToken": 72948.817,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize1_NT_matmul5_kernel_2",
+      "usPerToken": 34836.551,
+      "passesPerToken": 32
+     },
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 30438.613,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul6_add1_kernel_2",
+      "usPerToken": 27428.838,
+      "passesPerToken": 32
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 1369.472,
+      "passesPerToken": 65
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 1024.212,
+      "passesPerToken": 1
+     },
+     {
+      "name": "fused_rope_kernel",
+      "usPerToken": 514.161,
+      "passesPerToken": 32
+     }
+    ]
+   }
+  },
+  {
+   "id": "acad7b7b-55f4-432f-8be8-c1f72ca64579",
+   "createdAt": "2026-10-23T20:36:40.558Z",
+   "profileId": "fedb72bc-7de9-45cd-bf5a-e0cf98ad5daa",
+   "modelId": "smollm2-360m",
+   "quant": "q4f16_1",
+   "engineModelId": "SmolLM2-360M-Instruct-q4f16_1-MLC",
+   "engine": "WebLLM 0.2.86",
+   "promptBucket": 512,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 2.086100000008941,
+   "fromCache": true,
+   "warmup": {
+    "promptTokens": 436,
+    "completionTokens": 64,
+    "ttftS": 0.6794000000059605,
+    "decodeTps": 35.78325571052242,
+    "tpotS": 0.027946031744281452,
+    "e2eS": 2.45,
+    "gpu": {
+     "dispatches": 22017,
+     "submits": 384,
+     "writes": 22976,
+     "maps": 64,
+     "syncs": 1,
+     "waitMs": 2195.1999999284744
+    }
+   },
+   "trials": [
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 0.677800000011921,
+     "decodeTps": 35.34956795055264,
+     "tpotS": 0.02828888888822661,
+     "e2eS": 2.471,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 2206.699999898672
+     }
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 0.686,
+     "decodeTps": 35.056479883502206,
+     "tpotS": 0.02852539682601179,
+     "e2eS": 2.494,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 2216.900000035763
+     }
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 0.7515999999940395,
+     "decodeTps": 45.0192939819851,
+     "tpotS": 0.022212698413266087,
+     "e2eS": 2.16,
+     "gpu": {
+      "dispatches": 22017,
+      "submits": 384,
+      "writes": 22976,
+      "maps": 64,
+      "syncs": 1,
+      "waitMs": 1992.7999999672174
+     }
+    }
+   ],
+   "ttft": {
+    "median": 0.686,
+    "min": 0.677800000011921,
+    "max": 0.7515999999940395,
+    "mean": 0.7051333333353202,
+    "cv": 0.05736452604249021,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 35.34956795055264,
+    "min": 35.056479883502206,
+    "max": 45.0192939819851,
+    "mean": 38.47511393867998,
+    "cv": 0.14735032284699415,
+    "n": 3
+   },
+   "promptTokens": 436,
+   "dispatch": {
+    "prefill": {
+     "dispatches": 345,
+     "submits": 6,
+     "writes": 359,
+     "maps": 1,
+     "syncs": 1,
+     "waitMs": 673.2999999970198
+    },
+    "perDecodeToken": {
+     "dispatches": 344,
+     "submits": 6,
+     "writes": 359,
+     "maps": 1,
+     "syncs": 0,
+     "waitMs": 23.26190476143171
+    }
+   },
+   "predicted": {
+    "ttftS": 0.10858663840573679,
+    "decodeTps": 115.7350317173824,
+    "ttftRoofS": 0.10309044779546159,
+    "tpotRoofS": 0.003144235587057482,
+    "overheadPrefillS": 0.005496190610275202,
+    "overheadDecodeS": 0.005496190610275202,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 62.70363350477885,
+    "after": 70.50074174933725
+   },
+   "kernels": {
+    "busyUs": 15579.483238095238,
+    "spanUs": 15761.683063492064,
+    "categories": [
+     {
+      "category": "attention",
+      "usPerToken": 7499.533666666666,
+      "passesPerToken": 32
+     },
+     {
+      "category": "matmul",
+      "usPerToken": 6486.270206349206,
+      "passesPerToken": 129
+     },
+     {
+      "category": "norm",
+      "usPerToken": 726.8706031746032,
+      "passesPerToken": 65
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 383.41380952380945,
+      "passesPerToken": 18
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 238.16038095238096,
+      "passesPerToken": 64
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 151.80942857142855,
+      "passesPerToken": 34
+     },
+     {
+      "category": "other",
+      "usPerToken": 138.97225396825394,
+      "passesPerToken": 2
+     }
+    ],
+    "top": [
+     {
+      "name": "batch_decode_paged_kv_kernel",
+      "usPerToken": 7499.533666666666,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize3_NT_matmul12_kernel",
+      "usPerToken": 2664.4808253968254,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul13_add2_kernel",
+      "usPerToken": 1328.6049841269842,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize1_NT_matmul10_kernel",
+      "usPerToken": 1059.1615714285715,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul11_add2_kernel",
+      "usPerToken": 745.0729682539683,
+      "passesPerToken": 32
+     },
+     {
+      "name": "rms_norm2_kernel",
+      "usPerToken": 726.8706031746032,
+      "passesPerToken": 65
+     },
+     {
+      "name": "fused_dequantize_NT_matmul14_kernel",
+      "usPerToken": 688.9498571428571,
+      "passesPerToken": 1
+     },
+     {
+      "name": "argsort1_kernel_2",
+      "usPerToken": 245.5977142857143,
+      "passesPerToken": 9
+     }
+    ]
+   },
+   "prefillKernels": {
+    "busyUs": 654976.226,
+    "spanUs": 655410.695,
+    "categories": [
+     {
+      "category": "matmul",
+      "usPerToken": 433190.73199999996,
+      "passesPerToken": 129
+     },
+     {
+      "category": "attention",
+      "usPerToken": 215407.094,
+      "passesPerToken": 32
+     },
+     {
+      "category": "rope / kv append",
+      "usPerToken": 2454.308,
+      "passesPerToken": 64
+     },
+     {
+      "category": "elementwise",
+      "usPerToken": 1882.751,
+      "passesPerToken": 34
+     },
+     {
+      "category": "norm",
+      "usPerToken": 1519.835,
+      "passesPerToken": 65
+     },
+     {
+      "category": "sampling",
+      "usPerToken": 379.007,
+      "passesPerToken": 18
+     },
+     {
+      "category": "other",
+      "usPerToken": 142.499,
+      "passesPerToken": 3
+     }
+    ],
+    "top": [
+     {
+      "name": "batch_prefill_ragged_kv_kernel",
+      "usPerToken": 215407.094,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize3_NT_matmul7_kernel_2",
+      "usPerToken": 201277.806,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize4_fused_NT_matmul8_add1_kernel_2",
+      "usPerToken": 121837.312,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize1_NT_matmul5_kernel_2",
+      "usPerToken": 67291.972,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_dequantize2_fused_NT_matmul6_add1_kernel_2",
+      "usPerToken": 42060.157,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_split1_silu1_multiply1_kernel",
+      "usPerToken": 1813.167,
+      "passesPerToken": 32
+     },
+     {
+      "name": "fused_rope_kernel",
+      "usPerToken": 1618.272,
+      "passesPerToken": 32
+     },
+     {
+      "name": "rms_norm1_kernel",
+      "usPerToken": 1519.835,
+      "passesPerToken": 65
+     }
+    ]
+   }
+  }
+ ]
+}
