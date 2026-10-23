@@ -1,0 +1,39 @@
+{
+  "name": "roofline-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Measure your device's GPU ceilings in the browser, predict LLM inference speed with a roofline model, then run a real model to check the prediction.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p api/tsconfig.json",
+    "lint": "oxlint --deny-warnings src api shared test",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+  },
+  "dependencies": {
+    "@mlc-ai/web-llm": "0.2.86",
+    "@neondatabase/serverless": "1.2.0",
+    "preact": "10.29.8",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.7",
+    "@playwright/test": "1.64.0",
+    "@preact/preset-vite": "2.10.6",
+    "@types/node": "24.19.2",
+    "@webgpu/types": "0.1.74",
+    "oxlint": "1.87.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.4",
+    "vitest": "5.0.3"
+  }
+}
