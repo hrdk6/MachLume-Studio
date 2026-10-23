@@ -167,7 +167,10 @@ export function summarize(rows: Submission[], minN = MIN_GROUP_N): FleetSummary 
       gemm: quartiles(rs.map((r) => r.measure!.ceilings.gemmF16 ?? r.measure!.ceilings.gemmF32)),
       bwGemv: quartiles(rs.map((r) => r.measure!.ceilings.bwGemvF32)),
     }));
-  const allRuns = rows.flatMap((r) => r.runs);
+  // Error statistics need runs from at least minN distinct submissions, so one submission's runs
+  // can never be read back from an aggregate.
+  const allRuns = rows.flatMap((r, i) => r.runs.map((x) => ({ ...x, sub: i })));
+  const subsWithRuns = new Set(allRuns.map((x) => x.sub)).size;
   const errT = allRuns.map((x) => (x.ttftMs.predicted - x.ttftMs.measured) / x.ttftMs.measured);
   const errD = allRuns.map((x) => (x.decodeTps.predicted - x.decodeTps.measured) / x.decodeTps.measured);
   const byModel = new Map<string, typeof allRuns>();
@@ -181,10 +184,10 @@ export function summarize(rows: Submission[], minN = MIN_GROUP_N): FleetSummary 
     smallClasses: { count: smallCount, submissions: smallSubs },
     vendors,
     errors: {
-      ttft: errT.length >= minN ? quartiles(errT) : null,
-      decode: errD.length >= minN ? quartiles(errD) : null,
+      ttft: subsWithRuns >= minN ? quartiles(errT) : null,
+      decode: subsWithRuns >= minN ? quartiles(errD) : null,
       byModel: [...byModel.entries()]
-        .filter(([, xs]) => xs.length >= minN)
+        .filter(([, xs]) => new Set(xs.map((x) => x.sub)).size >= minN)
         .map(([k, xs]) => ({
           modelId: k.split("|")[0]!,
           quant: k.split("|")[1]!,
