@@ -1,8 +1,314 @@
-export function Measure() {
+import { useRef, useState } from "preact/hooks";
+import type { BenchResult, DeviceProfile } from "../../bench/types";
+import { activeProfile, setState, useAppState } from "../../state/store";
+import { useCaps } from "../caps";
+import { sig } from "../format";
+import { href } from "../router";
+import { profileRoofs } from "../roofs";
+import { runMeasurement, type MeasureOutcome } from "../measureRun";
+import { Field, Notice, NumberInput, Readout, Why } from "../components/bits";
+import { GpuStateNotice } from "../components/GpuStateNotice";
+import { ManualCeilings } from "../components/ManualCeilings";
+import { RooflineChart } from "../components/RooflineChart";
+
+const ERROR_TEXT: Record<string, string> = {
+  "device-lost": "The GPU device was lost (the driver reset it, or the browser reclaimed it). Close other GPU-heavy tabs and try again.",
+  oom: "The GPU ran out of memory for the bandwidth buffers. Close other tabs or apps and try again.",
+  validation: "The browser rejected one of the benchmark shaders. This is a bug or an unsupported GPU; the message below has details.",
+  internal: "The benchmark failed unexpectedly.",
+  unsupported: "WebGPU is not available, so nothing can be measured here.",
+};
+
+export function BenchTable(props: { results: BenchResult[] }) {
   return (
-    <div class="page-head">
-      <h1>Measure</h1>
-      <p>Coming in a later milestone.</p>
+    <div class="table-wrap">
+      <table>
+        <caption>Every benchmark, median of K repetitions after warm-up. CV = standard deviation / mean.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Benchmark</th>
+            <th scope="col">Median</th>
+            <th scope="col">Min</th>
+            <th scope="col">Max</th>
+            <th scope="col">CV</th>
+            <th scope="col">n</th>
+            <th scope="col">Timer</th>
+          </tr>
+        </thead>
+        <tbody>
+          {props.results.map((r) => (
+            <tr>
+              <th scope="row" class="wrap" style={{ fontWeight: 500 }}>
+                {r.label}
+                {r.note && <div class="small faint">{r.note}</div>}
+              </th>
+              {r.status === "ok" && r.stat ? (
+                <>
+                  <td>
+                    {sig(r.stat.median)} {r.unit}
+                  </td>
+                  <td>{sig(r.stat.min)}</td>
+                  <td>{sig(r.stat.max)}</td>
+                  <td>{r.group === "dispatch" && r.id === "dispatch" ? "fit" : `${sig(r.stat.cv * 100, 2)}%`}</td>
+                  <td>{r.stat.n}</td>
+                  <td class="small">{r.timing === "timestamp-query" ? "GPU timestamps" : "wall clock"}</td>
+                </>
+              ) : (
+                <td colSpan={6} class="faint">
+                  {r.status}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
+  );
+}
+
+export function ProfileResults(props: { profile: DeviceProfile }) {
+  const { profile: p } = props;
+  const c = p.ceilings;
+  const s = p.stats ?? {};
+  const ridgeGemm = (c.gemmF16 ?? c.gemmF32) / c.bwRead;
+  return (
+    <>
+      {p.thermal?.warning && (
+        <Notice kind="warn" title="Likely thermal throttling">
+          <p class="small">
+            FMA throughput fell from {sig(p.thermal.start)} to {sig(p.thermal.end)} GFLOP/s ({sig(p.thermal.dropPct * 100, 2)}%) during the run.
+            Both numbers are kept. Let the device cool and re-run for steady-state ceilings.
+          </p>
+        </Notice>
+      )}
+      <section class="panel" aria-labelledby="ceil-h">
+        <h2 id="ceil-h">Ceilings {p.source === "measured" ? "measured on this device" : p.source === "manual" ? "(manual)" : "(fleet median)"}</h2>
+        <h3 class="small muted">Compute</h3>
+        <div class="readouts">
+          <Readout kind="comp" label="Matmul, f32" value={c.gemmF32} unit="GFLOP/s" stat={s.gemmF32} tip="Best tiled GEMM: what a well-written matrix multiply achieves. Prefill runs at about this rate once it is compute-bound." />
+          <Readout kind="comp" label="Matmul, f16" value={c.gemmF16} unit="GFLOP/s" stat={s.gemmF16} note={c.gemmF16 ? undefined : "not available"} />
+          <Readout kind="comp" label="FMA peak, f32" value={c.peakF32} unit="GFLOP/s" stat={s.peakF32} tip="Register-only multiply-adds, no memory traffic: the classic roofline peak. Real kernels stay below it." />
+          <Readout kind="comp" label="FMA peak, f16" value={c.peakF16} unit="GFLOP/s" stat={s.peakF16} note={c.peakF16 ? undefined : "not available"} />
+        </div>
+        <h3 class="small muted" style={{ marginTop: 14 }}>
+          Memory
+        </h3>
+        <div class="readouts">
+          <Readout kind="mem" label="Stream read" value={c.bwRead} unit="GB/s" stat={s.bwRead} tip="Reading a buffer much larger than any cache: the slope of the roofline." />
+          <Readout kind="mem" label="Stream copy" value={c.bwCopy} unit="GB/s" stat={s.bwCopy} tip="Read + write, counted as 2 bytes moved per byte copied." />
+          <Readout kind="mem" label="GEMV f32" value={c.bwGemvF32} unit="GB/s" stat={s.bwGemvF32} tip="Matrix times vector: the shape of every decode step. This bandwidth sets decode speed." />
+          <Readout kind="mem" label="GEMV f16" value={c.bwGemvF16} unit="GB/s" stat={s.bwGemvF16} note={c.bwGemvF16 ? undefined : "not available"} />
+          <Readout kind="mem" label="GEMV 4-bit" value={c.bwGemvQ4} unit="GB/s" stat={s.bwGemvQ4} tip="Packed 4-bit weights plus scales, unpacked on the fly. If this is below GEMV f16, dequantization costs time." />
+        </div>
+        <h3 class="small muted" style={{ marginTop: 14 }}>
+          Overhead
+        </h3>
+        <div class="readouts">
+          <Readout label="Per dispatch" value={c.dispatchUs} unit="µs" tip="Extra time for each GPU kernel launch. Decode launches hundreds of small kernels per token, so this adds up." />
+          <Readout label="Readback round trip" value={c.syncUs} unit="µs" stat={s.syncUs} tip="Submit, wait for the GPU, map the result: paid once per token when logits come back to the CPU." />
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="roof-h">
+        <h2 id="roof-h">Roofline</h2>
+        <RooflineChart title={`Roofline of ${p.label}`} roofs={profileRoofs(p)} />
+        <p class="small muted" style={{ marginTop: 8 }}>
+          Ridge point: <b class="num">{sig(ridgeGemm, 2)} FLOP/byte</b>. Work below this intensity is limited by memory bandwidth; above it, by arithmetic.
+        </p>
+        <Why title="Why does the ridge point matter for LLMs?" course={{ chapter: "Ch 11, Serving LLMs; Ch 16, Performance characterization", lectures: "30–34, 51–55" }}>
+          <p class="small">
+            Decoding one token reads every weight once and does about 2 FLOPs per weight. With 16-bit weights that is about 1 FLOP per byte, far left
+            of a ridge at {sig(ridgeGemm, 2)}, so decode speed is set by memory bandwidth. Prefill pushes P prompt tokens through the same weights at
+            once: intensity grows roughly with P, and past the ridge prefill becomes compute-bound. That is why TTFT and decode speed need separate
+            ceilings.
+          </p>
+        </Why>
+      </section>
+    </>
+  );
+}
+
+export function Measure() {
+  const caps = useCaps();
+  const state = useAppState();
+  const [running, setRunning] = useState(false);
+  const [fraction, setFraction] = useState(0);
+  const [label, setLabel] = useState("");
+  const [live, setLive] = useState<BenchResult[]>([]);
+  const [outcome, setOutcome] = useState<MeasureOutcome | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const profile = activeProfile(state);
+  const { benchReps, benchBudgetS } = state.settings;
+
+  const start = async () => {
+    if (!caps) return;
+    abort.current = new AbortController();
+    setRunning(true);
+    setOutcome(null);
+    setLive([]);
+    setFraction(0);
+    const res = await runMeasurement(caps, {
+      reps: benchReps,
+      budgetS: benchBudgetS,
+      signal: abort.current.signal,
+      onProgress: (p) => {
+        setFraction(p.fraction);
+        setLabel(p.label);
+        if (p.result) setLive((l) => [...l, p.result!]);
+      },
+    });
+    setOutcome(res);
+    setRunning(false);
+  };
+
+  const shown = outcome?.profile ?? (outcome ? null : profile);
+  const results = outcome?.output?.results ?? (outcome ? live : profile?.results ?? []);
+
+  return (
+    <>
+      <div class="page-head">
+        <h1>Measure this GPU</h1>
+        <p>
+          Times how fast this device can do arithmetic, move memory and launch GPU work, from inside the browser. These achievable ceilings become
+          the roofline that every prediction uses.
+        </p>
+      </div>
+      {caps && <GpuStateNotice caps={caps} />}
+
+      {caps?.gpu.kind === "ok" && !running && (
+        <section class="panel" aria-labelledby="run-h">
+          <h2 id="run-h">Run the benchmarks</h2>
+          <p class="small">
+            Takes up to about {benchBudgetS} s with the GPU at full load. Phones get warm and use battery: plug in if you can, keep the screen on and
+            this tab in front. You can cancel at any time.
+          </p>
+          <div class="fields" style={{ marginBottom: 12 }}>
+            <Field label="Repetitions per benchmark (K)" id="reps" hint="Median, min, max and CV are reported over K runs after warm-up.">
+              <NumberInput id="reps" value={benchReps} min={3} max={21} step={1} onChange={(v) => setState((s) => ({ ...s, settings: { ...s.settings, benchReps: Math.round(v) } }))} />
+            </Field>
+            <Field label="Time budget (s)" id="budget" hint="Optional benchmarks are skipped once exceeded.">
+              <NumberInput id="budget" value={benchBudgetS} min={15} max={180} step={5} onChange={(v) => setState((s) => ({ ...s, settings: { ...s.settings, benchBudgetS: Math.round(v) } }))} />
+            </Field>
+          </div>
+          <button class="btn" type="button" onClick={start}>
+            {profile?.source === "measured" ? "Measure again" : "Start measuring"}
+          </button>
+        </section>
+      )}
+
+      {running && (
+        <section class="panel" aria-live="polite" aria-labelledby="prog-h">
+          <h2 id="prog-h">Measuring…</h2>
+          <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} aria-label="Benchmark progress">
+            <span style={{ width: `${Math.round(fraction * 100)}%` }} />
+          </div>
+          <p class="small" style={{ marginTop: 8 }}>
+            {label}
+          </p>
+          <ol class="log">
+            {live.map((r) => (
+              <li>
+                {r.label}: {r.status === "ok" && r.stat ? `${sig(r.stat.median)} ${r.unit} (CV ${sig(r.stat.cv * 100, 2)}%)` : r.status}
+              </li>
+            ))}
+          </ol>
+          <button class="btn danger" type="button" style={{ marginTop: 10 }} onClick={() => abort.current?.abort()}>
+            Cancel
+          </button>
+        </section>
+      )}
+
+      {outcome?.error && (
+        <Notice kind="bad" title="Benchmark stopped">
+          <p class="small">{ERROR_TEXT[outcome.error.kind] ?? ERROR_TEXT.internal}</p>
+          <p class="small faint">{outcome.error.message}</p>
+        </Notice>
+      )}
+      {outcome?.output?.cancelled && (
+        <Notice kind="warn" title="Benchmark cancelled">
+          <p class="small">Partial results are shown below. Nothing was saved; run it to completion to get a profile.</p>
+        </Notice>
+      )}
+      {outcome?.output && !outcome.output.cancelled && !outcome.profile && (
+        <Notice kind="warn" title="Incomplete measurement">
+          <p class="small">A required benchmark did not finish, so no profile was saved.</p>
+        </Notice>
+      )}
+      {outcome?.profile && (
+        <Notice kind="ok" title="Saved as this device's profile">
+          <p class="small">
+            Finished in {sig(outcome.profile.totalMs! / 1e3, 2)} s using {outcome.profile.timing === "timestamp-query" ? "GPU timestamp queries" : "wall-clock timing"}.
+            Next: <a href={href("predict")}>predict a model</a>.
+          </p>
+        </Notice>
+      )}
+
+      {shown && <ProfileResults profile={shown} />}
+
+      {results.length > 0 && !running && (
+        <section class="panel" aria-labelledby="all-h">
+          <h2 id="all-h">All results</h2>
+          <BenchTable results={results} />
+          {outcome?.output && (
+            <>
+              <h3 style={{ marginTop: 16 }}>Kernel self-checks</h3>
+              <ul class="small">
+                {outcome.output.checks.map((ch) => (
+                  <li>
+                    {ch.name}: {ch.ok ? "passed" : "FAILED"} (max relative error {ch.maxRelErr.toExponential(1)})
+                  </li>
+                ))}
+              </ul>
+              <p class="small muted">
+                Bandwidth working set: {Math.round(outcome.output.streamBytes / 2 ** 20)} MiB.
+                {outcome.output.errors.length > 0 && ` GPU errors reported: ${outcome.output.errors.join("; ")}`}
+              </p>
+            </>
+          )}
+        </section>
+      )}
+
+      {caps && (
+        <section class="panel" aria-labelledby="adapter-h">
+          <h2 id="adapter-h">What the browser reports</h2>
+          <p class="small muted">Adapter strings are best effort; browsers may leave them empty on purpose.</p>
+          <div class="table-wrap">
+            <table>
+              <tbody>
+                {(
+                  [
+                    ["Browser", `${caps.env.browser} ${caps.env.browserMajor ?? ""}`],
+                    ["OS", caps.env.os + (caps.env.mobile ? " (mobile)" : "")],
+                    ["GPU vendor", caps.env.gpuVendor || "(not exposed)"],
+                    ["GPU architecture", caps.env.gpuArchitecture || "(not exposed)"],
+                    ["GPU device", caps.env.gpuDevice || "(not exposed)"],
+                    ["Description", caps.env.gpuDescription || "(not exposed)"],
+                    ["Fallback adapter", caps.env.isFallbackAdapter ? "yes (software)" : "no"],
+                    ["Device memory hint", caps.env.deviceMemoryGB ? `${caps.env.deviceMemoryGB} GB (capped by the browser)` : "(not exposed)"],
+                    ["Features", caps.env.features.join(", ") || "none"],
+                    ...Object.entries(caps.env.limits).map(([k, v]) => [k, v >= 2 ** 20 ? `${(v / 2 ** 20).toFixed(0)} MiB` : String(v)]),
+                  ] as [string, string][]
+                ).map(([k, v]) => (
+                  <tr>
+                    <th scope="row" style={{ fontWeight: 500 }}>
+                      {k}
+                    </th>
+                    <td class="wrap">{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {caps && (
+        <details class="why">
+          <summary>Enter ceilings by hand instead</summary>
+          <div class="body">
+            <ManualCeilings env={caps.env} />
+          </div>
+        </details>
+      )}
+    </>
   );
 }

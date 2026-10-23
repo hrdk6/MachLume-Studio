@@ -1,0 +1,1696 @@
+{
+ "browser": "chrome 155.0.8059.85",
+ "headless": true,
+ "date": "2026-10-23T19:58:16.316Z",
+ "profiles": [
+  {
+   "id": "29350742-cb89-45b0-9ec0-ba3ecaea76fb",
+   "createdAt": "2026-10-23T19:57:04.643Z",
+   "source": "measured",
+   "label": "intel xe-lpg (Windows, Chrome 155)",
+   "env": {
+    "browser": "Chrome",
+    "browserMajor": 155,
+    "os": "Windows",
+    "mobile": false,
+    "gpuVendor": "intel",
+    "gpuArchitecture": "xe-lpg",
+    "gpuDevice": "",
+    "gpuDescription": "",
+    "isFallbackAdapter": false,
+    "webgpu": true,
+    "features": [
+     "bgra8unorm-storage",
+     "chromium-experimental-multi-draw-indirect",
+     "chromium-experimental-sampling-resource-table",
+     "chromium-experimental-timestamp-query-inside-passes",
+     "clip-distances",
+     "core-features-and-limits",
+     "depth-clip-control",
+     "depth32float-stencil8",
+     "dual-source-blending",
+     "float32-blendable",
+     "float32-filterable",
+     "indirect-first-instance",
+     "primitive-index",
+     "rg11b10ufloat-renderable",
+     "shader-f16",
+     "subgroup-size-control",
+     "subgroups",
+     "texture-component-swizzle",
+     "texture-compression-bc",
+     "texture-compression-bc-sliced-3d",
+     "texture-compression-unaligned",
+     "texture-formats-tier1",
+     "texture-formats-tier2",
+     "timestamp-query"
+    ],
+    "limits": {
+     "maxBufferSize": 2147483648,
+     "maxStorageBufferBindingSize": 2147483644,
+     "maxComputeWorkgroupStorageSize": 32768,
+     "maxComputeInvocationsPerWorkgroup": 1024,
+     "maxComputeWorkgroupSizeX": 1024,
+     "maxComputeWorkgroupsPerDimension": 65535,
+     "maxStorageBuffersPerShaderStage": 16
+    },
+    "deviceMemoryGB": 16,
+    "cores": 14
+   },
+   "ceilings": {
+    "peakF32": 3807.9162830746486,
+    "peakF16": 6950.414517301364,
+    "gemmF32": 2457.029165823308,
+    "gemmF16": 2992.87519277451,
+    "bwRead": 62.941204290269276,
+    "bwCopy": 56.29692664413969,
+    "bwGemvF32": 69.80954449725263,
+    "bwGemvF16": 68.56002744232725,
+    "bwGemvQ4": 71.68667497414549,
+    "dispatchUs": 3.4652233184462204,
+    "syncUs": 2899.9999910593033
+   },
+   "stats": {
+    "peakF32": {
+     "median": 3807.9162830746486,
+     "min": 3730.1548747305446,
+     "max": 3808.371803743502,
+     "mean": 3787.598264363825,
+     "cv": 0.00859062017458695,
+     "n": 7
+    },
+    "peakF16": {
+     "median": 6950.414517301364,
+     "min": 6849.017983274156,
+     "max": 7109.982493086751,
+     "mean": 6979.899385696182,
+     "cv": 0.012293974748132958,
+     "n": 7
+    },
+    "bwRead": {
+     "median": 62.941204290269276,
+     "min": 60.54344685334069,
+     "max": 63.14968403450911,
+     "mean": 62.2304775583053,
+     "cv": 0.017348148294133982,
+     "n": 7
+    },
+    "bwCopy": {
+     "median": 56.29692664413969,
+     "min": 55.01896086107921,
+     "max": 56.87384456274491,
+     "mean": 56.16713442251906,
+     "cv": 0.012562390147911785,
+     "n": 7
+    },
+    "bwGemvF32": {
+     "median": 69.80954449725263,
+     "min": 67.83454747125373,
+     "max": 72.64003693288137,
+     "mean": 70.12258654505806,
+     "cv": 0.025248344440124672,
+     "n": 7
+    },
+    "bwGemvF16": {
+     "median": 68.56002744232725,
+     "min": 63.39654990389451,
+     "max": 71.06690850404863,
+     "mean": 68.48139660460097,
+     "cv": 0.036517326269794245,
+     "n": 7
+    },
+    "bwGemvQ4": {
+     "median": 71.68667497414549,
+     "min": 71.15562856219246,
+     "max": 73.12606301479973,
+     "mean": 71.91266360234731,
+     "cv": 0.01161557440406981,
+     "n": 7
+    },
+    "dispatchUs": {
+     "median": 3.4652233184462204,
+     "min": 3.4652233184462204,
+     "max": 3.4652233184462204,
+     "mean": 3.4652233184462204,
+     "cv": 0,
+     "n": 4
+    },
+    "syncUs": {
+     "median": 2899.9999910593033,
+     "min": 2399.9999910593033,
+     "max": 3200.0000029802322,
+     "mean": 2842.857143708638,
+     "cv": 0.08819059774771475,
+     "n": 7
+    },
+    "gemmF32": {
+     "median": 2457.029165823308,
+     "min": 2444.759792018802,
+     "max": 2465.988486057065,
+     "mean": 2457.806493489864,
+     "cv": 0.0031925720893597304,
+     "n": 7
+    },
+    "gemmF16": {
+     "median": 2992.87519277451,
+     "min": 2925.8024779453613,
+     "max": 3108.7125760541103,
+     "mean": 3000.1758832140245,
+     "cv": 0.019882831855348223,
+     "n": 7
+    }
+   },
+   "results": [
+    {
+     "id": "fma-f32",
+     "group": "fma",
+     "label": "FMA peak, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 3807.9162830746486,
+      "min": 3730.1548747305446,
+      "max": 3808.371803743502,
+      "mean": 3787.598264363825,
+      "cv": 0.00859062017458695,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "threads": 131072,
+      "flopPerDispatch": 8589934592,
+      "dispatchesPerSample": 11,
+      "sampleMs": 24.81
+     }
+    },
+    {
+     "id": "fma-f16",
+     "group": "fma",
+     "label": "FMA peak, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 6950.414517301364,
+      "min": 6849.017983274156,
+      "max": 7109.982493086751,
+      "mean": 6979.899385696182,
+      "cv": 0.012293974748132958,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "threads": 131072,
+      "flopPerDispatch": 8589934592,
+      "dispatchesPerSample": 20,
+      "sampleMs": 24.72
+     }
+    },
+    {
+     "id": "gemm-f32-256",
+     "group": "gemm",
+     "label": "Tiled GEMM 256³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 745.4622432214488,
+      "min": 731.098013547922,
+      "max": 757.5223836025807,
+      "mean": 745.7866581442079,
+      "cv": 0.013107299962496918,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 256,
+      "flopPerDispatch": 33554432,
+      "dispatchesPerSample": 448,
+      "sampleMs": 20.17
+     }
+    },
+    {
+     "id": "gemm-f32-512",
+     "group": "gemm",
+     "label": "Tiled GEMM 512³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 1284.4463779451007,
+      "min": 1283.6873496027026,
+      "max": 1327.3969562371997,
+      "mean": 1290.6347669192255,
+      "cv": 0.012566659857595528,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 512,
+      "flopPerDispatch": 268435456,
+      "dispatchesPerSample": 110,
+      "sampleMs": 22.99
+     }
+    },
+    {
+     "id": "gemm-f32-1024",
+     "group": "gemm",
+     "label": "Tiled GEMM 1024³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2239.755800963893,
+      "min": 2223.840221256959,
+      "max": 2245.8147764756736,
+      "mean": 2238.073783209952,
+      "cv": 0.0035596726434644725,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 1024,
+      "flopPerDispatch": 2147483648,
+      "dispatchesPerSample": 24,
+      "sampleMs": 23.01
+     }
+    },
+    {
+     "id": "gemm-f32-2048",
+     "group": "gemm",
+     "label": "Tiled GEMM 2048³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2457.029165823308,
+      "min": 2444.759792018802,
+      "max": 2465.988486057065,
+      "mean": 2457.806493489864,
+      "cv": 0.0031925720893597304,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 2048,
+      "flopPerDispatch": 17179869184,
+      "dispatchesPerSample": 4,
+      "sampleMs": 27.97
+     }
+    },
+    {
+     "id": "gemm-f16-256",
+     "group": "gemm",
+     "label": "Tiled GEMM 256³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 483.69923957416813,
+      "min": 435.49751693364794,
+      "max": 567.8987420685249,
+      "mean": 506.89048641355026,
+      "cv": 0.10246803488005503,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 256,
+      "flopPerDispatch": 33554432,
+      "dispatchesPerSample": 417,
+      "sampleMs": 28.93
+     }
+    },
+    {
+     "id": "gemm-f16-512",
+     "group": "gemm",
+     "label": "Tiled GEMM 512³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 1491.6341499559874,
+      "min": 1491.4009005309517,
+      "max": 1492.2923867615548,
+      "mean": 1491.7963739275583,
+      "cv": 0.0002657700347985446,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 512,
+      "flopPerDispatch": 268435456,
+      "dispatchesPerSample": 124,
+      "sampleMs": 22.32
+     }
+    },
+    {
+     "id": "gemm-f16-1024",
+     "group": "gemm",
+     "label": "Tiled GEMM 1024³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2117.0395605988087,
+      "min": 2092.330667556661,
+      "max": 2154.9403292502047,
+      "mean": 2123.549495269682,
+      "cv": 0.013858252315219775,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 1024,
+      "flopPerDispatch": 2147483648,
+      "dispatchesPerSample": 22,
+      "sampleMs": 22.32
+     }
+    },
+    {
+     "id": "gemm-f16-2048",
+     "group": "gemm",
+     "label": "Tiled GEMM 2048³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2992.87519277451,
+      "min": 2925.8024779453613,
+      "max": 3108.7125760541103,
+      "mean": 3000.1758832140245,
+      "cv": 0.019882831855348223,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 2048,
+      "flopPerDispatch": 17179869184,
+      "dispatchesPerSample": 5,
+      "sampleMs": 28.7
+     }
+    },
+    {
+     "id": "read",
+     "group": "stream",
+     "label": "Stream read (sum)",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 62.941204290269276,
+      "min": 60.54344685334069,
+      "max": 63.14968403450911,
+      "mean": 62.2304775583053,
+      "cv": 0.017348148294133982,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "footprintMiB": 512,
+      "bytesPerDispatchSet": 536870912,
+      "bindings": 1,
+      "dispatchesPerSample": 3,
+      "sampleMs": 25.59
+     }
+    },
+    {
+     "id": "copy",
+     "group": "stream",
+     "label": "Stream copy",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 56.29692664413969,
+      "min": 55.01896086107921,
+      "max": 56.87384456274491,
+      "mean": 56.16713442251906,
+      "cv": 0.012562390147911785,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "footprintMiB": 512,
+      "bytesPerDispatchSet": 536870912,
+      "bindings": 1,
+      "dispatchesPerSample": 3,
+      "sampleMs": 28.61
+     }
+    },
+    {
+     "id": "gemv-f32",
+     "group": "gemv",
+     "label": "GEMV f32",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 69.80954449725263,
+      "min": 67.83454747125373,
+      "max": 72.64003693288137,
+      "mean": 70.12258654505806,
+      "cv": 0.025248344440124672,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 32768,
+      "cols": 4096,
+      "bytesPerWeight": 4,
+      "footprintMiB": 512,
+      "dispatchesPerSample": 4,
+      "sampleMs": 30.77
+     }
+    },
+    {
+     "id": "gemv-f16",
+     "group": "gemv",
+     "label": "GEMV f16",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 68.56002744232725,
+      "min": 63.39654990389451,
+      "max": 71.06690850404863,
+      "mean": 68.48139660460097,
+      "cv": 0.036517326269794245,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 65536,
+      "cols": 4096,
+      "bytesPerWeight": 2,
+      "footprintMiB": 512,
+      "dispatchesPerSample": 4,
+      "sampleMs": 31.34
+     }
+    },
+    {
+     "id": "gemv-q4",
+     "group": "gemv",
+     "label": "GEMV 4-bit (f16 scales)",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 71.68667497414549,
+      "min": 71.15562856219246,
+      "max": 73.12606301479973,
+      "mean": 71.91266360234731,
+      "cv": 0.01161557440406981,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 233008,
+      "cols": 4096,
+      "bytesPerWeight": 0.5625,
+      "footprintMiB": 513,
+      "dispatchesPerSample": 4,
+      "sampleMs": 30.01
+     }
+    },
+    {
+     "id": "dispatch",
+     "group": "dispatch",
+     "label": "Per-dispatch overhead",
+     "unit": "µs",
+     "status": "ok",
+     "stat": {
+      "median": 3.4652233184462204,
+      "min": 3.4652233184462204,
+      "max": 3.4652233184462204,
+      "mean": 3.4652233184462204,
+      "cv": 0,
+      "n": 4
+     },
+     "timing": "wall-clock",
+     "note": "Slope of a linear fit of wall time vs number of dispatches (N = 1, 64, 256, 1024) in one submit; each N is the median of 7+ runs.",
+     "detail": {
+      "interceptUs": 2959.8,
+      "N=1": 3000,
+      "N=64": 3100,
+      "N=256": 3900,
+      "N=1024": 6500
+     }
+    },
+    {
+     "id": "sync",
+     "group": "dispatch",
+     "label": "Submit + readback round trip",
+     "unit": "µs",
+     "status": "ok",
+     "stat": {
+      "median": 2899.9999910593033,
+      "min": 2399.9999910593033,
+      "max": 3200.0000029802322,
+      "mean": 2842.857143708638,
+      "cv": 0.08819059774771475,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "note": "One tiny kernel, copy to a mappable buffer, mapAsync: what an engine pays when it reads logits back each token."
+    },
+    {
+     "id": "fma-f32-end",
+     "group": "fma",
+     "label": "FMA peak, f32 (end of run)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 3699.432775892811,
+      "min": 3659.1184563909264,
+      "max": 3807.1970033758967,
+      "mean": 3715.3692939568255,
+      "cv": 0.016182728523926066,
+      "n": 7
+     },
+     "timing": "timestamp-query"
+    }
+   ],
+   "timing": "timestamp-query",
+   "thermal": {
+    "start": 3807.9162830746486,
+    "end": 3699.432775892811,
+    "dropPct": 0.028488942276389536,
+    "warning": false
+   },
+   "totalMs": 5457.79999999702
+  },
+  {
+   "id": "dd62f89b-dee0-4e96-ad8f-b8d6ac0e351b",
+   "createdAt": "2026-10-23T19:57:30.510Z",
+   "source": "measured",
+   "label": "intel xe-lpg (Windows, Chrome 155)",
+   "env": {
+    "browser": "Chrome",
+    "browserMajor": 155,
+    "os": "Windows",
+    "mobile": false,
+    "gpuVendor": "intel",
+    "gpuArchitecture": "xe-lpg",
+    "gpuDevice": "",
+    "gpuDescription": "",
+    "isFallbackAdapter": false,
+    "webgpu": true,
+    "features": [
+     "bgra8unorm-storage",
+     "chromium-experimental-multi-draw-indirect",
+     "chromium-experimental-sampling-resource-table",
+     "chromium-experimental-timestamp-query-inside-passes",
+     "clip-distances",
+     "core-features-and-limits",
+     "depth-clip-control",
+     "depth32float-stencil8",
+     "dual-source-blending",
+     "float32-blendable",
+     "float32-filterable",
+     "indirect-first-instance",
+     "primitive-index",
+     "rg11b10ufloat-renderable",
+     "shader-f16",
+     "subgroup-size-control",
+     "subgroups",
+     "texture-component-swizzle",
+     "texture-compression-bc",
+     "texture-compression-bc-sliced-3d",
+     "texture-compression-unaligned",
+     "texture-formats-tier1",
+     "texture-formats-tier2",
+     "timestamp-query"
+    ],
+    "limits": {
+     "maxBufferSize": 2147483648,
+     "maxStorageBufferBindingSize": 2147483644,
+     "maxComputeWorkgroupStorageSize": 32768,
+     "maxComputeInvocationsPerWorkgroup": 1024,
+     "maxComputeWorkgroupSizeX": 1024,
+     "maxComputeWorkgroupsPerDimension": 65535,
+     "maxStorageBuffersPerShaderStage": 16
+    },
+    "deviceMemoryGB": 16,
+    "cores": 14
+   },
+   "ceilings": {
+    "peakF32": 3808.4015360876724,
+    "peakF16": 6845.081004460732,
+    "gemmF32": 2424.125108384475,
+    "gemmF16": 3037.847381222556,
+    "bwRead": 63.048614654071706,
+    "bwCopy": 55.12685017129371,
+    "bwGemvF32": 70.2585896037852,
+    "bwGemvF16": 70.20984321049362,
+    "bwGemvQ4": 73.3808337666082,
+    "dispatchUs": 2.907976569981414,
+    "syncUs": 3000
+   },
+   "stats": {
+    "peakF32": {
+     "median": 3808.4015360876724,
+     "min": 3776.3118253225753,
+     "max": 3808.515849532063,
+     "mean": 3803.4429982021425,
+     "cv": 0.003151345381357551,
+     "n": 7
+    },
+    "peakF16": {
+     "median": 6845.081004460732,
+     "min": 6777.097049794369,
+     "max": 6914.500616715365,
+     "mean": 6849.633209628459,
+     "cv": 0.006751307323973289,
+     "n": 7
+    },
+    "bwRead": {
+     "median": 63.048614654071706,
+     "min": 61.24587079428985,
+     "max": 63.762973689014366,
+     "mean": 62.841913698114915,
+     "cv": 0.014943996078672387,
+     "n": 7
+    },
+    "bwCopy": {
+     "median": 55.12685017129371,
+     "min": 53.65259079569867,
+     "max": 55.569356829975774,
+     "mean": 55.025987896317346,
+     "cv": 0.011798522100057565,
+     "n": 7
+    },
+    "bwGemvF32": {
+     "median": 70.2585896037852,
+     "min": 68.36958416354871,
+     "max": 72.08232029482137,
+     "mean": 70.26783972852743,
+     "cv": 0.022263000121089116,
+     "n": 7
+    },
+    "bwGemvF16": {
+     "median": 70.20984321049362,
+     "min": 69.1001243217876,
+     "max": 70.88958481867843,
+     "mean": 70.15473023229504,
+     "cv": 0.00928028340634583,
+     "n": 7
+    },
+    "bwGemvQ4": {
+     "median": 73.3808337666082,
+     "min": 69.79086321055594,
+     "max": 74.07013298323712,
+     "mean": 72.5290305587997,
+     "cv": 0.023265299504956104,
+     "n": 7
+    },
+    "dispatchUs": {
+     "median": 2.907976569981414,
+     "min": 2.907976569981414,
+     "max": 2.907976569981414,
+     "mean": 2.907976569981414,
+     "cv": 0,
+     "n": 4
+    },
+    "syncUs": {
+     "median": 3000,
+     "min": 2400.0000059604645,
+     "max": 3899.9999910593033,
+     "mean": 3028.571428997176,
+     "cv": 0.14607417361119132,
+     "n": 7
+    },
+    "gemmF32": {
+     "median": 2424.125108384475,
+     "min": 2399.9908894646305,
+     "max": 2429.6902466427805,
+     "mean": 2420.4320520018387,
+     "cv": 0.004276124632996686,
+     "n": 7
+    },
+    "gemmF16": {
+     "median": 3037.847381222556,
+     "min": 2938.134554931649,
+     "max": 3119.1054715027694,
+     "mean": 3039.545368302458,
+     "cv": 0.02474313586563552,
+     "n": 7
+    }
+   },
+   "results": [
+    {
+     "id": "fma-f32",
+     "group": "fma",
+     "label": "FMA peak, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 3808.4015360876724,
+      "min": 3776.3118253225753,
+      "max": 3808.515849532063,
+      "mean": 3803.4429982021425,
+      "cv": 0.003151345381357551,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "threads": 131072,
+      "flopPerDispatch": 8589934592,
+      "dispatchesPerSample": 10,
+      "sampleMs": 22.56
+     }
+    },
+    {
+     "id": "fma-f16",
+     "group": "fma",
+     "label": "FMA peak, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 6845.081004460732,
+      "min": 6777.097049794369,
+      "max": 6914.500616715365,
+      "mean": 6849.633209628459,
+      "cv": 0.006751307323973289,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "threads": 131072,
+      "flopPerDispatch": 8589934592,
+      "dispatchesPerSample": 20,
+      "sampleMs": 25.1
+     }
+    },
+    {
+     "id": "gemm-f32-256",
+     "group": "gemm",
+     "label": "Tiled GEMM 256³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 747.5902383588575,
+      "min": 730.1593608417248,
+      "max": 757.3477260898927,
+      "mean": 747.3555974312612,
+      "cv": 0.014225533747845322,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 256,
+      "flopPerDispatch": 33554432,
+      "dispatchesPerSample": 564,
+      "sampleMs": 25.31
+     }
+    },
+    {
+     "id": "gemm-f32-512",
+     "group": "gemm",
+     "label": "Tiled GEMM 512³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 1315.939739271487,
+      "min": 1310.8502986659876,
+      "max": 1333.2247288515055,
+      "mean": 1317.626833317012,
+      "cv": 0.005448091210614007,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 512,
+      "flopPerDispatch": 268435456,
+      "dispatchesPerSample": 126,
+      "sampleMs": 25.7
+     }
+    },
+    {
+     "id": "gemm-f32-1024",
+     "group": "gemm",
+     "label": "Tiled GEMM 1024³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2127.639968338373,
+      "min": 2110.067843836633,
+      "max": 2136.1402503153827,
+      "mean": 2125.3014783409967,
+      "cv": 0.005080410531114455,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 1024,
+      "flopPerDispatch": 2147483648,
+      "dispatchesPerSample": 26,
+      "sampleMs": 26.24
+     }
+    },
+    {
+     "id": "gemm-f32-2048",
+     "group": "gemm",
+     "label": "Tiled GEMM 2048³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2424.125108384475,
+      "min": 2399.9908894646305,
+      "max": 2429.6902466427805,
+      "mean": 2420.4320520018387,
+      "cv": 0.004276124632996686,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 2048,
+      "flopPerDispatch": 17179869184,
+      "dispatchesPerSample": 3,
+      "sampleMs": 21.26
+     }
+    },
+    {
+     "id": "gemm-f16-256",
+     "group": "gemm",
+     "label": "Tiled GEMM 256³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 559.993302896569,
+      "min": 557.3636365421312,
+      "max": 567.5021618302153,
+      "mean": 562.6276667749966,
+      "cv": 0.008179574035599175,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 256,
+      "flopPerDispatch": 33554432,
+      "dispatchesPerSample": 423,
+      "sampleMs": 25.35
+     }
+    },
+    {
+     "id": "gemm-f16-512",
+     "group": "gemm",
+     "label": "Tiled GEMM 512³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 1490.1070713034946,
+      "min": 1489.7482092580838,
+      "max": 1490.3527959880298,
+      "mean": 1490.074758525156,
+      "cv": 0.0001454571746043017,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 512,
+      "flopPerDispatch": 268435456,
+      "dispatchesPerSample": 114,
+      "sampleMs": 20.54
+     }
+    },
+    {
+     "id": "gemm-f16-1024",
+     "group": "gemm",
+     "label": "Tiled GEMM 1024³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2105.721636500249,
+      "min": 2089.987706204548,
+      "max": 2149.659983309466,
+      "mean": 2108.2557543366606,
+      "cv": 0.009260915573396374,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 1024,
+      "flopPerDispatch": 2147483648,
+      "dispatchesPerSample": 22,
+      "sampleMs": 22.44
+     }
+    },
+    {
+     "id": "gemm-f16-2048",
+     "group": "gemm",
+     "label": "Tiled GEMM 2048³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 3037.847381222556,
+      "min": 2938.134554931649,
+      "max": 3119.1054715027694,
+      "mean": 3039.545368302458,
+      "cv": 0.02474313586563552,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 2048,
+      "flopPerDispatch": 17179869184,
+      "dispatchesPerSample": 4,
+      "sampleMs": 22.62
+     }
+    },
+    {
+     "id": "read",
+     "group": "stream",
+     "label": "Stream read (sum)",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 63.048614654071706,
+      "min": 61.24587079428985,
+      "max": 63.762973689014366,
+      "mean": 62.841913698114915,
+      "cv": 0.014943996078672387,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "footprintMiB": 512,
+      "bytesPerDispatchSet": 536870912,
+      "bindings": 1,
+      "dispatchesPerSample": 3,
+      "sampleMs": 25.55
+     }
+    },
+    {
+     "id": "copy",
+     "group": "stream",
+     "label": "Stream copy",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 55.12685017129371,
+      "min": 53.65259079569867,
+      "max": 55.569356829975774,
+      "mean": 55.025987896317346,
+      "cv": 0.011798522100057565,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "footprintMiB": 512,
+      "bytesPerDispatchSet": 536870912,
+      "bindings": 1,
+      "dispatchesPerSample": 3,
+      "sampleMs": 29.22
+     }
+    },
+    {
+     "id": "gemv-f32",
+     "group": "gemv",
+     "label": "GEMV f32",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 70.2585896037852,
+      "min": 68.36958416354871,
+      "max": 72.08232029482137,
+      "mean": 70.26783972852743,
+      "cv": 0.022263000121089116,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 32768,
+      "cols": 4096,
+      "bytesPerWeight": 4,
+      "footprintMiB": 512,
+      "dispatchesPerSample": 4,
+      "sampleMs": 30.57
+     }
+    },
+    {
+     "id": "gemv-f16",
+     "group": "gemv",
+     "label": "GEMV f16",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 70.20984321049362,
+      "min": 69.1001243217876,
+      "max": 70.88958481867843,
+      "mean": 70.15473023229504,
+      "cv": 0.00928028340634583,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 65536,
+      "cols": 4096,
+      "bytesPerWeight": 2,
+      "footprintMiB": 512,
+      "dispatchesPerSample": 4,
+      "sampleMs": 30.6
+     }
+    },
+    {
+     "id": "gemv-q4",
+     "group": "gemv",
+     "label": "GEMV 4-bit (f16 scales)",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 73.3808337666082,
+      "min": 69.79086321055594,
+      "max": 74.07013298323712,
+      "mean": 72.5290305587997,
+      "cv": 0.023265299504956104,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 233008,
+      "cols": 4096,
+      "bytesPerWeight": 0.5625,
+      "footprintMiB": 513,
+      "dispatchesPerSample": 4,
+      "sampleMs": 29.32
+     }
+    },
+    {
+     "id": "dispatch",
+     "group": "dispatch",
+     "label": "Per-dispatch overhead",
+     "unit": "µs",
+     "status": "ok",
+     "stat": {
+      "median": 2.907976569981414,
+      "min": 2.907976569981414,
+      "max": 2.907976569981414,
+      "mean": 2.907976569981414,
+      "cv": 0,
+      "n": 4
+     },
+     "timing": "wall-clock",
+     "note": "Slope of a linear fit of wall time vs number of dispatches (N = 1, 64, 256, 1024) in one submit; each N is the median of 7+ runs.",
+     "detail": {
+      "interceptUs": 3147.2,
+      "N=1": 3100,
+      "N=64": 3300,
+      "N=256": 4000,
+      "N=1024": 6100
+     }
+    },
+    {
+     "id": "sync",
+     "group": "dispatch",
+     "label": "Submit + readback round trip",
+     "unit": "µs",
+     "status": "ok",
+     "stat": {
+      "median": 3000,
+      "min": 2400.0000059604645,
+      "max": 3899.9999910593033,
+      "mean": 3028.571428997176,
+      "cv": 0.14607417361119132,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "note": "One tiny kernel, copy to a mappable buffer, mapAsync: what an engine pays when it reads logits back each token."
+    },
+    {
+     "id": "fma-f32-end",
+     "group": "fma",
+     "label": "FMA peak, f32 (end of run)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 3663.620674271702,
+      "min": 3561.9704190824878,
+      "max": 3787.072745063167,
+      "mean": 3681.339967582032,
+      "cv": 0.019824503560868553,
+      "n": 7
+     },
+     "timing": "timestamp-query"
+    }
+   ],
+   "timing": "timestamp-query",
+   "thermal": {
+    "start": 3808.4015360876724,
+    "end": 3663.620674271702,
+    "dropPct": 0.038016175669517864,
+    "warning": false
+   },
+   "totalMs": 5377.4000000059605
+  },
+  {
+   "id": "14283069-f204-4f0d-92fc-b4ddd5ff867a",
+   "createdAt": "2026-10-23T19:57:56.299Z",
+   "source": "measured",
+   "label": "intel xe-lpg (Windows, Chrome 155)",
+   "env": {
+    "browser": "Chrome",
+    "browserMajor": 155,
+    "os": "Windows",
+    "mobile": false,
+    "gpuVendor": "intel",
+    "gpuArchitecture": "xe-lpg",
+    "gpuDevice": "",
+    "gpuDescription": "",
+    "isFallbackAdapter": false,
+    "webgpu": true,
+    "features": [
+     "bgra8unorm-storage",
+     "chromium-experimental-multi-draw-indirect",
+     "chromium-experimental-sampling-resource-table",
+     "chromium-experimental-timestamp-query-inside-passes",
+     "clip-distances",
+     "core-features-and-limits",
+     "depth-clip-control",
+     "depth32float-stencil8",
+     "dual-source-blending",
+     "float32-blendable",
+     "float32-filterable",
+     "indirect-first-instance",
+     "primitive-index",
+     "rg11b10ufloat-renderable",
+     "shader-f16",
+     "subgroup-size-control",
+     "subgroups",
+     "texture-component-swizzle",
+     "texture-compression-bc",
+     "texture-compression-bc-sliced-3d",
+     "texture-compression-unaligned",
+     "texture-formats-tier1",
+     "texture-formats-tier2",
+     "timestamp-query"
+    ],
+    "limits": {
+     "maxBufferSize": 2147483648,
+     "maxStorageBufferBindingSize": 2147483644,
+     "maxComputeWorkgroupStorageSize": 32768,
+     "maxComputeInvocationsPerWorkgroup": 1024,
+     "maxComputeWorkgroupSizeX": 1024,
+     "maxComputeWorkgroupsPerDimension": 65535,
+     "maxStorageBuffersPerShaderStage": 16
+    },
+    "deviceMemoryGB": 16,
+    "cores": 14
+   },
+   "ceilings": {
+    "peakF32": 3808.6916388383975,
+    "peakF16": 6942.3250775339975,
+    "gemmF32": 2403.6300103886438,
+    "gemmF16": 2959.5136031641887,
+    "bwRead": 62.67091214055855,
+    "bwCopy": 55.719895057427344,
+    "bwGemvF32": 71.57170901764358,
+    "bwGemvF16": 69.95742809824702,
+    "bwGemvQ4": 73.56249984184304,
+    "dispatchUs": 3.8494848223497913,
+    "syncUs": 3000
+   },
+   "stats": {
+    "peakF32": {
+     "median": 3808.6916388383975,
+     "min": 3715.3509921836035,
+     "max": 3808.867613262463,
+     "mean": 3778.52968224345,
+     "cv": 0.010799044835431558,
+     "n": 7
+    },
+    "peakF16": {
+     "median": 6942.3250775339975,
+     "min": 6897.107494085524,
+     "max": 7089.825673560234,
+     "mean": 6964.081272935245,
+     "cv": 0.008891953743221066,
+     "n": 7
+    },
+    "bwRead": {
+     "median": 62.67091214055855,
+     "min": 60.449241579321345,
+     "max": 64.66552042123074,
+     "mean": 62.60817060762638,
+     "cv": 0.026502511698015613,
+     "n": 7
+    },
+    "bwCopy": {
+     "median": 55.719895057427344,
+     "min": 53.539635014225574,
+     "max": 55.93714903567267,
+     "mean": 55.20027152058368,
+     "cv": 0.018625523596637487,
+     "n": 7
+    },
+    "bwGemvF32": {
+     "median": 71.57170901764358,
+     "min": 67.50412936415925,
+     "max": 72.48543278228517,
+     "mean": 70.69615437439832,
+     "cv": 0.02943010057501045,
+     "n": 7
+    },
+    "bwGemvF16": {
+     "median": 69.95742809824702,
+     "min": 68.49059150714942,
+     "max": 70.68673190134714,
+     "mean": 69.68700825096401,
+     "cv": 0.013754546867145626,
+     "n": 7
+    },
+    "bwGemvQ4": {
+     "median": 73.56249984184304,
+     "min": 72.21939353372512,
+     "max": 74.13594297558024,
+     "mean": 73.48532393218923,
+     "cv": 0.008966630066725656,
+     "n": 7
+    },
+    "dispatchUs": {
+     "median": 3.8494848223497913,
+     "min": 3.8494848223497913,
+     "max": 3.8494848223497913,
+     "mean": 3.8494848223497913,
+     "cv": 0,
+     "n": 4
+    },
+    "syncUs": {
+     "median": 3000,
+     "min": 2799.9999970197678,
+     "max": 4099.9999940395355,
+     "mean": 3257.142858845847,
+     "cv": 0.15025797733143537,
+     "n": 7
+    },
+    "gemmF32": {
+     "median": 2403.6300103886438,
+     "min": 2384.9389795597167,
+     "max": 2423.35044065324,
+     "mean": 2404.208958069528,
+     "cv": 0.005268074814848189,
+     "n": 7
+    },
+    "gemmF16": {
+     "median": 2959.5136031641887,
+     "min": 2919.3986526566755,
+     "max": 3111.4411867032873,
+     "mean": 2979.718706797106,
+     "cv": 0.022121947742078523,
+     "n": 7
+    }
+   },
+   "results": [
+    {
+     "id": "fma-f32",
+     "group": "fma",
+     "label": "FMA peak, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 3808.6916388383975,
+      "min": 3715.3509921836035,
+      "max": 3808.867613262463,
+      "mean": 3778.52968224345,
+      "cv": 0.010799044835431558,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "threads": 131072,
+      "flopPerDispatch": 8589934592,
+      "dispatchesPerSample": 10,
+      "sampleMs": 22.55
+     }
+    },
+    {
+     "id": "fma-f16",
+     "group": "fma",
+     "label": "FMA peak, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 6942.3250775339975,
+      "min": 6897.107494085524,
+      "max": 7089.825673560234,
+      "mean": 6964.081272935245,
+      "cv": 0.008891953743221066,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "threads": 131072,
+      "flopPerDispatch": 8589934592,
+      "dispatchesPerSample": 20,
+      "sampleMs": 24.75
+     }
+    },
+    {
+     "id": "gemm-f32-256",
+     "group": "gemm",
+     "label": "Tiled GEMM 256³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 743.1256052415877,
+      "min": 735.1575274344486,
+      "max": 757.4590852519603,
+      "mean": 745.8080248359545,
+      "cv": 0.01113378530507893,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 256,
+      "flopPerDispatch": 33554432,
+      "dispatchesPerSample": 565,
+      "sampleMs": 25.51
+     }
+    },
+    {
+     "id": "gemm-f32-512",
+     "group": "gemm",
+     "label": "Tiled GEMM 512³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 1315.849500033431,
+      "min": 1253.45905267897,
+      "max": 1318.056995155494,
+      "mean": 1297.7603769785183,
+      "cv": 0.0233290927713876,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 512,
+      "flopPerDispatch": 268435456,
+      "dispatchesPerSample": 125,
+      "sampleMs": 25.5
+     }
+    },
+    {
+     "id": "gemm-f32-1024",
+     "group": "gemm",
+     "label": "Tiled GEMM 1024³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2100.607935576703,
+      "min": 2088.018643809317,
+      "max": 2120.745533021078,
+      "mean": 2104.1372230654442,
+      "cv": 0.006771325804281478,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 1024,
+      "flopPerDispatch": 2147483648,
+      "dispatchesPerSample": 26,
+      "sampleMs": 26.58
+     }
+    },
+    {
+     "id": "gemm-f32-2048",
+     "group": "gemm",
+     "label": "Tiled GEMM 2048³, f32",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2403.6300103886438,
+      "min": 2384.9389795597167,
+      "max": 2423.35044065324,
+      "mean": 2404.208958069528,
+      "cv": 0.005268074814848189,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 2048,
+      "flopPerDispatch": 17179869184,
+      "dispatchesPerSample": 4,
+      "sampleMs": 28.59
+     }
+    },
+    {
+     "id": "gemm-f16-256",
+     "group": "gemm",
+     "label": "Tiled GEMM 256³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 559.4321806207139,
+      "min": 554.5653105422061,
+      "max": 567.5005054807613,
+      "mean": 561.616260542986,
+      "cv": 0.010095650279070816,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 256,
+      "flopPerDispatch": 33554432,
+      "dispatchesPerSample": 413,
+      "sampleMs": 24.77
+     }
+    },
+    {
+     "id": "gemm-f16-512",
+     "group": "gemm",
+     "label": "Tiled GEMM 512³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 1491.2180317167895,
+      "min": 1490.5292843591358,
+      "max": 1491.6403395528507,
+      "mean": 1491.1006457689202,
+      "cv": 0.00026295736667226647,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 512,
+      "flopPerDispatch": 268435456,
+      "dispatchesPerSample": 139,
+      "sampleMs": 25.02
+     }
+    },
+    {
+     "id": "gemm-f16-1024",
+     "group": "gemm",
+     "label": "Tiled GEMM 1024³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2116.3792225659486,
+      "min": 2077.4535906982537,
+      "max": 2150.4140078188284,
+      "mean": 2111.180777604877,
+      "cv": 0.011994820310206166,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 1024,
+      "flopPerDispatch": 2147483648,
+      "dispatchesPerSample": 23,
+      "sampleMs": 23.34
+     }
+    },
+    {
+     "id": "gemm-f16-2048",
+     "group": "gemm",
+     "label": "Tiled GEMM 2048³, f16",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 2959.5136031641887,
+      "min": 2919.3986526566755,
+      "max": 3111.4411867032873,
+      "mean": 2979.718706797106,
+      "cv": 0.022121947742078523,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "n": 2048,
+      "flopPerDispatch": 17179869184,
+      "dispatchesPerSample": 4,
+      "sampleMs": 23.22
+     }
+    },
+    {
+     "id": "read",
+     "group": "stream",
+     "label": "Stream read (sum)",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 62.67091214055855,
+      "min": 60.449241579321345,
+      "max": 64.66552042123074,
+      "mean": 62.60817060762638,
+      "cv": 0.026502511698015613,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "footprintMiB": 512,
+      "bytesPerDispatchSet": 536870912,
+      "bindings": 1,
+      "dispatchesPerSample": 3,
+      "sampleMs": 25.7
+     }
+    },
+    {
+     "id": "copy",
+     "group": "stream",
+     "label": "Stream copy",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 55.719895057427344,
+      "min": 53.539635014225574,
+      "max": 55.93714903567267,
+      "mean": 55.20027152058368,
+      "cv": 0.018625523596637487,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "footprintMiB": 512,
+      "bytesPerDispatchSet": 536870912,
+      "bindings": 1,
+      "dispatchesPerSample": 2,
+      "sampleMs": 19.27
+     }
+    },
+    {
+     "id": "gemv-f32",
+     "group": "gemv",
+     "label": "GEMV f32",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 71.57170901764358,
+      "min": 67.50412936415925,
+      "max": 72.48543278228517,
+      "mean": 70.69615437439832,
+      "cv": 0.02943010057501045,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 32768,
+      "cols": 4096,
+      "bytesPerWeight": 4,
+      "footprintMiB": 512,
+      "dispatchesPerSample": 4,
+      "sampleMs": 30.01
+     }
+    },
+    {
+     "id": "gemv-f16",
+     "group": "gemv",
+     "label": "GEMV f16",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 69.95742809824702,
+      "min": 68.49059150714942,
+      "max": 70.68673190134714,
+      "mean": 69.68700825096401,
+      "cv": 0.013754546867145626,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 65536,
+      "cols": 4096,
+      "bytesPerWeight": 2,
+      "footprintMiB": 512,
+      "dispatchesPerSample": 4,
+      "sampleMs": 30.71
+     }
+    },
+    {
+     "id": "gemv-q4",
+     "group": "gemv",
+     "label": "GEMV 4-bit (f16 scales)",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 73.56249984184304,
+      "min": 72.21939353372512,
+      "max": 74.13594297558024,
+      "mean": 73.48532393218923,
+      "cv": 0.008966630066725656,
+      "n": 7
+     },
+     "timing": "timestamp-query",
+     "detail": {
+      "rows": 233008,
+      "cols": 4096,
+      "bytesPerWeight": 0.5625,
+      "footprintMiB": 513,
+      "dispatchesPerSample": 4,
+      "sampleMs": 29.24
+     }
+    },
+    {
+     "id": "dispatch",
+     "group": "dispatch",
+     "label": "Per-dispatch overhead",
+     "unit": "µs",
+     "status": "ok",
+     "stat": {
+      "median": 3.8494848223497913,
+      "min": 3.8494848223497913,
+      "max": 3.8494848223497913,
+      "mean": 3.8494848223497913,
+      "cv": 0,
+      "n": 4
+     },
+     "timing": "wall-clock",
+     "note": "Slope of a linear fit of wall time vs number of dispatches (N = 1, 64, 256, 1024) in one submit; each N is the median of 7+ runs.",
+     "detail": {
+      "interceptUs": 2730.6,
+      "N=1": 2800,
+      "N=64": 3000,
+      "N=256": 3600,
+      "N=1024": 6700
+     }
+    },
+    {
+     "id": "sync",
+     "group": "dispatch",
+     "label": "Submit + readback round trip",
+     "unit": "µs",
+     "status": "ok",
+     "stat": {
+      "median": 3000,
+      "min": 2799.9999970197678,
+      "max": 4099.9999940395355,
+      "mean": 3257.142858845847,
+      "cv": 0.15025797733143537,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "note": "One tiny kernel, copy to a mappable buffer, mapAsync: what an engine pays when it reads logits back each token."
+    },
+    {
+     "id": "fma-f32-end",
+     "group": "fma",
+     "label": "FMA peak, f32 (end of run)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 3702.364916312554,
+      "min": 3640.2914560734253,
+      "max": 3808.7971877649325,
+      "mean": 3702.1366644478135,
+      "cv": 0.014425639202715869,
+      "n": 7
+     },
+     "timing": "timestamp-query"
+    }
+   ],
+   "timing": "timestamp-query",
+   "thermal": {
+    "start": 3808.6916388383975,
+    "end": 3702.364916312554,
+    "dropPct": 0.02791686295671643,
+    "warning": false
+   },
+   "totalMs": 5441.100000008941
+  }
+ ]
+}

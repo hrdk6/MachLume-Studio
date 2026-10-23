@@ -37,6 +37,8 @@ export interface EngineBuild {
   downloadBytes?: number;
   requiresF16: boolean;
   defaultContext: number;
+  /** Max tokens per prefill forward pass in this build (prefill_chunk_size). */
+  prefillChunk?: number;
 }
 
 export interface ModelArch {
@@ -63,7 +65,7 @@ export interface ModelArch {
   maxContext: number;
   moe?: MoEConfig;
   /** Parameter counts as stated on the model card, for tests. */
-  card?: { totalParamsB?: number; nonEmbeddingParamsB?: number; card_url: string };
+  card?: { totalParamsB?: number; nonEmbeddingParamsB?: number; activeParamsB?: number; card_url: string };
   engine: Partial<Record<QuantId, EngineBuild>>;
   notes?: string;
 }

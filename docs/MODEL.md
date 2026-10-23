@@ -1,0 +1,228 @@
+# The performance model
+
+This is the model behind every prediction in Roofline Lab. It is deliberately small: about 300 lines
+of pure functions in [`src/model/`](../src/model/), with no fitted constants in the pure prediction.
+Equation tags such as (A1) and (D3) appear in the code's doc comments next to the function that
+implements them. Section 8 works one prediction by hand, and
+[`test/unit/model-doc-example.test.ts`](../test/unit/model-doc-example.test.ts) checks that the
+code reproduces it.
+
+## 0. Notation
+
+| Symbol | Meaning | Example (Qwen2.5-0.5B) |
+|---|---|---|
+| L | transformer layers | 24 |
+| d | model (hidden) width | 896 |
+| h | query heads | 14 |
+| h_kv | key/value heads (GQA when h_kv < h) | 2 |
+| d_h | head dimension | 64 |
+| d_ff | FFN inner width (per expert for MoE) | 4864 |
+| V | vocabulary size | 151,936 |
+| E, k | MoE: experts, experts used per token | – |
+| P | prompt tokens (prefill length) | 128 |
+| G | generated tokens | 64 |
+| c | tokens in the KV cache that the current token attends to (including itself) | – |
+| b | batch size (sequences decoded together) | 1 |
+| b_w | bytes per stored weight, including group scales (Q1) | 0.5625 |
+| a | bytes per activation / KV element (the scheme's model dtype) | 2 |
+| C | achievable matmul throughput (measured tiled GEMM), FLOP/s | – |
+| Π | FMA peak (measured register-only kernel), FLOP/s | – |
+| β | achievable bandwidth for the op's access pattern (measured), byte/s | – |
+| t_disp, t_sync | measured per-dispatch overhead and GPU→CPU round trip | – |
+
+Counting conventions: one multiply-add is **2 FLOPs**; logits are fp32 (4 B); 1 GB = 10⁹ bytes.
+
+## 1. Parameters
+
+Per layer, with q = h·d_h and kv = h_kv·d_h:
+
+- (A1) attention matrices: N_attn = d·q + 2·d·kv + q·d (W_Q, W_K, W_V, W_O)
+- (A2) Q/K/V biases (Qwen2.5 only): q + 2·kv
+- (A3) one gated FFN (gate, up, down): 3·d·d_ff
+- (A4) FFN weights in memory: dense = (A3); MoE = E·(A3) + d·E (router)
+- (A5) FFN weights read per token: dense = (A3); MoE = k·(A3) + d·E
+- (A6) norm vectors: L·(n_norm·d + [2·d_h if q/k-norm]) + d. Here n_norm = 2 for pre-norm blocks and 4 for Gemma 2.
+- (A7) embedding V·d, plus another V·d for the LM head unless the embeddings are tied
+- (A8) total = (A7) + L·(A1 + A4) + L·(A2) + (A6). "Non-embedding" removes (A7).
+
+**Validation.** The counts reproduce the WebLLM builds' in-memory parameter bytes
+(`tensor-cache.json` → `ParamBytes`) within 0.1% for all 36 engine builds in the data file, and exactly
+for most of them. For example, Qwen2.5-0.5B q4f16_1 gives 277,996,288 B in both the code and the
+engine. They also match the Qwen, Phi-3.5, and TinyLlama model cards within the cards' rounding.
+For Qwen3-30B-A3B the model gives 30.53B total and 3.35B active, against the card's "30.5B in total
+and 3.3B activated".
+
+## 2. Quantization
+
+The layout comes from MLC's source (`quantization.py`, `group_quantization.py`). `q4f16_1` and
+`q4f32_1` use group quantization with group size 32 and int4 symmetric values with an implicit offset
+of 7, so no zero-point is stored. Eight values are packed per `uint32`, with one scale per group
+stored in the model dtype. The embedding and the final FC layer are quantized as well. Norm weights
+and biases stay in the model dtype.
+
+- (Q1) b_w = bits/8 + scale_bytes/32. That gives 0.5625 B (q4f16_1), 0.625 B (q4f32_1), 2 B (q0f16),
+  and 4 B (q0f32).
+- (A9) weight bytes = (quantizable weights)·b_w + (norms + biases)·a
+- (Q2) Dequantization costs about 4 ALU instructions per weight each time a weight is unpacked: shift
+  and mask, convert, subtract the offset, multiply by the scale. **This is an assumption.** It is
+  charged against Π/2 (one FMA-instruction slot each).
+- (Q3) In prefill, a weight is unpacked once per 64-row output tile, so ⌈P/64⌉ times in total. **This
+  is also an assumption.** In decode the term is **not** used: the measured 4-bit GEMV bandwidth already
+  includes unpacking, because the benchmark kernel unpacks exactly the MLC layout.
+
+WebLLM ships no int8 builds for these models, so the app offers none.
+
+## 3. Decode: one token, KV length c
+
+| Op class | FLOPs | DRAM bytes |
+|---|---|---|
+| (D1) Q/K/V/O | 2·b·L·N_attn | L·(N_attn·b_w + bias·a) + b·L·(2d + 2q + 2kv)·a |
+| (D2) FFN | 2·b·L·N_ffn,active | L·N_ffn,read·b_w + b·L·(2d + 3·d_ff)·a |
+| (D3) attention | 4·b·L·h·d_h·c | 2·b·L·kv·c·a (read K and V) + b·L·(2q + 2kv)·a |
+| (D4) LM head | 2·b·V·d | V·d·b_w + b·(4V + d·a) |
+| (D5) other | norms, RoPE, residuals, activation, softmax (lumped, small) | elementwise reads and writes |
+
+N_ffn,read is the expert weights touched by the batch. (O1) A batch of b tokens picking k of E experts
+touches E·(1 − (1 − k/E)^b) experts on average, which is k for b = 1.
+
+**Why decode is memory-bound.** For the weight-streaming ops (D1, D2, D4), FLOPs/bytes ≈ 2/b_w:
+
+- about 1 FLOP/byte at fp16
+- about 3.6 FLOP/byte at 4-bit with fp16 scales
+
+Measured ridge points on GPUs are tens of FLOP/byte (this laptop: 2993/63 ≈ 47), so these ops sit far
+left of the ridge. Attention over the KV cache has intensity 4·h·d_h·c / (2·h_kv·d_h·c·a) =
+2·(h/h_kv)/a. For multi-head attention with fp16 that is 1. GQA multiplies it by h/h_kv: about 6 for
+Qwen2.5-1.5B, whose 12 query heads share 2 KV heads. That is still memory-bound. The unit test
+asserts this relation.
+
+## 4. Prefill: P tokens after an offset s (s = 0 unless the prompt is chunked)
+
+| Op class | FLOPs | DRAM bytes |
+|---|---|---|
+| (P1) Q/K/V/O | 2·P·L·N_attn | L·(N_attn·b_w + bias·a) + P·L·(2d + 2q + 2kv)·a |
+| (P2) FFN | 2·P·L·N_ffn,active | L·N_ffn,read(P)·b_w + P·L·(2d + 3·d_ff)·a |
+| (P3) causal attention | 2·L·h·d_h·[(s+P)(s+P+1) − s(s+1)] | L·P·(2q + 4kv)·a + 2·L·kv·s·a |
+| (P4) LM head (last token only) | 2·V·d | V·d·b_w + 4V |
+| (P5) other | P × per-token elementwise work + softmax | elementwise traffic |
+
+Conventions and assumptions:
+
+- **Causal counting.** Token i attends to i positions, so QKᵀ plus AV cost Σᵢ 4·h·d_h·i = 2·h·d_h·P(P+1)
+  per layer. This counts only the computed half. A kernel that computes the full P×P and masks it
+  would do about twice the work.
+- **Fused attention.** Scores never touch DRAM, as in FlashAttention.
+- **Weights are read once per forward pass.** This is ideal reuse; a real GEMM re-reads tiles from cache.
+- **LM head for the last position only.** I checked this in MLC's model code: `prefill()` calls
+  `index_last_token` before `lm_head`.
+- **Chunking.** WebLLM's prebuilt WebGPU libraries are compiled with a 1024-token prefill chunk
+  (`_cs1k` in the library name). A longer prompt is split into ⌈P/1024⌉ forward passes. Each pass
+  re-reads the weights, and later chunks attend to the earlier ones (offset s).
+
+Intensity of (P1) and (P2) ≈ 2P/b_w, so it grows linearly with P. A prompt becomes compute-bound when
+2P/b_w passes the ridge. On this laptop with 4-bit weights that happens at P ≈ 47·0.5625/2 ≈ 13 tokens.
+
+## 5. Roofline timing
+
+- (R1) t_op = max( F/C + D/(Π/2), B/β ). F is FLOPs, D is dequant instructions, B is bytes. The op is
+  *compute-bound* if the first term wins and *memory-bound* otherwise.
+- (R2) t_phase = Σ_op t_op + n_disp·t_disp + n_sync·t_sync
+- (R3) decode: t_token at the mean context c̄ = P + G/2. The G−1 decode steps attend to P+1 … P+G−1
+  positions, cost is linear in c, so the mean context gives the mean time. Then tokens/s = 1/t_token.
+- (R4) TTFT = t_prefill(P), including sampling of the first token.
+
+**Which measured ceiling applies.** Every ceiling in this table is measured on the device (see
+METHODOLOGY.md):
+
+| Phase | Op | β (bandwidth) | C (compute) |
+|---|---|---|---|
+| decode | Q/K/V/O, FFN, LM head | GEMV bandwidth of the weight format (4-bit, f16, or f32 kernel) | GEMM, precision of the scheme |
+| decode | attention, other | stream read | GEMM |
+| prefill | all | stream read | GEMM, precision of the scheme (f16 if the device has it) |
+
+**Overhead term.**
+
+- n_disp = L·10 + 8 per forward pass. This is an assumption (ASSUMPTIONS A-4); Verify replaces it with
+  a **counted** number. Prefill multiplies it by the number of chunks.
+- n_sync = 1 per forward, because the sampled token must come back to the CPU.
+- The overhead is **added**, not overlapped. WebLLM's TVM runtime encodes every kernel of a forward
+  into one command encoder, submits once, and then waits: encoding, GPU work, and the round trip run
+  one after another.
+
+## 6. Memory
+
+- (K1) KV per token = 2·L·h_kv·d_h·a
+- (K2) paged KV, with the 16-token pages MLC uses: ⌈ctx/16⌉·16·(K1)·b. The waste is less than one page
+  per sequence.
+- (K3) naive static KV: max_ctx·(K1)·b, reserved up front. The waste is (max_ctx − ctx)·(K1)·b, which
+  is the internal fragmentation that PagedAttention removes.
+- (K4) scratch is about C_chunk·(2d + q + 2kv + 3·d_ff)·a + 4V. **This is an estimate.**
+
+The model also checks the largest single tensor (usually the V×d embedding) against
+`maxStorageBufferBindingSize`, and the total against the user's RAM budget.
+
+## 7. Calibrated prediction: two fitted parameters
+
+- (C1) t_cal = α·t_roof + τ. Here t_roof is Σ_op t_op **without** the overhead term, α is an efficiency
+  factor (the engine reaches 1/α of the measured ceilings), and τ is a fixed per-forward overhead.
+- **Fit.** Weighted least squares over every verified run's TTFT and per-token decode time on this
+  device, with weights 1/t_meas², so the fit minimizes relative error. The constraints α > 0 and τ ≥ 0
+  are enforced by refitting one parameter if needed.
+- **Shown only from 3 verified runs.** Each run is graded **leave-one-run-out**, so a run is never
+  scored by a fit that saw it. The app labels "pure" and "calibrated" everywhere.
+
+## 8. Worked example, by hand
+
+Qwen2.5-0.5B-Instruct, q4f16_1, P = 128, G = 64. The ceilings are this laptop's measurements, rounded:
+
+| Ceiling | Value |
+|---|---|
+| C (GEMM f16) | 3000 GFLOP/s |
+| Π (FMA f16) | 6950 GFLOP/s |
+| β_GEMV,4-bit | 72 GB/s |
+| β_read | 63 GB/s |
+| t_disp | 3.5 µs |
+| t_sync | 2900 µs |
+
+**Decode FFN (D2).**
+
+- N_ffn = 3·896·4864 = 13,074,432 per layer; L·N_ffn = 313,786,368 weights.
+- F = 2·313,786,368 = **627,572,736 FLOP**.
+- B = 313,786,368·0.5625 + 24·(2·896 + 3·4864)·2 = 176,504,832 + 786,432 = **177,291,264 B**.
+- Intensity 3.54 FLOP/B, which is memory-bound because 3.54 < 47.
+- t = 177,291,264 / 72·10⁹ = **2.462 ms**. The compute side would take only 0.209 ms.
+
+**Decode total.**
+
+- The other ops are worked the same way: Q/K/V/O 0.347 ms, LM head 1.072 ms, attention at c̄ = 160
+  0.033 ms, other 0.018 ms. Roofline = **3.933 ms**.
+- Overhead: n_disp = 24·10 + 8 = 248, so 248·3.5 µs + 2900 µs = **3.768 ms**.
+- t_token = 7.701 ms, so **129.9 tok/s** predicted. On this device, launch and round-trip overhead is
+  as large as the whole memory-bound roofline time. That is the hypothesis Verify tests.
+
+**Prefill FFN (P2).**
+
+- F = 2·128·313,786,368 = **80,329,310,208 FLOP**.
+- Dequant D = 313,786,368·⌈128/64⌉·4 = 2.51·10⁹ instructions.
+- t_compute = 80.33·10⁹/3000·10⁹ + 2.51·10⁹/3475·10⁹ = 26.78 + 0.72 = **27.50 ms**.
+- t_memory = 4.40 ms, so the op is **compute-bound**.
+- TTFT = roofline 35.14 ms + overhead 3.77 ms = **38.91 ms**.
+
+**Memory at 192 tokens.**
+
+- Weights 277,996,288 B. This is exactly the engine's `ParamBytes`.
+- Paged KV = ⌈192/16⌉·16·12,288 = 2,359,296 B. A static reservation for 4096 tokens would be 50,331,648 B.
+
+## 9. What the model ignores
+
+These are deliberate, and each is a candidate explanation when predictions miss:
+
+- **Cache effects.** Weights are assumed to stream from DRAM every token. A small model whose weights
+  fit in a big last-level cache would beat the prediction.
+- **Kernel quality.** The engine's kernels may reach more or less of a ceiling than my benchmark kernels.
+- **Activation and KV traffic beyond the listed terms.** For example, an engine that materializes attention scores.
+- **CPU work.** Tokenization and sampling logic other than the measured round trip.
+- **Concurrency.** It overlaps nothing: no CPU-GPU pipelining. That is true for this engine, but it
+  would be pessimistic for one that pipelines.
+- **Thermal and power drift during a run.** Verify measures bandwidth before and after to detect it.
+- **Speculative decoding, batching beyond b, and prefix caching.**
