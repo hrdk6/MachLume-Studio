@@ -1,6 +1,6 @@
-import { MIN_GROUP_N, SubmissionSchema, summarize, type Submission } from "../shared/fleet";
-import { db, ensureSchema } from "./_lib/db";
-import { corsHeaders, json } from "./_lib/http";
+import { MIN_GROUP_N, SubmissionSchema, summarize, type Submission } from "../shared/fleet.js";
+import { db, ensureSchema } from "./_lib/db.js";
+import { corsHeaders, json } from "./_lib/http.js";
 
 /**
  * GET /api/fleet: aggregates only (medians and quartiles per device class and GPU vendor, the

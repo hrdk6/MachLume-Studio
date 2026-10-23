@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { deviceClass, MAX_BODY_BYTES, SubmissionSchema } from "../shared/fleet";
-import { db, ensureSchema, rateLimit } from "./_lib/db";
-import { clientIp, corsHeaders, ipHash, json, newDeleteToken, originRejected, readJson, tokenMatches } from "./_lib/http";
+import { deviceClass, MAX_BODY_BYTES, SubmissionSchema } from "../shared/fleet.js";
+import { db, ensureSchema, rateLimit } from "./_lib/db.js";
+import { clientIp, corsHeaders, ipHash, json, newDeleteToken, originRejected, readJson, tokenMatches } from "./_lib/http.js";
 
 const WRITES_PER_HOUR = 20;
 

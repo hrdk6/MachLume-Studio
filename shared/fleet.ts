@@ -5,7 +5,7 @@
  * timestamps from the client. Unknown keys are rejected, every number is range-bounded.
  */
 import * as z from "zod";
-import { MODEL_IDS } from "./model-ids";
+import { MODEL_IDS } from "./model-ids.js";
 
 export const SCHEMA_VERSION = 1;
 export const MAX_BODY_BYTES = 32_768;

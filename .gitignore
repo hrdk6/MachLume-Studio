@@ -9,3 +9,6 @@ playwright-report/
 coverage/
 *.log
 .DS_Store
+
+.vercel
+.env*
