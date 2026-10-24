@@ -1,11 +1,17 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("home loads with the roofline hero and step navigation", async ({ page }) => {
+/** Collects page errors and console errors, so a test can assert the page stayed clean. */
+function trackErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
+  return errors;
+}
+
+test("home loads with the roofline hero and step navigation", async ({ page }) => {
+  const errors = trackErrors(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("How fast will an LLM run");
   await expect(page.getByRole("navigation", { name: "Steps" })).toBeVisible();
@@ -20,7 +26,59 @@ test("home loads with the roofline hero and step navigation", async ({ page }) =
 
 test("no horizontal scroll at phone width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  for (const route of ["/", "/#/measure", "/#/predict", "/#/verify", "/#/recommend", "/#/fleet", "/#/about", "/#/demo"]) {
+    await page.goto(route);
+    await page.waitForTimeout(150);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `horizontal overflow on ${route}`).toBeLessThanOrEqual(0);
+  }
+});
+
+test("the page is cross-origin isolated (the CPU engine needs it for threads)", async ({ page }) => {
   await page.goto("/");
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+});
+
+test("the CPU benchmarks run to completion and feed Predict and Recommend", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = trackErrors(page);
+  await page.goto("/");
+  // Short settings keep the test quick; the measurement itself is the real one.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("roofline-lab:v1") ?? "null") ?? { v: 1, profiles: [], activeProfileId: null, runs: [], submissions: [], inFlightRun: null };
+    s.settings = { theme: "system", ramGB: null, benchReps: 3, benchBudgetS: 20 };
+    localStorage.setItem("roofline-lab:v1", JSON.stringify(s));
+  });
+  await page.goto("/#/measure");
+  await page.getByRole("button", { name: "CPU (WebAssembly)" }).click();
+  await page.getByRole("button", { name: /^Measure the CPU/ }).click();
+  await expect(page.getByText("Saved as this device's profile")).toBeVisible({ timeout: 150_000 });
+  await expect(page.getByRole("heading", { name: /CPU ceilings measured on this device/ })).toBeVisible();
+  // Every kernel passed its check against the JavaScript reference.
+  await expect(page.getByText(/FAILED/)).toHaveCount(0);
+
+  await page.goto("/#/predict");
+  await expect(page.getByRole("button", { name: "4-bit (llama.cpp Q4_0)" })).toBeVisible();
+  await expect(page.locator(".readout").filter({ hasText: "Decode speed" })).toBeVisible();
+
+  await page.goto("/#/recommend");
+  await expect(page.getByText(/Q4_0|Q8_0/).first()).toBeVisible();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("a screen error is contained and offers recovery", async ({ page }) => {
+  await page.goto("/");
+  // A corrupted saved profile must not take the whole app down.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "roofline-lab:v1",
+      JSON.stringify({ v: 1, profiles: [{ id: "x", source: "measured", label: "broken" }], activeProfileId: "x", runs: [], settings: {}, submissions: [], inFlightRun: null }),
+    );
+  });
+  await page.goto("/#/predict");
+  await expect(page.getByRole("navigation", { name: "Steps" })).toBeVisible();
+  const boundary = page.getByRole("alert").filter({ hasText: "stopped with an error" });
+  if (await boundary.count()) await expect(boundary.getByRole("button", { name: "Reload the page" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: "Fleet" }).click();
+  await expect(page.getByRole("heading", { name: "Fleet", level: 1 })).toBeVisible();
 });

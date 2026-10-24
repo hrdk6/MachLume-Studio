@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { deviceClass, MAX_BODY_BYTES, SubmissionSchema } from "../shared/fleet.js";
+import { deviceClass, MAX_BODY_BYTES, SubmissionSchema, submissionBackend } from "../shared/fleet.js";
 import { db, ensureSchema, rateLimit } from "./_lib/db.js";
 import { clientIp, corsHeaders, ipHash, json, newDeleteToken, originRejected, readJson, tokenMatches } from "./_lib/http.js";
 

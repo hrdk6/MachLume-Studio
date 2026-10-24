@@ -1,11 +1,11 @@
-import type { Ceilings } from "../bench/types";
+import type { Backend, Ceilings } from "../bench/types";
 import type { VerifiedRun } from "../engine/types";
 import quality from "../data/quality.json";
 import type { Calibration } from "./runs";
 import { calibrated } from "./runs";
 import { fitCheck, memoryEstimate, type MemoryEstimate } from "./memory";
 import { predict } from "./predict";
-import { QUANTS, QUANT_IDS } from "./quant";
+import { QUANTS, quantIdsFor } from "./quant";
 import type { ModelArch, QuantId } from "./types";
 
 export interface QualityEntry {
@@ -40,6 +40,8 @@ export interface Constraints {
   /** Device can run f16 shaders. null = unknown (manual/fleet ceilings). */
   hasF16: boolean | null;
   limits: Record<string, number>;
+  /** Which engine the ceilings describe; only that engine's formats are candidates. Default WebGPU. */
+  backend?: Backend;
 }
 
 export interface Candidate {
@@ -63,8 +65,8 @@ export function qualityFor(m: ModelArch, quant: QuantId, metric: string, assumeQ
   const entry = QUALITY.find((q) => q.model === m.id && q.metric === metric);
   if (!entry) return null;
   // Published numbers are for the original weights. fp16/fp32 builds are treated as that model;
-  // 4-bit builds only with the explicit optimistic assumption.
-  if (QUANTS[quant].dequant) return assumeQ4Lossless ? { value: entry.value, entry, assumed: true } : null;
+  // quantized builds (4-bit MLC, llama.cpp Q4_0/Q8_0) only with the explicit optimistic assumption.
+  if (QUANTS[quant].weightBits < 16) return assumeQ4Lossless ? { value: entry.value, entry, assumed: true } : null;
   return { value: entry.value, entry, assumed: false };
 }
 
@@ -78,9 +80,10 @@ export function evaluateCandidates(
 ): Candidate[] {
   const out: Candidate[] = [];
   for (const m of models) {
-    for (const quant of QUANT_IDS) {
+    for (const quant of quantIdsFor(k.backend ?? "webgpu")) {
       const kv = k.promptTokens + k.genTokens;
-      const mem = memoryEstimate(m, quant, kv, kv);
+      // llama.cpp reserves its whole context window (the build default) up front.
+      const mem = memoryEstimate(m, quant, kv, QUANTS[quant].backend === "cpu" ? Math.max(kv, m.engine[quant]?.defaultContext ?? kv) : kv);
       const p = predict(m, quant, c, { promptTokens: k.promptTokens, genTokens: k.genTokens, kvContext: kv, batch: 1 });
       const ttftS = cal ? calibrated(cal, p.prefill.roofS) : p.ttftS;
       const tps = cal ? 1 / calibrated(cal, p.decode.roofS) : p.decodeTps;
@@ -88,13 +91,13 @@ export function evaluateCandidates(
       const rejects: string[] = [];
       const needsF16 = QUANTS[quant].compute === "f16";
       if (needsF16 && k.hasF16 === false) rejects.push("needs shader-f16, which this device lacks");
-      const fit = fitCheck(mem, k.limits, k.ramGB);
+      const fit = fitCheck(mem, k.limits, k.ramGB, QUANTS[quant].backend);
       if (!fit.ok) rejects.push(...fit.reasons.map((r) => r.replace(/\.$/, "")));
       if (k.maxTtftS !== null && ttftS > k.maxTtftS) rejects.push(`TTFT ${fmtS(ttftS)} is over the ${fmtS(k.maxTtftS)} target`);
       if (k.minTps !== null && tps < k.minTps) rejects.push(`decode ${tps.toFixed(1)} tok/s is under the ${k.minTps} tok/s target`);
       if (k.minQuality) {
         const qq = qualityFor(m, quant, k.minQuality.metric, k.assumeQ4Lossless);
-        if (!qq) rejects.push(QUANTS[quant].dequant ? "quality unknown: no published score for this 4-bit scheme" : "quality unknown: no published score in this metric");
+        if (!qq) rejects.push(QUANTS[quant].weightBits < 16 ? "quality unknown: no published score for this quantized format" : "quality unknown: no published score in this metric");
         else if (qq.value < k.minQuality.value) rejects.push(`quality ${qq.value} is under the ${k.minQuality.value} minimum`);
       }
       const verified = runs.find((r) => r.modelId === m.id && r.quant === quant) ?? null;

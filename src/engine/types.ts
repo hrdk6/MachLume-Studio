@@ -112,6 +112,8 @@ export interface GenerateRequest {
 /** The Verify engine sits behind this interface so it can be swapped (e.g. transformers.js). */
 export interface InferenceEngine {
   readonly name: string;
+  /** True when trials carry WebGPU call counts (then a prefill-only generation separates prefill from decode). */
+  readonly countsCalls?: boolean;
   load(engineModelId: string, contextWindow: number, onProgress: (p: EngineProgress) => void): Promise<{ loadS: number }>;
   generate(req: GenerateRequest): Promise<Trial>;
   /** Optional: one generation with per-kernel GPU timestamps (never used as a timing trial). */

@@ -63,10 +63,13 @@ export function Fleet() {
     const c = cls.ceilings;
     if (!c.gemmF32 || !c.peakF32 || !c.bwRead || !c.bwGemvF32 || !c.syncUs || c.dispatchUs === undefined || !caps) return;
     const med = (k: keyof Ceilings) => (c as Record<string, Quartiles | undefined>)[k]?.median;
+    // CPU classes are named "cpu / <OS>" (shared/fleet.ts deviceClass).
+    const cpu = cls.deviceClass.startsWith("cpu /");
     const p: DeviceProfile = {
       id: newId(),
       createdAt: new Date().toISOString(),
       source: "fleet",
+      backend: cpu ? "cpu" : "webgpu",
       label: `Fleet median: ${cls.deviceClass}`,
       env: caps.env,
       fleetN: cls.n,
@@ -78,6 +81,9 @@ export function Fleet() {
         bwGemvF32: med("bwGemvF32")!,
         bwGemvF16: med("bwGemvF16"),
         bwGemvQ4: med("bwGemvQ4"),
+        bwGemvQ8: med("bwGemvQ8"),
+        dotQ8: med("dotQ8"),
+        dotQ4: med("dotQ4"),
         dispatchUs: med("dispatchUs")!,
         syncUs: med("syncUs")!,
         syncWorkerUs: med("syncWorkerUs"),
@@ -211,7 +217,7 @@ export function Fleet() {
             ) : (
               <div class="table-wrap">
                 <table>
-                  <caption>Median and interquartile range per device class (GPU vendor / architecture / OS).</caption>
+                  <caption>Median and interquartile range per device class: GPU vendor / architecture / OS, or "cpu / OS" for CPU measurements (whose matmul column is the 4-bit dot rate and GEMV the 4-bit GEMV).</caption>
                   <thead>
                     <tr>
                       <th scope="col">Device class</th>
@@ -230,8 +236,8 @@ export function Fleet() {
                           {caps && deviceClass(caps.env) === c.deviceClass && <span class="tag measured">your class</span>}
                         </th>
                         <td>{c.n}</td>
-                        <td>{q(c.ceilings.gemmF16 ?? c.ceilings.gemmF32)}</td>
-                        <td>{q(c.ceilings.bwGemvF32)}</td>
+                        <td>{q(c.ceilings.dotQ4 ?? c.ceilings.gemmF16 ?? c.ceilings.gemmF32)}</td>
+                        <td>{q(c.ceilings.bwGemvQ4 && c.deviceClass.startsWith("cpu /") ? c.ceilings.bwGemvQ4 : c.ceilings.bwGemvF32)}</td>
                         <td>{q(c.ceilings.syncWorkerUs ?? c.ceilings.syncUs)}</td>
                         <td>
                           <button class="btn secondary small" type="button" onClick={() => useFleetProfile(c)}>

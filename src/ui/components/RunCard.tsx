@@ -36,6 +36,9 @@ function MeasuredBreakdown(props: { a: RunErrors }) {
   } else if (d.gpuWaitS !== null && d.cpuS !== null) {
     measured.push({ label: "Waiting for the GPU", value: d.gpuWaitS, kind: "memory" });
     measured.push({ label: "CPU", value: d.cpuS, kind: "overhead", color: "var(--ink-2)" });
+  } else if (d.overheadAssumedS === 0) {
+    // CPU engine: llama.cpp reports totals only, so the measured bar is one segment.
+    measured.push({ label: "Measured (llama.cpp timer)", value: d.measuredS, kind: "overhead", color: "var(--meas)" });
   } else return null;
   const scale = Math.max(d.measuredS, d.roofS + d.overheadAssumedS);
   return (
@@ -71,6 +74,8 @@ function MeasuredBreakdown(props: { a: RunErrors }) {
               CPU
             </span>
           </>
+        ) : d.gpuWaitS === null ? (
+          <span>The CPU engine reports totals only; the analysis below compares the rate it reached with the measured ceilings.</span>
         ) : (
           <span>No kernel profile on this device (needs timestamp-query); waiting and CPU time are from call instrumentation.</span>
         )}

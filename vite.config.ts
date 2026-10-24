@@ -28,7 +28,7 @@ function swPrecache(): Plugin {
       walk(dist);
       // The WebLLM chunk is large and only needed on Verify; it is cached at runtime on first use.
       const precache = files.filter(
-        (f) => f !== "sw.js" && !f.endsWith(".map") && !f.endsWith(".txt") && statSync(join(dist, f)).size < 1_500_000,
+        (f) => f !== "sw.js" && f !== "og.png" && !f.startsWith("404.") && !f.endsWith(".map") && !f.endsWith(".txt") && statSync(join(dist, f)).size < 1_500_000,
       );
       const hash = createHash("sha256");
       for (const f of precache.sort()) hash.update(f).update(readFileSync(join(dist, f)));
@@ -48,7 +48,11 @@ function productionHeaders(): Record<string, string> {
     headers: { source: string; headers: { key: string; value: string }[] }[];
   };
   const all = cfg.headers.find((h) => h.source === "/(.*)");
-  return Object.fromEntries((all?.headers ?? []).map((h) => [h.key, h.value]));
+  // upgrade-insecure-requests would send WebKit to https://localhost, which the preview server does
+  // not serve; production is HTTPS-only, so the directive only matters there.
+  return Object.fromEntries(
+    (all?.headers ?? []).map((h) => [h.key, h.key === "Content-Security-Policy" ? h.value.replace(/;\s*upgrade-insecure-requests/, "") : h.value]),
+  );
 }
 
 export default defineConfig({
@@ -66,6 +70,8 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: true,
+    // Never inline WebAssembly as a data: URL: the CSP's connect-src does not allow fetching data: URLs.
+    assetsInlineLimit: (file) => (file.endsWith(".wasm") ? false : undefined),
     chunkSizeWarningLimit: 7000,
   },
   worker: {

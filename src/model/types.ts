@@ -36,8 +36,8 @@ export interface MoEConfig {
 export interface EngineBuild {
   /** WebLLM model_id. */
   modelId: string;
-  /** WebLLM's own memory estimate at its default context (MB). */
-  vramMB: number;
+  /** WebLLM's own memory estimate at its default context (MB); absent for GGUF builds. */
+  vramMB?: number;
   /** Bytes of parameters in GPU memory per the build's tensor-cache.json metadata. */
   paramBytes?: number;
   /** Download size (sum of shard bytes in tensor-cache.json). */
@@ -53,6 +53,8 @@ export interface EngineBuild {
   /** GGUF builds: ggml tensor types of the layer matrices and of the LM head. */
   layerTypes?: string[];
   headType?: string;
+  /** GGUF builds: true when the file has no output tensor and the embedding doubles as the LM head. */
+  headTied?: boolean;
 }
 
 export interface ModelArch {

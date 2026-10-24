@@ -2,14 +2,15 @@ import { useMemo, useState } from "preact/hooks";
 import { paramCounts } from "../../model/arch";
 import { MODELS, modelById } from "../../model/catalog";
 import { fitCheck, memoryEstimate } from "../../model/memory";
-import { DEFAULT_OVERHEAD, predict } from "../../model/predict";
-import { QUANTS, QUANT_IDS } from "../../model/quant";
+import { CPU_PREFILL_CHUNK, DEFAULT_OVERHEAD, DEFAULT_PREFILL_CHUNK, predict } from "../../model/predict";
+import { QUANTS, quantIdsFor } from "../../model/quant";
+import { profileBackend } from "../../bench/types";
 import { calibrated, calibrationFor, countedOverhead } from "../../model/runs";
 import type { QuantId } from "../../model/types";
 import { activeProfile, setState, useAppState } from "../../state/store";
 import { bytes, dur, params as fmtParams, pct, sig } from "../format";
 import { href } from "../router";
-import { ceilingRoofs } from "../roofs";
+import { roofsFor } from "../roofs";
 import { Field, Notice, NumberInput, Readout, Segmented, SourceTag, Why } from "../components/bits";
 import { OpTable, segmentsOf } from "../components/OpTable";
 import { ProfilePicker } from "../components/ProfilePicker";
@@ -20,7 +21,12 @@ export function Predict() {
   const state = useAppState();
   const profile = activeProfile(state);
   const [modelId, setModelId] = useState("qwen2.5-0.5b");
-  const [quant, setQuant] = useState<QuantId>("q4f16_1");
+  const [quantSel, setQuant] = useState<QuantId>("q4f16_1");
+  const backend = profile ? profileBackend(profile) : "webgpu";
+  const cpu = backend === "cpu";
+  const quants = quantIdsFor(backend);
+  // The formats on offer follow the profile: WebLLM builds for a GPU profile, GGUF files for a CPU one.
+  const quant: QuantId = quants.includes(quantSel) ? quantSel : quants[0]!;
   const [P, setP] = useState(128);
   const [G, setG] = useState(64);
   const [ctxOverride, setCtx] = useState<number | null>(null);
@@ -36,7 +42,7 @@ export function Predict() {
     [profile, m, quant, P, G, kvContext, batch, overhead],
   );
   const mem = memoryEstimate(m, quant, kvContext, Math.max(kvContext, m.engine[quant]?.defaultContext ?? 4096), batch);
-  const fit = fitCheck(mem, profile?.env.limits ?? {}, state.settings.ramGB);
+  const fit = fitCheck(mem, profile?.env.limits ?? {}, state.settings.ramGB, backend);
   const cal = calibrationFor(profile, state.runs);
   const build = m.engine[quant];
   const noF16 = profile?.source === "measured" && QUANTS[quant].compute === "f16" && !profile.env.features.includes("shader-f16");
@@ -92,7 +98,7 @@ export function Predict() {
           <span class="small muted" style={{ fontWeight: 600, marginRight: 10 }}>
             Quantization
           </span>
-          <Segmented label="Quantization" value={quant} onChange={setQuant} options={QUANT_IDS.map((q) => ({ value: q, label: QUANTS[q].label }))} />
+          <Segmented label="Quantization" value={quant} onChange={setQuant} options={quants.map((q) => ({ value: q, label: QUANTS[q].label }))} />
         </div>
         <details class="why" style={{ marginTop: 12 }}>
           <summary>Advanced</summary>
@@ -112,12 +118,14 @@ export function Predict() {
                 />
               </Field>
             </div>
+            {!cpu && (
             <label class="check small" style={{ marginTop: 8 }}>
               <input type="checkbox" checked={useCounted} disabled={!counted} onChange={(e) => setUseCounted((e.target as HTMLInputElement).checked)} />
               {counted
                 ? `Use the dispatch count measured in your Verify runs (${sig(counted.dispatchesPerLayer, 3)} per layer, ${counted.runs} run${counted.runs > 1 ? "s" : ""}) instead of the default ${DEFAULT_OVERHEAD.dispatchesPerLayer}`
                 : `Dispatches per layer: default assumption ${DEFAULT_OVERHEAD.dispatchesPerLayer} (a Verify run counts the real number)`}
             </label>
+            )}
           </div>
         </details>
       </section>
@@ -125,7 +133,8 @@ export function Predict() {
       {!build && (
         <Notice kind="info" title="Prediction only">
           <p class="small">
-            WebLLM has no {quant} build of {m.name}, so this configuration cannot be verified on a device. {m.notes}
+            {cpu ? `The catalog has no llama.cpp ${QUANTS[quant].label} file of ${m.name}` : `WebLLM has no ${quant} build of ${m.name}`}, so this
+            configuration cannot be verified on a device. {m.notes}
           </p>
         </Notice>
       )}
@@ -195,21 +204,26 @@ export function Predict() {
                   <span class="sw" style={{ background: "var(--comp)", color: "var(--comp)" }} />
                   compute-bound
                 </span>
-                <span>
-                  <span class="sw" style={{ background: "var(--ink-3)" }} />
-                  launch and sync overhead ({result.decode.dispatches} dispatches per forward)
-                </span>
+                {!cpu && (
+                  <span>
+                    <span class="sw" style={{ background: "var(--ink-3)" }} />
+                    launch and sync overhead ({result.decode.dispatches} dispatches per forward)
+                  </span>
+                )}
               </div>
             </div>
             <h3 style={{ marginTop: 16 }}>Decode, one token at context {sig(P + G / 2, 4)}</h3>
             <OpTable phase={result.decode} caption="Per operation class, batch 1. Bound = the side of the roofline that limits it." />
             <h3 style={{ marginTop: 16 }}>Prefill, {P} tokens</h3>
-            <OpTable phase={result.prefill} caption="Weights are read once per chunk of up to 1024 tokens; the LM head runs for the last token only." />
+            <OpTable
+              phase={result.prefill}
+              caption={`Weights are read once per chunk of up to ${cpu ? CPU_PREFILL_CHUNK : DEFAULT_PREFILL_CHUNK} tokens; the LM head runs for the last token only.`}
+            />
           </section>
 
           <section class="panel" aria-labelledby="ov-h">
             <h2 id="ov-h">On this device's roofline</h2>
-            <RooflineChart title={`Predicted operating points of ${m.name}`} roofs={ceilingRoofs(profile.ceilings, QUANTS[quant].compute)} points={points} />
+            <RooflineChart title={`Predicted operating points of ${m.name}`} roofs={roofsFor(profile, quant)} points={points} />
             <p class="small muted" style={{ marginTop: 8 }}>
               Each circle is one operation class at its predicted throughput. Decode ops cluster on the bandwidth slope; prefill matmuls move right
               with the prompt length until they hit the compute roof. Points are keyboard-focusable; the tables above hold the same numbers.
@@ -221,13 +235,20 @@ export function Predict() {
             <div class="readouts">
               <Readout label="Weights" value={mem.weights / 1e6} unit="MB" tip="Quantized weights incl. group scales, plus norm vectors at the model dtype." />
               <Readout label={`KV cache, paged (${kvContext} tok)`} value={mem.kvPaged / 1e6} unit="MB" tip="Allocated in 16-token pages as the sequence grows (PagedAttention): at most one partly empty page." />
-              <Readout label="KV cache, static max" value={mem.kvStatic / 1e6} unit="MB" tip="A naive engine reserves the full maximum context up front; the difference is internal fragmentation." />
+              <Readout
+                label="KV cache, static max"
+                value={mem.kvStatic / 1e6}
+                unit="MB"
+                tip={cpu ? "llama.cpp, the CPU engine, reserves its whole context window up front." : "A naive engine reserves the full maximum context up front; the difference is internal fragmentation."}
+              />
               <Readout label="Activation scratch" value={mem.scratch / 1e6} unit="MB" note="estimate" />
-              <Readout label="Total (paged)" value={mem.total / 1e6} unit="MB" />
+              <Readout label={cpu ? "Total (static KV)" : "Total (paged)"} value={mem.total / 1e6} unit="MB" />
             </div>
             <p class="small" style={{ marginTop: 10 }}>
               KV cache: {bytes(mem.kvPerToken)} per token. A static reservation for {Math.max(kvContext, build?.defaultContext ?? 4096)} tokens wastes{" "}
-              <b>{bytes(mem.kvStaticWaste)}</b> at this context. {build && <>WebLLM's own estimate for this build at its default {build.defaultContext}-token context: {sig(build.vramMB)} MB.</>}
+              <b>{bytes(mem.kvStaticWaste)}</b> at this context.{" "}
+              {build?.vramMB !== undefined && <>WebLLM's own estimate for this build at its default {build.defaultContext}-token context: {sig(build.vramMB)} MB.</>}
+              {cpu && build && <>The CPU engine reserves {build.defaultContext} tokens. Download: {bytes(build.downloadBytes ?? 0)}.</>}
             </p>
             {!fit.ok && (
               <Notice kind="bad" title="Does not fit">
@@ -248,11 +269,19 @@ export function Predict() {
             </p>
           </Why>
           <Why title="What does quantization change in the model?" course={{ chapter: "Ch 17, NPUs, CPUs and GPUs (quantization)", lectures: "56–58" }}>
-            <p class="small">
-              Bytes per weight: {sig(0.5625)} B for 4-bit with fp16 scales (one 2-byte scale per 32 weights) instead of 2 B for fp16. Decode time
-              falls almost in proportion, because decode is bandwidth-bound. FLOPs do not fall: the weights are unpacked and multiplied in fp16/fp32,
-              which adds unpacking work that matters only where the GPU is short of compute.
-            </p>
+            {cpu ? (
+              <p class="small">
+                llama.cpp's Q4_0 stores 32 weights in 18 bytes (0.5625 B each) and Q8_0 in 34 bytes (1.0625 B). The CPU multiplies them directly with
+                8-bit activations, so fewer bytes also means less arithmetic per weight, but unpacking 4-bit values costs extra instructions. On many
+                CPUs 4-bit decode is limited by those instructions rather than by memory: compare the 4-bit dot rate with GEMV 4-bit on Measure.
+              </p>
+            ) : (
+              <p class="small">
+                Bytes per weight: {sig(0.5625)} B for 4-bit with fp16 scales (one 2-byte scale per 32 weights) instead of 2 B for fp16. Decode time
+                falls almost in proportion, because decode is bandwidth-bound. FLOPs do not fall: the weights are unpacked and multiplied in fp16/fp32,
+                which adds unpacking work that matters only where the GPU is short of compute.
+              </p>
+            )}
           </Why>
           <Why title="How does the KV cache scale?" course={{ chapter: "Ch 10, KV cache and PagedAttention", lectures: "26–29" }}>
             <p class="small">

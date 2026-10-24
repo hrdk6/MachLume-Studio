@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "check": "node scripts/build-cpu-wasm.mjs --check && npm run typecheck && npm run lint && npm run test && npm run build",
+    "wasm": "node scripts/build-cpu-wasm.mjs"
   },
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.86",

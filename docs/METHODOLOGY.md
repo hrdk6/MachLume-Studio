@@ -277,3 +277,159 @@ token and about 15 more `writeBuffer` calls than dispatches.
      per-token cost and the context-dependent attention cost.
 7. **No throttling.** The bandwidth probe read 63–69 GB/s before each model's runs and 70–72 GB/s after:
    no drop. No trial-to-trial drift exceeded the threshold.
+
+## 5. The CPU backend
+
+Every device without a usable WebGPU adapter is measured on its CPU instead. This covers phones before
+iOS 26 or with older Android GPUs, Firefox on Linux and Android, and Chrome on Linux GPUs that Chrome does
+not support. A device with WebGPU can measure its CPU too, from the Measure screen.
+
+### 5.1 Measurement
+
+The kernels are hand-written WebAssembly text ([`src/cpu/kernels.wat`](../src/cpu/kernels.wat)),
+compiled to a 1.6 KB binary by [`scripts/build-cpu-wasm.mjs`](../scripts/build-cpu-wasm.mjs). CI fails if
+the committed binary does not match the source. The inner loops copy what llama.cpp's WebAssembly build
+(ggml-cpu, `-msimd128`, no relaxed SIMD) runs for the same work:
+
+| Kernel | Mirrors | Used for |
+|---|---|---|
+| `fma_f32`: 8 independent f32x4 chains, mul then add | the classic peak | SIMD peak (reference only) |
+| `gemv_f32`: 4 accumulators, 16 floats per step | `ggml_vec_dot_f32` | f32 dot rate (attention and elementwise work) |
+| `gemv_q8`: i8 → i16 extend, `i32x4.dot_i16x8_s`, fp16 scales through a 65 536-entry table | `ggml_vec_dot_q8_0_q8_0` | 8-bit weights |
+| `gemv_q4`: nibble unpack, subtract 8, then as q8 | `ggml_vec_dot_q4_0_q8_0` | 4-bit weights |
+| `sum_f32`: 4 accumulators of v128 loads | | stream read |
+
+Each matrix kernel runs at two sizes:
+- **In cache** (16 rows of 512–1024 columns, 9–34 KB): the rate a matmul reaches when its weights are
+  reused across prompt tokens. This is the prefill compute roof, `dotQ4` / `dotQ8` / `gemmF32`.
+- **From memory** (rows filling 512 MiB on desktops, 128 MiB on phones, split across threads): the
+  decode roof, `bwGemvQ4` / `bwGemvQ8` / `bwGemvF32`, in bytes of packed weights per second.
+
+**Hygiene, as on the GPU:**
+- Every matrix kernel is checked against a JavaScript reference on the same data before it is timed.
+  The unit tests run the same checks in Node.
+- Data is pseudo-random with valid fp16 scales and no denormals.
+- Every kernel returns a value that depends on all of its work.
+- The first call (compilation tiers, page faults) and one warm-up are discarded.
+- Samples are sized to at least 50 ms, because `performance.now()` is coarsened to 100 µs (5 µs when
+  isolated).
+- K samples are taken, with median, spread and CV.
+- The SIMD peak is measured again at the end to catch throttling.
+- A sample taken while the tab was hidden aborts the run, because browsers throttle background tabs.
+  The same guard now protects the GPU suite and Verify.
+
+**Threads.** The engine (wllama) uses ⌊logical cores / 2⌋ threads when the page is cross-origin
+isolated (WebAssembly threads need `SharedArrayBuffer`), otherwise one. The benchmarks run on exactly that
+many Web Workers:
+- Each worker owns its own memory and instance, so no shared memory is needed.
+- Every sample starts on all workers at once.
+- Throughput = total work / the slowest worker's time, which is conservative.
+
+The site sends COOP `same-origin` and COEP `require-corp` so the engine can use threads.
+
+### 5.2 Verify on the CPU
+
+The engine is llama.cpp compiled to WebAssembly (wllama 3.8.1), with `n_gpu_layers = 0` so it never
+touches WebGPU. Model files are GGUF builds from the official Qwen and ggml-org repositories, or else
+from bartowski's conversions made with llama.cpp's own quantizer. The facts of each file are read from
+its header (tensor types and bytes per tensor) by
+[`scripts/fetch-gguf-facts.mjs`](../scripts/fetch-gguf-facts.mjs). The build fails if a file's
+architecture differs from the official config.
+
+The protocol is the GPU one (§3) with three differences:
+- **No prefill-only generation.** It exists to separate WebGPU call counts.
+- **No call counts or kernel profile.**
+- **A 4-bit GEMV probe** before and after the run, instead of the GPU probe.
+
+Timings come from llama.cpp's own timers:
+- **TTFT** = `prompt_ms`: prompt evaluation until the first token is sampled.
+- **Decode speed** = (`predicted_n` − 1) / `predicted_ms`. That is the same definition as WebLLM's
+  `decode_tokens_per_s`.
+
+`cache_prompt` is off, so no trial reuses an earlier trial's KV cache; a trial that reports reused tokens
+is rejected. Weights are cached in the origin-private file system. Where that storage is unusable (some
+private modes, the Windows WebKit build), the file is downloaded into memory instead and not cached.
+
+**Two builds of the engine.** The default build needs JSPI and 64-bit WebAssembly memory. Browsers without
+them, mainly Safari, get the compatibility build: Asyncify and 32-bit memory. Both are served from this site
+byte for byte as published; the build checks that.
+
+### 5.3 Results on the development laptop
+
+Raw data: [`measure-cpu-chrome.json`](evidence/measure-cpu-chrome.json),
+[`measure-cpu-webkit.json`](evidence/measure-cpu-webkit.json),
+[`verify-cpu-chrome.json`](evidence/verify-cpu-chrome.json).
+
+| Ceiling (3 runs) | Chrome 155, 7 threads | WebKit 27.2, 4 threads |
+|---|---|---|
+| SIMD peak f32 | 306–309 GFLOP/s | 175–177 GFLOP/s |
+| In-cache dot f32 / q8 / q4 | 212–241 / 147–173 / 119–142 GFLOP/s | 139–143 / 129–138 / 96–100 GFLOP/s |
+| Stream read | 53–60 GB/s | 49–50 GB/s |
+| GEMV f32 / q8 / q4 from memory | 51–57 / 47 / 35–36 GB/s | 42–45 / 41–42 / 22–23 GB/s |
+| Run time, thermal drop | 8.8–9.2 s, under 2% | 8.8–9.2 s, under 3% |
+
+**4-bit decode is arithmetic-bound on this CPU.** The 4-bit GEMV from memory streams 35 GB/s, below the
+8-bit GEMV's 47 GB/s. At 3.56 FLOP/byte, 35 GB/s is about 125 GFLOP/s, inside the range of the in-cache
+4-bit dot rate (119–142). The nibble unpacking, not DRAM, limits it.
+
+| CPU Verify (llama.cpp, 7 threads) | SmolLM2-135M Q4_0 | SmolLM2-360M Q4_0 | Qwen2.5-0.5B Q4_0 |
+|---|---|---|---|
+| Decode, measured vs pure prediction (P ≈ 53 / 129 / 436) | 81.5 / 70.3 / 53.0 vs 408 / 403 / 382 tok/s | 33.5 / 23.9 / 18.8 vs 159 / 157 / 152 | 28.8 / 25.7 / 18.9 vs 110 / 110 / 109 |
+| TTFT, measured vs pure prediction | 434 / 1016 / 3352 vs 90 / 219 / 760 ms | 1127 / 2904 / 10683 vs 263 / 642 / 2207 | 1206 / 3203 / 11979 vs 289 / 730 / 2492 |
+
+The pure CPU model is optimistic everywhere: decode by +284% to +708%, TTFT by 76–79%. The calibrated
+model (α = 4.50, τ = 3.2 ms, 9 runs) predicts each run from the other eight with a median error of 6% for
+TTFT and 24% for decode.
+
+**What explains the gap:**
+1. **The engine reaches about a fifth of my kernels' rate.**
+   - Prefill matmuls run at 26–31 GFLOP/s, 20–24% of the in-cache 4-bit dot rate, for every model and
+     prompt length.
+   - That constant factor is why one calibration parameter fits TTFT to 6%.
+   - At the shortest prompts, decode reaches 17–22% of the dot rate (21–28% of the GEMV ceiling), and less
+     as the context grows (finding 4).
+2. **Thread synchronisation is not it.** A separate run of SmolLM2-135M at 1, 2, 4, 7 and 12 threads
+   decoded at 17.5, 33, 53, 72 and 44 tok/s.
+   - Scaling is near-linear up to the engine's default of 7, then drops at 12 (this CPU has 4 performance,
+     8 efficiency and 2 low-power cores; why 12 is slower was not measured).
+   - The per-thread rate is about 4.7 GFLOP/s, against about 17 for my kernel.
+3. **64-bit memory explains only a little.** Run on one thread, the engine's default build (64-bit
+   memory, so every access is bounds-checked) decoded at 17.7 tok/s; its compatibility build (32-bit
+   memory) at 20.8. That is about 15%. On 7 threads the default build is faster (78 against 59 tok/s),
+   so the app keeps wllama's own choice.
+4. **Attention grows far faster than its memory traffic.** Time per token grows 17–61 µs per extra context
+   token against 0.4–0.8 µs predicted. llama.cpp keeps the KV cache in fp16 and, on WebAssembly, converts
+   values to f32 through a lookup table; that is the likely cause, not measured separately here.
+
+The app reports finding 1 and the context growth per run, with the numbers. It does not claim a cause it
+did not measure.
+
+## 6. Cross-browser testing
+
+The Playwright smoke tests ([`test/e2e/smoke.spec.ts`](../test/e2e/smoke.spec.ts)) run against the
+production build with the production headers, in five configurations: Chromium at Pixel 7 and desktop
+sizes, Firefox at desktop size, and WebKit at desktop and iPhone 15 sizes. They check:
+- every screen loads without console errors;
+- no screen scrolls sideways at phone width;
+- the page is cross-origin isolated;
+- a real CPU measurement completes with every kernel check passing, and feeds Predict and Recommend;
+- a corrupted saved profile cannot take the whole app down.
+
+**What the tests found:**
+- **WebKit refuses a style attribute on `<select>` under `style-src 'self'`.** The page never sets one, so
+  it comes from WebKit itself. The policy now allows inline style attributes (`style-src-attr
+  'unsafe-inline'`) and nothing else inline.
+- **zod probes `new Function()`,** which the CSP refuses; it now runs with `jitless: true`.
+- **`upgrade-insecure-requests` makes WebKit request `https://localhost`.** The local preview drops that
+  one directive; production is HTTPS-only.
+- **Vite inlined the 1.6 KB kernel binary as a `data:` URL,** which `connect-src` blocks. WebAssembly is
+  never inlined now.
+
+**Not covered:**
+- **Firefox did not launch on the Windows development machine;** it runs in CI on Linux.
+- **The Windows WebKit build cannot fetch from Hugging Face,** with or without COEP, while Chromium can
+  both ways. That is that build's network stack, so a model download in Safari is untested. Both llama.cpp
+  builds were run in WebKit on a model served locally:
+  - default build: 41 tok/s on 4 threads;
+  - compatibility build, which real Safari uses: 61 tok/s.
+- **Real phones.**

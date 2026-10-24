@@ -3,7 +3,8 @@
 This is the model behind every prediction in Roofline Lab. It is deliberately small: about 300 lines
 of pure functions in [`src/model/`](../src/model/), with no fitted constants in the pure prediction.
 Equation tags such as (A1) and (D3) appear in the code's doc comments next to the function that
-implements them. Section 8 works one prediction by hand, and
+implements them. Sections 1–9 describe the GPU engine (WebLLM); section 10 gives the changes for the
+CPU engine (llama.cpp). Section 8 works one prediction by hand, and
 [`test/unit/model-doc-example.test.ts`](../test/unit/model-doc-example.test.ts) checks that the
 code reproduces it.
 
@@ -234,3 +235,49 @@ These are deliberate, and each is a candidate explanation when predictions miss:
   would be pessimistic for one that pipelines.
 - **Thermal and power drift during a run.** Verify measures bandwidth before and after to detect it.
 - **Speculative decoding, batching beyond b, and prefix caching.**
+
+## 10. The CPU engine (llama.cpp through wllama)
+
+The same equations apply, with the CPU engine's formats, ceilings and memory layout. Code:
+`cpuCeilingsFor` in [`predict.ts`](../src/model/predict.ts), `weightTraffic` in [`ops.ts`](../src/model/ops.ts).
+
+**Formats (Q-CPU).** llama.cpp's block formats (`ggml-common.h`):
+- **Q4_0:** an fp16 scale plus 32 4-bit values in 18 bytes, so b_w = 0.5625.
+- **Q8_0:** an fp16 scale plus 32 int8 values in 34 bytes, so b_w = 1.0625.
+
+Activations are quantized to Q8_0 and multiplied directly with the weight blocks, so there is no
+separate dequantization pass (D = 0). The measured dot rates already include the unpacking.
+
+**Exact bytes per operation.** Real files mix types:
+- Qwen's official Q4_0 file stores its separate LM head in Q8_0.
+- Llama 3.2's tied embedding is Q6_K.
+- bartowski's SmolLM2 files keep some layers in Q4_1.
+
+So for GGUF builds the weight bytes are not params × b_w. They are the sums, read from the file's tensor
+table, of the attention matrices, the FFN matrices, the LM head (or the tied embedding) and one embedding
+row per token. A unit test checks that these add up to the file's tensor bytes within 1%. Activation and
+KV terms are as in §3–4, with a = 2 bytes (llama.cpp's KV cache is fp16).
+
+**Ceiling selection (C-CPU):**
+
+| Op | Prefill compute C | Decode bandwidth β |
+|---|---|---|
+| Q/K/V/O, FFN | in-cache dot rate of the layer format (`dotQ4` or `dotQ8`) | DRAM GEMV of that format (`bwGemvQ4` or `bwGemvQ8`) |
+| LM head | 4-bit types: `dotQ4`; other types (Q6_K, Q8_0): `dotQ8` | `bwGemvQ4` or `bwGemvQ8` likewise |
+| attention, other | in-cache f32 dot rate (`gemmF32`) | stream read |
+
+Decode ops take max(F / C, B / β) like every other op. On the development laptop's CPU the two sides of
+4-bit decode nearly meet, so neither alone predicts it.
+
+**No overhead term.** There are no GPU dispatches or readbacks: t_dispatch = t_sync = 0. Per-operation
+thread synchronisation inside llama.cpp is not modelled (ASSUMPTIONS.md A-22). Verify measures what that
+leaves out.
+
+**Prefill chunking.** llama.cpp evaluates a prompt in micro-batches of n_ubatch = 512 tokens, so P > 512
+re-reads the weights once per micro-batch, as in §4 with chunk 512.
+
+**Memory.** llama.cpp allocates the KV cache for its whole context window up front: total = weights +
+KV_static(n_ctx) + scratch, with n_ctx = 2048 for the catalog's CPU builds.
+
+**Threads.** The ceilings are measured on the same number of threads the engine uses (⌊cores / 2⌋ when
+the page is cross-origin isolated, else 1), so threads are inside C and β rather than a separate term.

@@ -1,4 +1,6 @@
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { ScreenBoundary } from "./ui/components/ScreenBoundary";
+import { UPDATE_EVENT } from "./ui/updates";
 import { href, useRoute, type Route } from "./ui/router";
 import { useCaps, useOnline } from "./ui/caps";
 import { activeProfile, setState, useAppState } from "./state/store";
@@ -57,6 +59,13 @@ export function App() {
   const online = useOnline();
   const state = useAppState();
   const profile = activeProfile(state);
+  const [updateReady, setUpdateReady] = useState(false);
+
+  useEffect(() => {
+    const on = () => setUpdateReady(true);
+    addEventListener(UPDATE_EVENT, on);
+    return () => removeEventListener(UPDATE_EVENT, on);
+  }, []);
 
   useEffect(() => {
     const t = state.settings.theme;
@@ -64,8 +73,9 @@ export function App() {
     else document.documentElement.setAttribute("data-theme", t);
   }, [state.settings.theme]);
 
-  const gpuState = !caps ? "" : caps.gpu.kind === "ok" ? "ok" : "bad";
-  const gpuText = !caps ? "Checking WebGPU" : caps.gpu.kind === "ok" ? "WebGPU ready" : "No WebGPU";
+  // Without WebGPU the app still works on the CPU, so that is a notice, not an error.
+  const gpuState = !caps ? "" : caps.gpu.kind === "ok" ? "ok" : "warn";
+  const gpuText = !caps ? "Checking WebGPU" : caps.gpu.kind === "ok" ? "WebGPU ready" : "No WebGPU: CPU mode";
   const done: Partial<Record<Route, boolean>> = {
     measure: profile?.source === "measured",
     verify: state.runs.length > 0,
@@ -115,16 +125,26 @@ export function App() {
         </ul>
       </nav>
       <main id="main" tabIndex={-1}>
-        {/* keyed on the route so each screen change gets exactly one entrance */}
+        {updateReady && (
+          <div class="update-bar" role="status">
+            <span>A new version of Roofline Lab is ready.</span>
+            <button class="btn small" type="button" onClick={() => location.reload()}>
+              Reload
+            </button>
+          </div>
+        )}
+        {/* keyed on the route so each screen change gets exactly one entrance (and a fresh error boundary) */}
         <div class="route" key={route}>
-          {route === "home" && <Home />}
-          {route === "measure" && <Measure />}
-          {route === "predict" && <Predict />}
-          {route === "verify" && <Verify />}
-          {route === "recommend" && <Recommend />}
-          {route === "fleet" && <Fleet />}
-          {route === "about" && <About />}
-          {route === "demo" && <Demo autostart={params.get("start") === "1"} />}
+          <ScreenBoundary name={route === "home" ? "home" : (NAV.find((n) => n.route === route)?.label ?? route)}>
+            {route === "home" && <Home />}
+            {route === "measure" && <Measure />}
+            {route === "predict" && <Predict />}
+            {route === "verify" && <Verify />}
+            {route === "recommend" && <Recommend />}
+            {route === "fleet" && <Fleet />}
+            {route === "about" && <About />}
+            {route === "demo" && <Demo autostart={params.get("start") === "1"} />}
+          </ScreenBoundary>
         </div>
       </main>
     </div>

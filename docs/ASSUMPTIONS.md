@@ -9,7 +9,7 @@ what goes wrong if the assumption is false.
 | # | Assumption | Source | Risk |
 |---|---|---|---|
 | A-1 | The Arc 130T in the Core Ultra 5 225H has 7 Xe-cores and a 2.2 GHz maximum graphics clock (theoretical f32 ≈ 3.94 TFLOP/s). | Third-party spec listings; Intel's ARK page for the 225H did not load in my session | Only the "% of theoretical peak" in METHODOLOGY §2 changes; no measured number depends on it. |
-| A-2 | WebGPU support: Chrome on Android 121+ (Android 12+, Qualcomm or ARM GPUs); Safari 26 on iOS/iPadOS 26; Firefox on Android not yet shipped. | web.dev announcement (November 2025) and secondary sources | Phones outside this set show "WebGPU unavailable", which the app treats as a valid result. Nothing has been tried on a real phone yet. |
+| A-2 | WebGPU support: Chrome on Android 121+ (Android 12+, Qualcomm or ARM GPUs); Safari 26 on iOS/iPadOS 26; Firefox on Android not yet shipped. | web.dev announcement (November 2025) and secondary sources | Devices outside this set run the CPU backend instead, so a wrong guess only changes which backend a device gets. Nothing has been tried on a real phone yet. |
 | A-3 | iOS Safari limits a tab to well under 1 GB; the LlamaWeb paper reports under 500 MB. | arXiv 2605.20706 | The default Verify model (204 MB of weights, about 270 MB of GPU memory in total) may still be killed on some iPhones. The app detects a killed run on reload. |
 | A-4 | Llama 3.2 and Gemma 2 architecture values come from the MLC builds' `mlc-chat-config.json`, because the official configs are gated. Gemma 2's context is taken as 4096 from that file. | MLC Hugging Face repos | The values reproduce the engine's in-memory weight bytes exactly, so the architecture numbers are right. Only Gemma's maximum context could be understated. |
 | A-5 | Chrome quantizes `timestamp-query` results to 100 µs; `performance.now()` here also had 100 µs resolution. | Chrome developer docs; observed | Samples are auto-sized to at least 20–50 ms, so the quantization error stays below 0.5%. |
@@ -32,9 +32,19 @@ what goes wrong if the assumption is false.
 | A-17 | Summing quantized timestamps over thousands of passes estimates total kernel time without bias, because each pass starts at a random phase relative to the 100 µs grid. | METHODOLOGY §3 | Single short kernels are unreliable, so they are only ever reported summed per category and per token. The sums agree with the call-instrumentation wait times (GPU busy < wait in every run). |
 | A-18 | Working sets of 512 MiB (desktop) and 256 MiB (phone) are larger than any last-level cache. | METHODOLOGY §1 | Phone caches are tens of MB, so this holds. Desktop GPUs with 96–128 MB of cache are only about 4× covered. |
 | A-19 | The engine's `prompt_tokens` (chat template included) is the prompt length the model should use. | METHODOLOGY §3 | This is consistent by construction: the prediction is computed at exactly that count. |
+| A-20 | My WebAssembly kernels run the same instruction mix as llama.cpp's WebAssembly build for Q4_0 × Q8_0, Q8_0 × Q8_0 and f32 dot products. | `src/cpu/kernels.wat`, read against ggml-cpu's `__wasm_simd128__` paths | If llama.cpp's loops differ, the CPU ceilings describe a different kernel. Verify shows the engine at 20–24% of them in prefill, so the engine build loses more than any loop detail could explain alone. |
+| A-21 | LM heads stored in types other than Q4_0/Q8_0 (Q6_K in some files) run at the 8-bit ceilings. | MODEL.md §10 | Q6_K's kernel was not benchmarked; its real rate could differ. It only affects files with a Q6_K head (Llama 3.2 1B Q4_0, Qwen2.5-1.5B Q4_0). |
+| A-22 | The CPU model has no per-operation overhead (thread barriers, graph scheduling). | MODEL.md §10 | Pure CPU predictions are optimistic by whatever this costs. Thread scaling was near-linear to 7 threads, so it is not the main gap on the laptop. |
+| A-23 | wllama uses ⌊logical cores / 2⌋ threads when cross-origin isolated, else 1, and the benchmarks match that. | wllama source (`wllama.ts`); the app passes `n_threads` explicitly | Set explicitly, so the only risk is a browser that reports fewer cores than it has (`hardwareConcurrency` is capped on some browsers). |
+| A-24 | llama.cpp's KV cache is fp16 and is reserved for the whole context window (2048 tokens for the catalog's CPU builds). | llama.cpp defaults (`cache_type_k/v`, `n_ctx`) | Only the memory figure changes; for the small models it is under 50 MB. |
+| A-25 | Real Safari lacks JSPI and 64-bit WebAssembly memory, so it runs the engine's compatibility build. | wllama-compat documentation; Safari 26 release notes | If Safari gains both, it runs the default build instead, which is also served from this site. |
 
 ## Not measured at all
 
 - **Memory pressure.** Browsers do not expose it. The app only detects a tab that was killed mid-run.
 - **Power and battery drain.**
-- **Behaviour on phones.** This waits for the owner's test (PHONE_TEST_CHECKLIST.md).
+- **Behaviour on phones.** Neither backend has run on a real phone yet. This waits for the owner's test.
+- **Safari model downloads.** The Windows WebKit build used for testing cannot reach Hugging Face, so a
+  download in real Safari is untested.
+- **Firefox on the development machine.** Playwright's Firefox did not launch there; Firefox is tested in
+  CI on Linux.

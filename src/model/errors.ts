@@ -50,7 +50,105 @@ const ms = (s: number) => `${(s * 1e3).toFixed(2)} ms`;
 const catS = (k: DecodeKernelProfile | null | undefined, cats: KernelCategory[]) =>
   k ? k.categories.filter((c) => cats.includes(c.category)).reduce((s, c) => s + c.usPerToken, 0) / 1e6 : null;
 
+/**
+ * CPU runs (llama.cpp through wllama). There are no call counts or kernel timestamps, so the evidence
+ * is the work the model counts against the time the engine reported: the rate the engine actually
+ * reached, compared with the ceilings my kernels (which mirror llama.cpp's inner loops) reached.
+ */
+function analyzeCpuRun(run: VerifiedRun, profile: DeviceProfile | null, allRuns: VerifiedRun[], ttftErr: number, decodeErr: number): RunErrors {
+  const m = modelById(run.modelId)!;
+  const measTpot = 1 / run.decodeTps.median;
+  const c = profile?.ceilings;
+  const hyps: Hypothesis[] = [];
+  const pred = c ? predict(m, run.quant, c, { promptTokens: run.promptTokens, genTokens: run.genTokens, kvContext: run.promptTokens + run.genTokens, batch: 1 }) : null;
+  if (pred) {
+    const w = pred.decode.ops.filter((o) => o.op === "qkvo" || o.op === "ffn" || o.op === "lm_head");
+    const bytes = w.reduce((s, o) => s + o.bytes, 0);
+    const flops = w.reduce((s, o) => s + o.flops, 0);
+    const bw = bytes / measTpot / 1e9;
+    const rate = flops / measTpot / 1e9;
+    const bwCeil = w[0]!.bwUsed;
+    const dotCeil = w[0]!.computeUsed;
+    const share = Math.max(bw / bwCeil, rate / dotCeil);
+    hyps.push({
+      id: "cpu-kernels",
+      title: "The engine's kernels reach less of the CPU ceilings than my benchmark kernels",
+      phase: "decode",
+      verdict: share < 0.6 ? "supported" : "not supported",
+      evidence: `Each token reads ${(bytes / 1e6).toFixed(0)} MB of weights and does ${(flops / 1e9).toFixed(2)} GFLOP of matmuls. At the measured ${ms(measTpot)} per token that is ${bw.toFixed(1)} GB/s (${((bw / bwCeil) * 100).toFixed(0)}% of the ${bwCeil.toFixed(1)} GB/s GEMV ceiling) and ${rate.toFixed(1)} GFLOP/s (${((rate / dotCeil) * 100).toFixed(0)}% of the ${dotCeil.toFixed(0)} GFLOP/s dot rate), counting matmul work only. The benchmark kernels use the same block formats and SIMD instructions as llama.cpp's, so the gap is in the engine build, not in the formats; this run cannot say which part of it (64-bit memory bounds checks, thread synchronisation per operation, activation quantisation) costs most.`,
+    });
+    const pf = pred.prefill.ops.filter((o) => o.op === "qkvo" || o.op === "ffn" || o.op === "lm_head");
+    const pFlops = pf.reduce((s, o) => s + o.flops, 0);
+    const pRate = pFlops / run.ttft.median / 1e9;
+    const pCeil = pf.find((o) => o.op === "ffn")!.computeUsed;
+    hyps.push({
+      id: "cpu-prefill",
+      title: "Prefill matmuls below the in-cache dot-product rate",
+      phase: "prefill",
+      verdict: pRate < 0.5 * pCeil ? "supported" : "not supported",
+      evidence: `Prefill of ${run.promptTokens} tokens is ${(pFlops / 1e9).toFixed(1)} GFLOP of matmuls; in the measured TTFT of ${ms(run.ttft.median)} that is ${pRate.toFixed(1)} GFLOP/s, ${((pRate / pCeil) * 100).toFixed(0)}% of the ${pCeil.toFixed(0)} GFLOP/s my dot-product kernel reached with data in cache.`,
+    });
+  }
+  if (/compat build/.test(run.engine))
+    hyps.push({
+      id: "cpu-compat",
+      title: "Compatibility build of the engine",
+      phase: "both",
+      verdict: "supported",
+      evidence: "This browser lacks JSPI or 64-bit WebAssembly memory, so the engine ran its compatibility build, which its authors document as significantly slower. The benchmarks do not use either feature, so this is not in the ceilings.",
+    });
+
+  /* Context growth across runs, as for the GPU */
+  const peers = allRuns.filter((r) => r.modelId === run.modelId && r.quant === run.quant && r.profileId === run.profileId);
+  const sorted = [...peers].sort((a, b) => a.promptTokens - b.promptTokens);
+  if (new Set(sorted.map((r) => r.promptTokens)).size >= 2) {
+    const lo = sorted[0]!;
+    const hi = sorted[sorted.length - 1]!;
+    const dMeas = 1 / hi.decodeTps.median - 1 / lo.decodeTps.median;
+    const dPred = 1 / hi.predicted.decodeTps - 1 / lo.predicted.decodeTps;
+    const dCtx = hi.promptTokens - lo.promptTokens;
+    hyps.push({
+      id: "context",
+      title: "Cost growing with context length",
+      phase: "decode",
+      verdict: dMeas > 2 * Math.max(dPred, 0) + 0.05 * (1 / lo.decodeTps.median) ? "supported" : "not supported",
+      evidence: `From ${lo.promptTokens} to ${hi.promptTokens} prompt tokens the time per token grew ${ms(dMeas)} (${((dMeas / dCtx) * 1e6).toFixed(1)} µs per extra context token); the model predicts ${((dPred / dCtx) * 1e6).toFixed(2)} µs. llama.cpp's attention reads an fp16 KV cache, converting every value to f32 through a lookup table on WebAssembly.`,
+    });
+  } else hyps.push({ id: "context", title: "Cost growing with context length", phase: "decode", verdict: "not enough evidence", evidence: "Needs runs of this model at two or more prompt lengths." });
+
+  const tps = run.trials.map((x) => x.decodeTps);
+  const drift = tps.length > 1 ? (tps[tps.length - 1]! - tps[0]!) / tps[0]! : 0;
+  const probeDrop = run.probe ? (run.probe.before - run.probe.after) / run.probe.before : null;
+  hyps.push({
+    id: "thermal",
+    title: "Thermal throttling during the run",
+    phase: "both",
+    verdict: probeDrop === null ? "not enough evidence" : probeDrop > 0.1 || drift < -0.15 ? "supported" : "not supported",
+    evidence:
+      probeDrop === null
+        ? "The bandwidth probe before/after the run was unavailable."
+        : `4-bit GEMV bandwidth ${run.probe!.before.toFixed(1)} GB/s before and ${run.probe!.after.toFixed(1)} GB/s after (${pct(-probeDrop)}); decode speed changed ${pct(drift)} from the first to the last trial.`,
+  });
+  hyps.push({
+    id: "memory",
+    title: "Memory pressure (swapping, other apps)",
+    phase: "both",
+    verdict: "not enough evidence",
+    evidence: "Browsers do not expose system memory pressure to web pages, so this cannot be measured here. A tab killed mid-run is reported on reload.",
+  });
+  return {
+    ttftErr,
+    decodeErr,
+    decode: { measuredS: measTpot, gpuWaitS: null, cpuS: null, gpuBusyS: null, categories: null, roofS: run.predicted.tpotRoofS, overheadAssumedS: 0, overheadCountedS: null },
+    hypotheses: hyps,
+  };
+}
+
 export function analyzeRun(run: VerifiedRun, profile: DeviceProfile | null, allRuns: VerifiedRun[]): RunErrors {
+  if (QUANTS[run.quant].backend === "cpu") {
+    const p0 = run.predicted;
+    return analyzeCpuRun(run, profile, allRuns, (p0.ttftS - run.ttft.median) / run.ttft.median, (p0.decodeTps - run.decodeTps.median) / run.decodeTps.median);
+  }
   const m = modelById(run.modelId)!;
   const p = run.predicted;
   const measTpot = 1 / run.decodeTps.median;

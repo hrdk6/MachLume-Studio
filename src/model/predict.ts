@@ -46,7 +46,7 @@ export interface OpCeilings {
  */
 function cpuCeilingsFor(op: OpCost["op"], phase: "decode" | "prefill", quant: QuantId, c: Ceilings, headType?: string): OpCeilings {
   const weightOp = op === "qkvo" || op === "ffn" || op === "lm_head";
-  const bits = op === "lm_head" && headType ? (/^Q4/.test(headType) ? 4 : 8) : QUANTS[quant].weightBits;
+  const bits = op === "lm_head" && headType ? (headType.startsWith("Q4") ? 4 : 8) : QUANTS[quant].weightBits;
   const dot = bits === 4 ? (c.dotQ4 ?? c.dotQ8) : (c.dotQ8 ?? c.dotQ4);
   const gemv = bits === 4 ? (c.bwGemvQ4 ?? c.bwGemvQ8) : (c.bwGemvQ8 ?? c.bwGemvQ4);
   return {

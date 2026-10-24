@@ -55,6 +55,7 @@ export async function deleteCachedModel(modelId: string): Promise<void> {
  */
 export class WebLLMEngine implements InferenceEngine {
   readonly name = "WebLLM 0.2.86";
+  readonly countsCalls = true;
   private worker: Worker | null = null;
   private engine: MLCEngineInterface | null = null;
   private port: MessagePort | null = null;

@@ -34,6 +34,8 @@ export interface VerifyOptions {
   signal: AbortSignal;
   onProgress: (p: EngineProgress & { fraction: number }) => void;
   fromCache: boolean;
+  /** Bandwidth probe run before and after the trials (thermal evidence); the GPU GEMV probe by default. */
+  probe?: (signal: AbortSignal) => Promise<number | null>;
 }
 
 export class VerifyCancelled extends Error {}
@@ -65,7 +67,8 @@ export async function runVerify(engine: InferenceEngine, opts: VerifyOptions): P
   const { model: m, quant, genTokens: G } = opts;
   const build = m.engine[quant];
   if (!build) throw new Error(`No engine build for ${m.name} ${quant}`);
-  const steps = 2 + opts.buckets.length * (3 + opts.trials) + 1;
+  const probe = opts.probe ?? bandwidthProbe;
+  const steps = 2 + opts.buckets.length * ((engine.countsCalls ? 3 : 2) + opts.trials) + 1;
   let step = 0;
   const report = (phase: EngineProgress["phase"], text: string, progress = 0) =>
     opts.onProgress({ phase, text, progress, fraction: Math.min(1, (step + progress) / steps) });
@@ -74,15 +77,16 @@ export async function runVerify(engine: InferenceEngine, opts: VerifyOptions): P
   };
 
   report("load", "Measuring memory bandwidth before the run");
-  const before = await bandwidthProbe(opts.signal);
+  const before = await probe(opts.signal);
   step++;
   check();
 
-  const { loadS } = await engine.load(build.modelId, opts.contextWindow, (p) => report(p.phase, p.text, p.progress));
+  // GGUF builds load from their file URL; WebLLM builds by model id.
+  const { loadS } = await engine.load(build.url ?? build.modelId, opts.contextWindow, (p) => report(p.phase, p.text, p.progress));
   step++;
   check();
 
-  const raw: { bucket: number; prefillOnly: Trial; warmup: Trial; trials: Trial[]; kernels: DecodeKernelProfile | null; prefillKernels: DecodeKernelProfile | null }[] = [];
+  const raw: { bucket: number; prefillOnly: Trial | null; warmup: Trial; trials: Trial[]; kernels: DecodeKernelProfile | null; prefillKernels: DecodeKernelProfile | null }[] = [];
   try {
     for (const bucket of opts.buckets) {
       const prompt = promptFor(bucket);
@@ -91,10 +95,13 @@ export async function runVerify(engine: InferenceEngine, opts: VerifyOptions): P
       const warmup = await engine.generate({ prompt, maxTokens: G });
       step++;
       check();
-      report("warmup", `Prompt ≈${bucket} tokens: prefill alone (separates prefill from decode counts)`);
-      const prefillOnly = await engine.generate({ prompt, maxTokens: 1 });
-      step++;
-      check();
+      let prefillOnly: Trial | null = null;
+      if (engine.countsCalls) {
+        report("warmup", `Prompt ≈${bucket} tokens: prefill alone (separates prefill from decode counts)`);
+        prefillOnly = await engine.generate({ prompt, maxTokens: 1 });
+        step++;
+        check();
+      }
       const trials: Trial[] = [];
       for (let k = 0; k < opts.trials; k++) {
         report("trial", `Prompt ≈${bucket} tokens: trial ${k + 1} of ${opts.trials}`);
@@ -123,17 +130,17 @@ export async function runVerify(engine: InferenceEngine, opts: VerifyOptions): P
   }
 
   report("done", "Measuring memory bandwidth after the run");
-  const after = await bandwidthProbe(opts.signal);
+  const after = await probe(opts.signal);
 
   return raw.map(({ bucket, prefillOnly, warmup, trials, kernels, prefillKernels }) => {
     const promptTokens = trials[0]!.promptTokens;
     // Per-token counts: (measured trial − prefill-only generation) / decode steps, averaged over trials.
     const counted = trials.filter((t) => t.gpu);
     const dispatch: DispatchCounts | null =
-      prefillOnly.gpu && counted.length
+      prefillOnly?.gpu && counted.length
         ? {
             prefill: prefillOnly.gpu,
-            perDecodeToken: average(counted.map((t) => perToken(t.gpu!, prefillOnly.gpu!, Math.max(1, t.completionTokens - 1)))),
+            perDecodeToken: average(counted.map((t) => perToken(t.gpu!, prefillOnly!.gpu!, Math.max(1, t.completionTokens - 1)))),
           }
         : null;
     return {

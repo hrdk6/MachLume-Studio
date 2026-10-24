@@ -1521,6 +1521,22 @@ details.why .src {
   border-color: var(--grid-strong);
   transform: translateY(-1px);
 }
+/* "New version ready" bar: the one interruption the app makes, so it sits above the screen content. */
+.update-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+  border-radius: var(--radius-2);
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
 .lede {
   font-size: 1.08rem;
   color: var(--ink-2);

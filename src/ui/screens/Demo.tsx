@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { connectionKind } from "../../bench/capabilities";
-import type { BenchResult, DeviceProfile } from "../../bench/types";
+import type { Backend, BenchResult, DeviceProfile } from "../../bench/types";
+import { cpuSimdSupported } from "../../cpu/suite";
 import type { VerifiedRun } from "../../engine/types";
-import { isModelCached } from "../../engine/webllm";
-import { DEFAULT_VERIFY_MODEL, modelById, verifyQuantFor } from "../../model/catalog";
+import { defaultVerifyModel, modelById, verifyQuantFor } from "../../model/catalog";
 import { analyzeRun } from "../../model/errors";
 import { predict, type Prediction } from "../../model/predict";
 import { QUANTS } from "../../model/quant";
@@ -14,7 +14,7 @@ import { href } from "../router";
 import { runMeasurement } from "../measureRun";
 import { liveRoofs, profileRoofs } from "../roofs";
 import { shareCardPng, shareCardSvg, shareOrDownload } from "../shareCard";
-import { explainEngineError, startVerify } from "../verifyRun";
+import { explainEngineError, isBuildCached, startVerify } from "../verifyRun";
 import { Notice } from "../components/bits";
 import { GpuStateNotice } from "../components/GpuStateNotice";
 import { RooflineChart, type ChartPoint } from "../components/RooflineChart";
@@ -39,8 +39,11 @@ export function Demo(props: { autostart: boolean }) {
   const [liveResults, setLiveResults] = useState<BenchResult[]>([]);
   const abort = useRef<AbortController | null>(null);
   const hasF16 = caps?.gpu.kind === "ok" ? caps.gpu.hasF16 : false;
-  const model = modelById(DEFAULT_VERIFY_MODEL)!;
-  const quant = verifyQuantFor(model, hasF16) ?? "q4f32_1";
+  // The GPU when WebGPU works, otherwise the CPU: every device gets the whole demo.
+  const backend: Backend | null = !caps ? null : caps.gpu.kind === "ok" ? "webgpu" : cpuSimdSupported() ? "cpu" : null;
+  const unit = backend === "cpu" ? "CPU" : "GPU";
+  const model = modelById(defaultVerifyModel(backend ?? "webgpu", caps?.env.mobile ?? false))!;
+  const quant = verifyQuantFor(model, hasF16, "q4f16_1", backend ?? "webgpu") ?? "q4f32_1";
   const build = model.engine[quant]!;
 
   const verify = async (p: DeviceProfile) => {
@@ -69,7 +72,7 @@ export function Demo(props: { autostart: boolean }) {
   };
 
   const start = async () => {
-    if (!caps || caps.gpu.kind !== "ok") return;
+    if (!caps || !backend) return;
     abort.current = new AbortController();
     setError(null);
     setRun(null);
@@ -77,16 +80,20 @@ export function Demo(props: { autostart: boolean }) {
     setPrediction(null);
     setLiveResults([]);
     setStage("measure");
-    const m = await runMeasurement(caps, {
-      reps: state.settings.benchReps,
-      budgetS: state.settings.benchBudgetS,
-      signal: abort.current.signal,
-      onProgress: (x) => {
-        setText(x.label);
-        setFraction(x.fraction);
-        if (x.result) setLiveResults((l) => [...l, x.result!]);
+    const m = await runMeasurement(
+      caps,
+      {
+        reps: state.settings.benchReps,
+        budgetS: state.settings.benchBudgetS,
+        signal: abort.current.signal,
+        onProgress: (x) => {
+          setText(x.label);
+          setFraction(x.fraction);
+          if (x.result) setLiveResults((l) => [...l, x.result!]);
+        },
       },
-    });
+      backend,
+    );
     if (m.output?.cancelled) return setStage("cancelled");
     if (!m.profile) {
       setError(m.error?.message ?? "The measurement did not complete.");
@@ -95,20 +102,20 @@ export function Demo(props: { autostart: boolean }) {
     setProfile(m.profile);
     setPrediction(predict(model, quant, m.profile.ceilings, { promptTokens: DEMO_P, genTokens: DEMO_G, kvContext: DEMO_P + DEMO_G, batch: 1 }));
     setStage("predict");
-    const cached = await isModelCached(build.modelId);
+    const cached = await isBuildCached(build);
     if (!cached && connectionKind() !== "wifi-or-wired") return setStage("confirm");
     await verify(m.profile);
   };
 
   useEffect(() => {
-    if (props.autostart && caps?.gpu.kind === "ok" && stage === "idle") void start();
+    if (props.autostart && backend && stage === "idle") void start();
   }, [caps]);
 
   const running = stage === "measure" || stage === "predict" || stage === "verify";
   const shown = profile ?? activeProfile(state);
   const analysis = run && profile ? analyzeRun(run, profile, state.runs) : null;
   const steps: [Stage[], string][] = [
-    [["measure"], "Measure the GPU"],
+    [["measure"], `Measure the ${unit}`],
     [["predict", "confirm"], "Predict before running"],
     [["verify"], "Run a real model"],
     [["done"], "Compare"],
@@ -137,7 +144,7 @@ export function Demo(props: { autostart: boolean }) {
       <div class="page-head">
         <h1>Full demo</h1>
         <p>
-          Measures this GPU, predicts how fast {model.name} ({QUANTS[quant].label}) will run, then runs it and compares. Takes about one to two
+          Measures this {unit}, predicts how fast {model.name} ({QUANTS[quant].label}) will run, then runs it and compares. Takes about one to two
           minutes and downloads {bytes(build.downloadBytes ?? 0)} once.
         </p>
       </div>
@@ -151,7 +158,7 @@ export function Demo(props: { autostart: boolean }) {
             roofs={profile ? profileRoofs(profile) : liveRoofs(liveResults)}
             points={points}
             live={stage === "measure"}
-            empty={caps?.gpu.kind === "ok" ? "Press start: the roofline draws itself as each ceiling is measured" : "WebGPU is not available here"}
+            empty={backend ? "Press start: the roofline draws itself as each ceiling is measured" : "This browser can measure neither the GPU nor the CPU"}
           />
             </div>
         <div class="demo-steps">
@@ -174,7 +181,7 @@ export function Demo(props: { autostart: boolean }) {
         })}
       </ol>
 
-      {(stage === "idle" || stage === "cancelled" || stage === "error") && caps?.gpu.kind === "ok" && (
+      {(stage === "idle" || stage === "cancelled" || stage === "error") && backend && (
         <button class="btn" type="button" onClick={start}>
           {stage === "idle" ? "Start the demo" : "Start again"}
         </button>

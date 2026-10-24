@@ -1,5 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { MODELS } from "../../model/catalog";
+import { profileBackend } from "../../bench/types";
 import { QUANTS } from "../../model/quant";
 import { evaluateCandidates, paretoFront, QUALITY_METRICS, QUANT_EVIDENCE, rankPassing, reasonFor, type Axis } from "../../model/recommend";
 import { calibrationFor } from "../../model/runs";
@@ -33,6 +34,8 @@ export function Recommend() {
   const ramGB = state.settings.ramGB;
   const cal = calibrationFor(profile, state.runs);
   const hasF16 = profile?.source === "measured" ? profile.env.features.includes("shader-f16") : caps?.gpu.kind === "ok" ? caps.gpu.hasF16 : null;
+  // Candidates are the formats of the engine the profile describes: WebLLM builds (GPU) or GGUF files (CPU).
+  const backend = profile ? profileBackend(profile) : "webgpu";
 
   const cands = useMemo(() => {
     if (!profile) return [];
@@ -49,12 +52,13 @@ export function Recommend() {
         assumeQ4Lossless: assumeQ4,
         hasF16,
         limits: profile.source === "measured" ? profile.env.limits : {},
+        backend,
       },
       metric,
       state.runs.filter((r) => r.profileId === profile.id),
       cal,
     );
-  }, [profile, ramGB, P, maxTtftMs, minTps, metric, minQ, assumeQ4, hasF16, state.runs, cal]);
+  }, [profile, ramGB, P, maxTtftMs, minTps, metric, minQ, assumeQ4, hasF16, state.runs, cal, backend]);
 
   const front = useMemo(() => paretoFront(cands.filter((c) => c.rejects.length === 0), [x, y]), [cands, x, y]);
   const ranked = rankPassing(cands, minQ > 0 ? metric : null);
@@ -105,10 +109,10 @@ export function Recommend() {
           </p>
           <label class="check small">
             <input type="checkbox" checked={assumeQ4} onChange={(e) => setAssumeQ4((e.target as HTMLInputElement).checked)} />
-            Assume 4-bit builds keep the unquantized score (optimistic)
+            Assume quantized builds ({backend === "cpu" ? "Q4_0, Q8_0" : "4-bit"}) keep the unquantized score (optimistic)
           </label>
           <p class="small faint">
-            No source publishes quality for MLC's q4 schemes. For context, Meta reports Llama 3.2 1B Instruct MMLU {evidence.bf16} in bf16 versus{" "}
+            No source publishes quality for {backend === "cpu" ? "these GGUF files" : "MLC's q4 schemes"}. For context, Meta reports Llama 3.2 1B Instruct MMLU {evidence.bf16} in bf16 versus{" "}
             {Object.entries(evidence.variants)
               .map(([k, v]) => `${v} with ${k}`)
               .join(", ")}{" "}
@@ -145,7 +149,7 @@ export function Recommend() {
                     {c.quality && (
                       <div class="faint">
                         Quality: {c.quality.entry.variant}, <a href={c.quality.entry.source_url}>source</a>
-                        {c.quality.assumed ? " (assumed for 4-bit)" : ""}
+                        {c.quality.assumed ? " (assumed for this quantized build)" : ""}
                       </div>
                     )}
                   </li>

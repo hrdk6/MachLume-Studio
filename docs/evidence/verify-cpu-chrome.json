@@ -1,0 +1,1071 @@
+{
+ "browser": "chromium 155.0.8059.85",
+ "backend": "cpu",
+ "date": "2026-10-24T07:55:57.422Z",
+ "profile": {
+  "id": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+  "createdAt": "2026-10-24T07:50:29.926Z",
+  "source": "measured",
+  "backend": "cpu",
+  "label": "CPU, 7 threads (Windows, Chrome 155)",
+  "env": {
+   "browser": "Chrome",
+   "browserMajor": 155,
+   "os": "Windows",
+   "mobile": false,
+   "gpuVendor": "intel",
+   "gpuArchitecture": "xe-lpg",
+   "gpuDevice": "",
+   "gpuDescription": "",
+   "isFallbackAdapter": false,
+   "webgpu": true,
+   "features": [
+    "bgra8unorm-storage",
+    "chromium-experimental-multi-draw-indirect",
+    "chromium-experimental-sampling-resource-table",
+    "chromium-experimental-timestamp-query-inside-passes",
+    "clip-distances",
+    "core-features-and-limits",
+    "depth-clip-control",
+    "depth32float-stencil8",
+    "dual-source-blending",
+    "float32-blendable",
+    "float32-filterable",
+    "indirect-first-instance",
+    "primitive-index",
+    "rg11b10ufloat-renderable",
+    "shader-f16",
+    "subgroup-size-control",
+    "subgroups",
+    "texture-component-swizzle",
+    "texture-compression-bc",
+    "texture-compression-bc-sliced-3d",
+    "texture-compression-unaligned",
+    "texture-formats-tier1",
+    "texture-formats-tier2",
+    "timestamp-query"
+   ],
+   "limits": {
+    "maxBufferSize": 2147483648,
+    "maxStorageBufferBindingSize": 2147483644,
+    "maxComputeWorkgroupStorageSize": 32768,
+    "maxComputeInvocationsPerWorkgroup": 1024,
+    "maxComputeWorkgroupSizeX": 1024,
+    "maxComputeWorkgroupsPerDimension": 65535,
+    "maxStorageBuffersPerShaderStage": 16
+   },
+   "deviceMemoryGB": 16,
+   "cores": 14
+  },
+  "ceilings": {
+   "peakF32": 306.9378780008469,
+   "gemmF32": 211.8926222610261,
+   "bwRead": 52.47844838700421,
+   "bwGemvF32": 48.732175283506265,
+   "bwGemvQ8": 44.91229048176149,
+   "bwGemvQ4": 35.18269454697361,
+   "dotQ8": 170.95776072009488,
+   "dotQ4": 128.1241727278178,
+   "dispatchUs": 0,
+   "syncUs": 0,
+   "threads": 7
+  },
+  "stats": {
+   "peakF32": {
+    "median": 306.9378780008469,
+    "min": 275.3297399928892,
+    "max": 309.92503579103925,
+    "mean": 299.9683749092146,
+    "cv": 0.042057328774945495,
+    "n": 7
+   },
+   "gemmF32": {
+    "median": 211.8926222610261,
+    "min": 194.81364346605943,
+    "max": 218.42280278755482,
+    "mean": 208.6927771204144,
+    "cv": 0.04507966528297307,
+    "n": 7
+   },
+   "dotQ8": {
+    "median": 170.95776072009488,
+    "min": 168.13765304009857,
+    "max": 176.73756780596298,
+    "mean": 172.0066549026774,
+    "cv": 0.019442672468642012,
+    "n": 7
+   },
+   "dotQ4": {
+    "median": 128.1241727278178,
+    "min": 126.41309889048227,
+    "max": 133.86977382469289,
+    "mean": 129.02976930445124,
+    "cv": 0.019377076964322712,
+    "n": 7
+   },
+   "bwRead": {
+    "median": 52.47844838700421,
+    "min": 51.275504112810424,
+    "max": 59.19013524358956,
+    "mean": 54.43907171633997,
+    "cv": 0.06071220551394938,
+    "n": 7
+   },
+   "bwGemvF32": {
+    "median": 48.732175283506265,
+    "min": 44.6660925468113,
+    "max": 50.18337045441124,
+    "mean": 47.63705161560221,
+    "cv": 0.044815588130736814,
+    "n": 7
+   },
+   "bwGemvQ8": {
+    "median": 44.91229048176149,
+    "min": 43.37372611155602,
+    "max": 45.645490003801,
+    "mean": 44.746980061311476,
+    "cv": 0.018516518634640485,
+    "n": 7
+   },
+   "bwGemvQ4": {
+    "median": 35.18269454697361,
+    "min": 33.96512313009933,
+    "max": 35.80211644165919,
+    "mean": 35.10727273835697,
+    "cv": 0.020359485243178717,
+    "n": 7
+   }
+  },
+  "results": [
+   {
+    "id": "cpu-fma-f32",
+    "group": "fma",
+    "label": "FMA peak, f32 SIMD",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 306.9378780008469,
+     "min": 275.3297399928892,
+     "max": 309.92503579103925,
+     "mean": 299.9683749092146,
+     "cv": 0.042057328774945495,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "itersPerCall": 17948672
+    }
+   },
+   {
+    "id": "cpu-dot-f32",
+    "group": "gemm",
+    "label": "Dot products, f32 (in cache)",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 211.8926222610261,
+     "min": 194.81364346605943,
+     "max": 218.42280278755482,
+     "mean": 208.6927771204144,
+     "cv": 0.04507966528297307,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "rows": 16,
+     "cols": 512
+    }
+   },
+   {
+    "id": "cpu-dot-q8",
+    "group": "gemm",
+    "label": "Dot products, 8-bit (q8_0 x q8_0, in cache)",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 170.95776072009488,
+     "min": 168.13765304009857,
+     "max": 176.73756780596298,
+     "mean": 172.0066549026774,
+     "cv": 0.019442672468642012,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "rows": 16,
+     "cols": 1024
+    }
+   },
+   {
+    "id": "cpu-dot-q4",
+    "group": "gemm",
+    "label": "Dot products, 4-bit (q4_0 x q8_0, in cache)",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 128.1241727278178,
+     "min": 126.41309889048227,
+     "max": 133.86977382469289,
+     "mean": 129.02976930445124,
+     "cv": 0.019377076964322712,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "rows": 16,
+     "cols": 1024
+    }
+   },
+   {
+    "id": "cpu-read",
+    "group": "stream",
+    "label": "Stream read",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 52.47844838700421,
+     "min": 51.275504112810424,
+     "max": 59.19013524358956,
+     "mean": 54.43907171633997,
+     "cv": 0.06071220551394938,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "rows": 0,
+     "cols": 76693504,
+     "bytesPerThread": 76693504
+    }
+   },
+   {
+    "id": "cpu-gemv-f32",
+    "group": "gemv",
+    "label": "GEMV f32, DRAM",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 48.732175283506265,
+     "min": 44.6660925468113,
+     "max": 50.18337045441124,
+     "mean": 47.63705161560221,
+     "cv": 0.044815588130736814,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "rows": 4681,
+     "cols": 4096,
+     "bytesPerThread": 76693504
+    }
+   },
+   {
+    "id": "cpu-gemv-q8",
+    "group": "gemv",
+    "label": "GEMV 8-bit (q8_0 x q8_0), DRAM",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 44.91229048176149,
+     "min": 43.37372611155602,
+     "max": 45.645490003801,
+     "mean": 44.746980061311476,
+     "cv": 0.018516518634640485,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "rows": 17622,
+     "cols": 4096,
+     "bytesPerThread": 76693504
+    }
+   },
+   {
+    "id": "cpu-gemv-q4",
+    "group": "gemv",
+    "label": "GEMV 4-bit (q4_0 x q8_0), DRAM",
+    "unit": "GB/s",
+    "status": "ok",
+    "stat": {
+     "median": 35.18269454697361,
+     "min": 33.96512313009933,
+     "max": 35.80211644165919,
+     "mean": 35.10727273835697,
+     "cv": 0.020359485243178717,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7,
+     "rows": 33287,
+     "cols": 4096,
+     "bytesPerThread": 76693504
+    }
+   },
+   {
+    "id": "cpu-fma-f32-end",
+    "group": "fma",
+    "label": "FMA peak, f32 SIMD (end of run)",
+    "unit": "GFLOP/s",
+    "status": "ok",
+    "stat": {
+     "median": 302.80568850861687,
+     "min": 282.21479540885394,
+     "max": 311.18440614888226,
+     "mean": 299.6544916517604,
+     "cv": 0.031402155551499986,
+     "n": 7
+    },
+    "timing": "wall-clock",
+    "detail": {
+     "threads": 7
+    }
+   }
+  ],
+  "timing": "wall-clock",
+  "thermal": {
+   "start": 306.9378780008469,
+   "end": 302.80568850861687,
+   "dropPct": 0.013462624812368882,
+   "warning": false
+  },
+  "totalMs": 9229.754999995232
+ },
+ "runs": [
+  {
+   "id": "6d4027e9-a3ed-4634-8722-863fdcb338f4",
+   "createdAt": "2026-10-24T07:55:57.372Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "qwen2.5-0.5b",
+   "quant": "gguf_q4_0",
+   "engineModelId": "Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 32,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 50.280805000007156,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 51,
+    "completionTokens": 64,
+    "ttftS": 1.24355,
+    "decodeTps": 26.53989304001837,
+    "tpotS": 0.03767912698412698,
+    "e2eS": 3.623414999991655
+   },
+   "trials": [
+    {
+     "promptTokens": 51,
+     "completionTokens": 64,
+     "ttftS": 1.2060250000000001,
+     "decodeTps": 28.76851573637811,
+     "tpotS": 0.03476022222222222,
+     "e2eS": 3.402645000010729
+    },
+    {
+     "promptTokens": 51,
+     "completionTokens": 64,
+     "ttftS": 1.21591,
+     "decodeTps": 28.488546925837074,
+     "tpotS": 0.0351018253968254,
+     "e2eS": 3.4331599999964237
+    },
+    {
+     "promptTokens": 51,
+     "completionTokens": 64,
+     "ttftS": 1.197366,
+     "decodeTps": 29.122255227444814,
+     "tpotS": 0.034338,
+     "e2eS": 3.3652600000202657
+    }
+   ],
+   "ttft": {
+    "median": 1.2060250000000001,
+    "min": 1.197366,
+    "max": 1.21591,
+    "mean": 1.2064336666666666,
+    "cv": 0.007691058651292333,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 28.76851573637811,
+    "min": 28.488546925837074,
+    "max": 29.122255227444814,
+    "mean": 28.79310596322,
+    "cv": 0.011029341144925054,
+    "n": 3
+   },
+   "promptTokens": 51,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 0.28930702816950044,
+    "decodeTps": 110.34038154246565,
+    "ttftRoofS": 0.28930702816950044,
+    "tpotRoofS": 0.009062865163422872,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 36.595278560318654,
+    "after": 29.113488893804906
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "661124d5-7d3e-4580-ba08-6845087b4a6b",
+   "createdAt": "2026-10-24T07:55:57.372Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "qwen2.5-0.5b",
+   "quant": "gguf_q4_0",
+   "engineModelId": "Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 128,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 50.280805000007156,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 129,
+    "completionTokens": 64,
+    "ttftS": 3.460715,
+    "decodeTps": 25.72163475278651,
+    "tpotS": 0.038877777777777775,
+    "e2eS": 5.917185000002384
+   },
+   "trials": [
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 3.2702240000000002,
+     "decodeTps": 25.23587532035542,
+     "tpotS": 0.03962612698412698,
+     "e2eS": 5.772305000007153
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 3.189465,
+     "decodeTps": 26.669996888500364,
+     "tpotS": 0.03749531746031746,
+     "e2eS": 5.557730000019074
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 3.202985,
+     "decodeTps": 25.731972506816934,
+     "tpotS": 0.038862158730158726,
+     "e2eS": 5.657314999997616
+    }
+   ],
+   "ttft": {
+    "median": 3.202985,
+    "min": 3.189465,
+    "max": 3.2702240000000002,
+    "mean": 3.2208913333333338,
+    "cv": 0.013429464189478938,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 25.731972506816934,
+    "min": 25.23587532035542,
+    "max": 26.669996888500364,
+    "mean": 25.879281571890903,
+    "cv": 0.02814300560169033,
+    "n": 3
+   },
+   "promptTokens": 129,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 0.7295503343715964,
+    "decodeTps": 109.95622140487106,
+    "ttftRoofS": 0.7295503343715964,
+    "tpotRoofS": 0.00909452859713948,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 36.595278560318654,
+    "after": 29.113488893804906
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "5a8e5df0-2048-48ef-a87a-b3c20c817b76",
+   "createdAt": "2026-10-24T07:55:57.372Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "qwen2.5-0.5b",
+   "quant": "gguf_q4_0",
+   "engineModelId": "Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 512,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 50.280805000007156,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 437,
+    "completionTokens": 64,
+    "ttftS": 12.227151,
+    "decodeTps": 18.890441436633065,
+    "tpotS": 0.05293682539682539,
+    "e2eS": 15.570729999989272
+   },
+   "trials": [
+    {
+     "promptTokens": 437,
+     "completionTokens": 64,
+     "ttftS": 12.795676,
+     "decodeTps": 18.870275541966294,
+     "tpotS": 0.052993396825396825,
+     "e2eS": 16.14205499997735
+    },
+    {
+     "promptTokens": 437,
+     "completionTokens": 64,
+     "ttftS": 11.979066000000001,
+     "decodeTps": 20.124297885607103,
+     "tpotS": 0.049691174603174605,
+     "e2eS": 15.117314999997616
+    },
+    {
+     "promptTokens": 437,
+     "completionTokens": 64,
+     "ttftS": 11.510709,
+     "decodeTps": 16.650258673661536,
+     "tpotS": 0.060059126984126986,
+     "e2eS": 15.30477500000596
+    }
+   ],
+   "ttft": {
+    "median": 11.979066000000001,
+    "min": 11.510709,
+    "max": 12.795676,
+    "mean": 12.095150333333335,
+    "cv": 0.05376545481524202,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 18.870275541966294,
+    "min": 16.650258673661536,
+    "max": 20.124297885607103,
+    "mean": 18.548277367078313,
+    "cv": 0.09484767533499601,
+    "n": 3
+   },
+   "promptTokens": 437,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 2.492077763398463,
+    "decodeTps": 108.46506292274212,
+    "ttftRoofS": 2.492077763398463,
+    "tpotRoofS": 0.009219558566174285,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 36.595278560318654,
+    "after": 29.113488893804906
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "6a2da57b-b601-4822-a260-b68595de3939",
+   "createdAt": "2026-10-24T07:53:23.445Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "smollm2-360m",
+   "quant": "gguf_q4_0",
+   "engineModelId": "bartowski/SmolLM2-360M-Instruct-GGUF/SmolLM2-360M-Instruct-Q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 32,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 27.04667499998212,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 53,
+    "completionTokens": 64,
+    "ttftS": 1.158431,
+    "decodeTps": 31.11665832773151,
+    "tpotS": 0.03213712698412698,
+    "e2eS": 3.2000850000083445
+   },
+   "trials": [
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 1.12671,
+     "decodeTps": 34.199912057369,
+     "tpotS": 0.029239841269841266,
+     "e2eS": 2.9750099999904633
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 1.1154549999999999,
+     "decodeTps": 33.53006076392123,
+     "tpotS": 0.02982398412698413,
+     "e2eS": 2.9983400000035765
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 1.255334,
+     "decodeTps": 31.584092646671763,
+     "tpotS": 0.03166150793650794,
+     "e2eS": 3.2546950000226498
+    }
+   ],
+   "ttft": {
+    "median": 1.12671,
+    "min": 1.1154549999999999,
+    "max": 1.255334,
+    "mean": 1.165833,
+    "cv": 0.06665976944093632,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 33.53006076392123,
+    "min": 31.584092646671763,
+    "max": 34.199912057369,
+    "mean": 33.104688489320665,
+    "cv": 0.04104550707100926,
+    "n": 3
+   },
+   "promptTokens": 53,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 0.26320888187037855,
+    "decodeTps": 158.932036731372,
+    "ttftRoofS": 0.26320888187037855,
+    "tpotRoofS": 0.006291997639784902,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 31.376547957402387,
+    "after": 30.969295452237034
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "f73a92b4-b3b6-4420-bd54-069d19981a04",
+   "createdAt": "2026-10-24T07:53:23.446Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "smollm2-360m",
+   "quant": "gguf_q4_0",
+   "engineModelId": "bartowski/SmolLM2-360M-Instruct-GGUF/SmolLM2-360M-Instruct-Q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 128,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 27.04667499998212,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 129,
+    "completionTokens": 64,
+    "ttftS": 2.83366,
+    "decodeTps": 30.526657524821083,
+    "tpotS": 0.032758253968253964,
+    "e2eS": 4.901650000005961
+   },
+   "trials": [
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 2.797821,
+     "decodeTps": 30.73562048631557,
+     "tpotS": 0.03253553968253969,
+     "e2eS": 4.851129999995232
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 2.904,
+     "decodeTps": 22.84832267924509,
+     "tpotS": 0.04376688888888889,
+     "e2eS": 5.665514999985695
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 3.739149,
+     "decodeTps": 23.947224877745615,
+     "tpotS": 0.04175849206349207,
+     "e2eS": 6.375514999985695
+    }
+   ],
+   "ttft": {
+    "median": 2.904,
+    "min": 2.797821,
+    "max": 3.739149,
+    "mean": 3.14699,
+    "cv": 0.16382810989560997,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 23.947224877745615,
+    "min": 22.84832267924509,
+    "max": 30.73562048631557,
+    "mean": 25.843722681102093,
+    "cv": 0.1653008581903855,
+    "n": 3
+   },
+   "promptTokens": 129,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 0.6420971901502984,
+    "decodeTps": 157.44767328677946,
+    "ttftRoofS": 0.6420971901502984,
+    "tpotRoofS": 0.006351316466763996,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 31.376547957402387,
+    "after": 30.969295452237034
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "78a43f17-2740-4908-b2eb-1a30bf844223",
+   "createdAt": "2026-10-24T07:53:23.446Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "smollm2-360m",
+   "quant": "gguf_q4_0",
+   "engineModelId": "bartowski/SmolLM2-360M-Instruct-GGUF/SmolLM2-360M-Instruct-Q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 512,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 27.04667499998212,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 436,
+    "completionTokens": 64,
+    "ttftS": 11.571294,
+    "decodeTps": 19.820258569430365,
+    "tpotS": 0.05045342857142857,
+    "e2eS": 14.756030000001193
+   },
+   "trials": [
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 10.68277,
+     "decodeTps": 20.82610893245035,
+     "tpotS": 0.0480166507936508,
+     "e2eS": 13.713039999991656
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 10.265549,
+     "decodeTps": 17.246028280748916,
+     "tpotS": 0.05798436507936507,
+     "e2eS": 13.923905000001191
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 11.533401,
+     "decodeTps": 18.777193399727103,
+     "tpotS": 0.05325609523809524,
+     "e2eS": 14.893034999996424
+    }
+   ],
+   "ttft": {
+    "median": 10.68277,
+    "min": 10.265549,
+    "max": 11.533401,
+    "mean": 10.827239999999998,
+    "cv": 0.05967861349974285,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 18.777193399727103,
+    "min": 17.246028280748916,
+    "max": 20.82610893245035,
+    "mean": 18.94977687097546,
+    "cv": 0.09479104929269404,
+    "n": 3
+   },
+   "promptTokens": 436,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 2.206700113960618,
+    "decodeTps": 151.72358046602199,
+    "ttftRoofS": 2.206700113960618,
+    "tpotRoofS": 0.006590933307324282,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 31.376547957402387,
+    "after": 30.969295452237034
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "e34837ba-9e3f-4d88-9cb5-38e5fb6e768d",
+   "createdAt": "2026-10-24T07:51:19.971Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "smollm2-135m",
+   "quant": "gguf_q4_0",
+   "engineModelId": "bartowski/SmolLM2-135M-Instruct-GGUF/SmolLM2-135M-Instruct-Q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 32,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 13.688620000004768,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 53,
+    "completionTokens": 64,
+    "ttftS": 0.45156999999999997,
+    "decodeTps": 85.25956801818872,
+    "tpotS": 0.011728888888888888,
+    "e2eS": 1.208
+   },
+   "trials": [
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.434379,
+     "decodeTps": 78.13662747432653,
+     "tpotS": 0.012798095238095239,
+     "e2eS": 1.2472000000178813
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.43845,
+     "decodeTps": 81.50075226488003,
+     "tpotS": 0.012269825396825397,
+     "e2eS": 1.214905000001192
+    },
+    {
+     "promptTokens": 53,
+     "completionTokens": 64,
+     "ttftS": 0.41535,
+     "decodeTps": 83.77280814431262,
+     "tpotS": 0.01193704761904762,
+     "e2eS": 1.1709900000095368
+    }
+   ],
+   "ttft": {
+    "median": 0.434379,
+    "min": 0.41535,
+    "max": 0.43845,
+    "mean": 0.42939299999999997,
+    "cv": 0.028716723830019372,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 81.50075226488003,
+    "min": 78.13662747432653,
+    "max": 83.77280814431262,
+    "mean": 81.1367292945064,
+    "cv": 0.03494926217114425,
+    "n": 3
+   },
+   "promptTokens": 53,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 0.08953882341822347,
+    "decodeTps": 408.2321994005218,
+    "ttftRoofS": 0.08953882341822347,
+    "tpotRoofS": 0.002449586292968741,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 36.09094023529412,
+    "after": 18.39166618855256
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "57d579ee-4502-4e7e-84bf-57f0476cd65e",
+   "createdAt": "2026-10-24T07:51:19.973Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "smollm2-135m",
+   "quant": "gguf_q4_0",
+   "engineModelId": "bartowski/SmolLM2-135M-Instruct-GGUF/SmolLM2-135M-Instruct-Q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 128,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 13.688620000004768,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 129,
+    "completionTokens": 64,
+    "ttftS": 0.94501,
+    "decodeTps": 78.03548756696497,
+    "tpotS": 0.01281468253968254,
+    "e2eS": 1.756389999985695
+   },
+   "trials": [
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 0.960549,
+     "decodeTps": 73.86650095557458,
+     "tpotS": 0.013537936507936508,
+     "e2eS": 1.8165749999880791
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 1.016255,
+     "decodeTps": 70.30928272255399,
+     "tpotS": 0.014222873015873017,
+     "e2eS": 1.9162149999737739
+    },
+    {
+     "promptTokens": 129,
+     "completionTokens": 64,
+     "ttftS": 1.020795,
+     "decodeTps": 70.0458411115719,
+     "tpotS": 0.01427636507936508,
+     "e2eS": 1.923110000014305
+    }
+   ],
+   "ttft": {
+    "median": 1.016255,
+    "min": 0.960549,
+    "max": 1.020795,
+    "mean": 0.9991996666666667,
+    "cv": 0.0335762153074156,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 70.30928272255399,
+    "min": 70.0458411115719,
+    "max": 73.86650095557458,
+    "mean": 71.40720826323349,
+    "cv": 0.0298832475271235,
+    "n": 3
+   },
+   "promptTokens": 129,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 0.21869508997771592,
+    "decodeTps": 402.7462245062886,
+    "ttftRoofS": 0.21869508997771592,
+    "tpotRoofS": 0.002482953133144481,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 36.09094023529412,
+    "after": 18.39166618855256
+   },
+   "kernels": null,
+   "prefillKernels": null
+  },
+  {
+   "id": "b44fda97-8226-4426-8cf9-007f4e029fcc",
+   "createdAt": "2026-10-24T07:51:19.973Z",
+   "profileId": "997ab1f1-83cb-4e2f-8685-85f5e69123c8",
+   "modelId": "smollm2-135m",
+   "quant": "gguf_q4_0",
+   "engineModelId": "bartowski/SmolLM2-135M-Instruct-GGUF/SmolLM2-135M-Instruct-Q4_0.gguf",
+   "engine": "wllama 3.8.1 (llama.cpp, CPU, 7 threads)",
+   "promptBucket": 512,
+   "genTokens": 64,
+   "contextWindow": 1024,
+   "loadS": 13.688620000004768,
+   "fromCache": false,
+   "warmup": {
+    "promptTokens": 436,
+    "completionTokens": 64,
+    "ttftS": 3.294365,
+    "decodeTps": 54.071451560991314,
+    "tpotS": 0.01849404761904762,
+    "e2eS": 4.464344999998808
+   },
+   "trials": [
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 3.384205,
+     "decodeTps": 53.03342789558307,
+     "tpotS": 0.01885603174603175,
+     "e2eS": 4.5766049999892715
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 3.3310999999999997,
+     "decodeTps": 54.10395688859308,
+     "tpotS": 0.018482936507936507,
+     "e2eS": 4.499719999998808
+    },
+    {
+     "promptTokens": 436,
+     "completionTokens": 64,
+     "ttftS": 3.3522,
+     "decodeTps": 47.992650268416035,
+     "tpotS": 0.02083652380952381,
+     "e2eS": 4.6694650000035764
+    }
+   ],
+   "ttft": {
+    "median": 3.3522,
+    "min": 3.3310999999999997,
+    "max": 3.384205,
+    "mean": 3.3558350000000003,
+    "cv": 0.007967751312330528,
+    "n": 3
+   },
+   "decodeTps": {
+    "median": 53.03342789558307,
+    "min": 47.992650268416035,
+    "max": 54.10395688859308,
+    "mean": 51.71001168419739,
+    "cv": 0.06311203697107774,
+    "n": 3
+   },
+   "promptTokens": 436,
+   "dispatch": null,
+   "predicted": {
+    "ttftS": 0.7595960648535934,
+    "decodeTps": 382.0092578123038,
+    "ttftRoofS": 0.7595960648535934,
+    "tpotRoofS": 0.0026177376059596425,
+    "overheadPrefillS": 0,
+    "overheadDecodeS": 0,
+    "assumedDispatchesPerLayer": 10
+   },
+   "probe": {
+    "before": 36.09094023529412,
+    "after": 18.39166618855256
+   },
+   "kernels": null,
+   "prefillKernels": null
+  }
+ ]
+}

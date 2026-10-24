@@ -1,0 +1,915 @@
+{
+ "browser": "webkit 27.2",
+ "backend": "cpu",
+ "headless": true,
+ "crossOriginIsolated": true,
+ "date": "2026-10-24T07:50:13.837Z",
+ "profiles": [
+  {
+   "id": "9c40ba09-4365-47a3-814c-da334fc94aeb",
+   "createdAt": "2026-10-24T07:49:35.357Z",
+   "source": "measured",
+   "backend": "cpu",
+   "label": "CPU, 4 threads (macOS, Safari 27)",
+   "env": {
+    "browser": "Safari",
+    "browserMajor": 27,
+    "os": "macOS",
+    "mobile": false,
+    "gpuVendor": "",
+    "gpuArchitecture": "",
+    "gpuDevice": "",
+    "gpuDescription": "",
+    "isFallbackAdapter": false,
+    "webgpu": false,
+    "features": [],
+    "limits": {},
+    "deviceMemoryGB": null,
+    "cores": 8
+   },
+   "ceilings": {
+    "peakF32": 175.65317707006366,
+    "gemmF32": 143.28859587955623,
+    "bwRead": 49.618383733826185,
+    "bwGemvF32": 44.7268185504024,
+    "bwGemvQ8": 41.29713230769231,
+    "bwGemvQ4": 22.51337142857144,
+    "dotQ8": 128.96526635426432,
+    "dotQ4": 96.3278554046075,
+    "dispatchUs": 0,
+    "syncUs": 0,
+    "threads": 4
+   },
+   "stats": {
+    "peakF32": {
+     "median": 175.65317707006366,
+     "min": 172.03711041796646,
+     "max": 176.10184418901665,
+     "mean": 175.10523506267353,
+     "cv": 0.007980603808379375,
+     "n": 7
+    },
+    "gemmF32": {
+     "median": 143.28859587955623,
+     "min": 132.08926807888992,
+     "max": 156.33735561959634,
+     "mean": 142.5373018591946,
+     "cv": 0.052397986622189724,
+     "n": 7
+    },
+    "dotQ8": {
+     "median": 128.96526635426432,
+     "min": 121.56001696113142,
+     "max": 145.56340535966203,
+     "mean": 132.11834575118797,
+     "cv": 0.07189357292322933,
+     "n": 7
+    },
+    "dotQ4": {
+     "median": 96.3278554046075,
+     "min": 95.06444721655446,
+     "max": 103.21712607594893,
+     "mean": 97.45109827027986,
+     "cv": 0.03057997223423982,
+     "n": 7
+    },
+    "bwRead": {
+     "median": 49.618383733826185,
+     "min": 46.00436263924594,
+     "max": 52.39468887443031,
+     "mean": 49.4614489893472,
+     "cv": 0.0394359171637479,
+     "n": 7
+    },
+    "bwGemvF32": {
+     "median": 44.7268185504024,
+     "min": 42.972591675560274,
+     "max": 47.87790535077307,
+     "mean": 45.42334858978961,
+     "cv": 0.03917242540253631,
+     "n": 7
+    },
+    "bwGemvQ8": {
+     "median": 41.29713230769231,
+     "min": 39.933257958940644,
+     "max": 42.37943795389949,
+     "mean": 41.27956399813596,
+     "cv": 0.019302554378417103,
+     "n": 7
+    },
+    "bwGemvQ4": {
+     "median": 22.51337142857144,
+     "min": 22.166344508670566,
+     "max": 23.47138723404228,
+     "mean": 22.654521779780406,
+     "cv": 0.018281306594995547,
+     "n": 7
+    }
+   },
+   "results": [
+    {
+     "id": "cpu-fma-f32",
+     "group": "fma",
+     "label": "FMA peak, f32 SIMD",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 175.65317707006366,
+      "min": 172.03711041796646,
+      "max": 176.10184418901665,
+      "mean": 175.10523506267353,
+      "cv": 0.007980603808379375,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "itersPerCall": 21544960
+     }
+    },
+    {
+     "id": "cpu-dot-f32",
+     "group": "gemm",
+     "label": "Dot products, f32 (in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 143.28859587955623,
+      "min": 132.08926807888992,
+      "max": 156.33735561959634,
+      "mean": 142.5373018591946,
+      "cv": 0.052397986622189724,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 512
+     }
+    },
+    {
+     "id": "cpu-dot-q8",
+     "group": "gemm",
+     "label": "Dot products, 8-bit (q8_0 x q8_0, in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 128.96526635426432,
+      "min": 121.56001696113142,
+      "max": 145.56340535966203,
+      "mean": 132.11834575118797,
+      "cv": 0.07189357292322933,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 1024
+     }
+    },
+    {
+     "id": "cpu-dot-q4",
+     "group": "gemm",
+     "label": "Dot products, 4-bit (q4_0 x q8_0, in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 96.3278554046075,
+      "min": 95.06444721655446,
+      "max": 103.21712607594893,
+      "mean": 97.45109827027986,
+      "cv": 0.03057997223423982,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 1024
+     }
+    },
+    {
+     "id": "cpu-read",
+     "group": "stream",
+     "label": "Stream read",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 49.618383733826185,
+      "min": 46.00436263924594,
+      "max": 52.39468887443031,
+      "mean": 49.4614489893472,
+      "cv": 0.0394359171637479,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 0,
+      "cols": 134217728,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-f32",
+     "group": "gemv",
+     "label": "GEMV f32, DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 44.7268185504024,
+      "min": 42.972591675560274,
+      "max": 47.87790535077307,
+      "mean": 45.42334858978961,
+      "cv": 0.03917242540253631,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 8192,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-q8",
+     "group": "gemv",
+     "label": "GEMV 8-bit (q8_0 x q8_0), DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 41.29713230769231,
+      "min": 39.933257958940644,
+      "max": 42.37943795389949,
+      "mean": 41.27956399813596,
+      "cv": 0.019302554378417103,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 30840,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-q4",
+     "group": "gemv",
+     "label": "GEMV 4-bit (q4_0 x q8_0), DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 22.51337142857144,
+      "min": 22.166344508670566,
+      "max": 23.47138723404228,
+      "mean": 22.654521779780406,
+      "cv": 0.018281306594995547,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 58254,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-fma-f32-end",
+     "group": "fma",
+     "label": "FMA peak, f32 SIMD (end of run)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 179.9513787928243,
+      "min": 160.47453476869413,
+      "max": 181.31195792241903,
+      "mean": 177.09918441440502,
+      "cv": 0.04184790410952738,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4
+     }
+    }
+   ],
+   "timing": "wall-clock",
+   "thermal": {
+    "start": 175.65317707006366,
+    "end": 179.9513787928243,
+    "dropPct": -0.024469820554661487,
+    "warning": false
+   },
+   "totalMs": 9238.18
+  },
+  {
+   "id": "59ea53ca-f25c-4f3d-81e5-6c7136448e14",
+   "createdAt": "2026-10-24T07:49:54.767Z",
+   "source": "measured",
+   "backend": "cpu",
+   "label": "CPU, 4 threads (macOS, Safari 27)",
+   "env": {
+    "browser": "Safari",
+    "browserMajor": 27,
+    "os": "macOS",
+    "mobile": false,
+    "gpuVendor": "",
+    "gpuArchitecture": "",
+    "gpuDevice": "",
+    "gpuDescription": "",
+    "isFallbackAdapter": false,
+    "webgpu": false,
+    "features": [],
+    "limits": {},
+    "deviceMemoryGB": null,
+    "cores": 8
+   },
+   "ceilings": {
+    "peakF32": 174.98010077760512,
+    "gemmF32": 139.00300302580868,
+    "bwRead": 49.864171393188926,
+    "bwGemvF32": 44.99420985584993,
+    "bwGemvQ8": 41.707793660659014,
+    "bwGemvQ4": 22.992242569593238,
+    "dotQ8": 137.80534008438792,
+    "dotQ4": 100.1506665781617,
+    "dispatchUs": 0,
+    "syncUs": 0,
+    "threads": 4
+   },
+   "stats": {
+    "peakF32": {
+     "median": 174.98010077760512,
+     "min": 169.19128541353382,
+     "max": 179.3308970353841,
+     "mean": 174.56995397953148,
+     "cv": 0.01774671424537841,
+     "n": 7
+    },
+    "gemmF32": {
+     "median": 139.00300302580868,
+     "min": 135.7020339414998,
+     "max": 144.22256792859335,
+     "mean": 139.0981296009001,
+     "cv": 0.0213636464101259,
+     "n": 7
+    },
+    "dotQ8": {
+     "median": 137.80534008438792,
+     "min": 132.31545820391676,
+     "max": 140.82586676248687,
+     "mean": 137.0914138346529,
+     "cv": 0.019096564872518238,
+     "n": 7
+    },
+    "dotQ4": {
+     "median": 100.1506665781617,
+     "min": 98.099466319896,
+     "max": 100.65175396931282,
+     "mean": 99.8728547274272,
+     "cv": 0.008522869387610318,
+     "n": 7
+    },
+    "bwRead": {
+     "median": 49.864171393188926,
+     "min": 47.52471926822057,
+     "max": 52.53140039138929,
+     "mean": 49.79564188095778,
+     "cv": 0.029652417424538946,
+     "n": 7
+    },
+    "bwGemvF32": {
+     "median": 44.99420985584993,
+     "min": 41.514917414166504,
+     "max": 48.43656730422224,
+     "mean": 45.143139381245895,
+     "cv": 0.048723928386308145,
+     "n": 7
+    },
+    "bwGemvQ8": {
+     "median": 41.707793660659014,
+     "min": 41.34802218114598,
+     "max": 42.33933123028416,
+     "mean": 41.7100881010253,
+     "cv": 0.008035106882346679,
+     "n": 7
+    },
+    "bwGemvQ4": {
+     "median": 22.992242569593238,
+     "min": 22.533845288562393,
+     "max": 23.887379933259272,
+     "mean": 23.057509831169433,
+     "cv": 0.019547061731423784,
+     "n": 7
+    }
+   },
+   "results": [
+    {
+     "id": "cpu-fma-f32",
+     "group": "fma",
+     "label": "FMA peak, f32 SIMD",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 174.98010077760512,
+      "min": 169.19128541353382,
+      "max": 179.3308970353841,
+      "mean": 174.56995397953148,
+      "cv": 0.01774671424537841,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "itersPerCall": 21975040
+     }
+    },
+    {
+     "id": "cpu-dot-f32",
+     "group": "gemm",
+     "label": "Dot products, f32 (in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 139.00300302580868,
+      "min": 135.7020339414998,
+      "max": 144.22256792859335,
+      "mean": 139.0981296009001,
+      "cv": 0.0213636464101259,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 512
+     }
+    },
+    {
+     "id": "cpu-dot-q8",
+     "group": "gemm",
+     "label": "Dot products, 8-bit (q8_0 x q8_0, in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 137.80534008438792,
+      "min": 132.31545820391676,
+      "max": 140.82586676248687,
+      "mean": 137.0914138346529,
+      "cv": 0.019096564872518238,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 1024
+     }
+    },
+    {
+     "id": "cpu-dot-q4",
+     "group": "gemm",
+     "label": "Dot products, 4-bit (q4_0 x q8_0, in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 100.1506665781617,
+      "min": 98.099466319896,
+      "max": 100.65175396931282,
+      "mean": 99.8728547274272,
+      "cv": 0.008522869387610318,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 1024
+     }
+    },
+    {
+     "id": "cpu-read",
+     "group": "stream",
+     "label": "Stream read",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 49.864171393188926,
+      "min": 47.52471926822057,
+      "max": 52.53140039138929,
+      "mean": 49.79564188095778,
+      "cv": 0.029652417424538946,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 0,
+      "cols": 134217728,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-f32",
+     "group": "gemv",
+     "label": "GEMV f32, DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 44.99420985584993,
+      "min": 41.514917414166504,
+      "max": 48.43656730422224,
+      "mean": 45.143139381245895,
+      "cv": 0.048723928386308145,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 8192,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-q8",
+     "group": "gemv",
+     "label": "GEMV 8-bit (q8_0 x q8_0), DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 41.707793660659014,
+      "min": 41.34802218114598,
+      "max": 42.33933123028416,
+      "mean": 41.7100881010253,
+      "cv": 0.008035106882346679,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 30840,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-q4",
+     "group": "gemv",
+     "label": "GEMV 4-bit (q4_0 x q8_0), DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 22.992242569593238,
+      "min": 22.533845288562393,
+      "max": 23.887379933259272,
+      "mean": 23.057509831169433,
+      "cv": 0.019547061731423784,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 58254,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-fma-f32-end",
+     "group": "fma",
+     "label": "FMA peak, f32 SIMD (end of run)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 177.40808073163018,
+      "min": 175.30726830788328,
+      "max": 178.47748223350007,
+      "mean": 177.2698115609449,
+      "cv": 0.005992090258946753,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4
+     }
+    }
+   ],
+   "timing": "wall-clock",
+   "thermal": {
+    "start": 174.98010077760512,
+    "end": 177.40808073163018,
+    "dropPct": -0.013875748975084645,
+    "warning": false
+   },
+   "totalMs": 9175.480000000003
+  },
+  {
+   "id": "828e7213-8e40-4728-b147-2f663f1aa201",
+   "createdAt": "2026-10-24T07:50:13.784Z",
+   "source": "measured",
+   "backend": "cpu",
+   "label": "CPU, 4 threads (macOS, Safari 27)",
+   "env": {
+    "browser": "Safari",
+    "browserMajor": 27,
+    "os": "macOS",
+    "mobile": false,
+    "gpuVendor": "",
+    "gpuArchitecture": "",
+    "gpuDevice": "",
+    "gpuDescription": "",
+    "isFallbackAdapter": false,
+    "webgpu": false,
+    "features": [],
+    "limits": {},
+    "deviceMemoryGB": null,
+    "cores": 8
+   },
+   "ceilings": {
+    "peakF32": 177.18407710843374,
+    "gemmF32": 140.38324770017053,
+    "bwRead": 48.92505273390025,
+    "bwGemvF32": 41.85148986591869,
+    "bwGemvQ8": 41.656014897579404,
+    "bwGemvQ4": 22.601832612966533,
+    "dotQ8": 131.31031272727293,
+    "dotQ4": 100.29257616580274,
+    "dispatchUs": 0,
+    "syncUs": 0,
+    "threads": 4
+   },
+   "stats": {
+    "peakF32": {
+     "median": 177.18407710843374,
+     "min": 172.283118255776,
+     "max": 179.3448585365853,
+     "mean": 176.6505990392658,
+     "cv": 0.012478009043442654,
+     "n": 7
+    },
+    "gemmF32": {
+     "median": 140.38324770017053,
+     "min": 132.8255422308189,
+     "max": 144.06462657342703,
+     "mean": 138.81423900301962,
+     "cv": 0.03234800224663261,
+     "n": 7
+    },
+    "dotQ8": {
+     "median": 131.31031272727293,
+     "min": 128.3108385786798,
+     "max": 139.07694745529608,
+     "mean": 132.20463020135233,
+     "cv": 0.02573813931019494,
+     "n": 7
+    },
+    "dotQ4": {
+     "median": 100.29257616580274,
+     "min": 90.2399403263405,
+     "max": 106.68393909748463,
+     "mean": 100.02786031909216,
+     "cv": 0.055600137991924876,
+     "n": 7
+    },
+    "bwRead": {
+     "median": 48.92505273390025,
+     "min": 46.10972619524786,
+     "max": 51.2118517011128,
+     "mean": 48.84564342947393,
+     "cv": 0.037148853053403715,
+     "n": 7
+    },
+    "bwGemvF32": {
+     "median": 41.85148986591869,
+     "min": 40.72139805825238,
+     "max": 43.833353363814005,
+     "mean": 42.07670027632262,
+     "cv": 0.027351922706317502,
+     "n": 7
+    },
+    "bwGemvQ8": {
+     "median": 41.656014897579404,
+     "min": 40.585328091926016,
+     "max": 42.25934508816153,
+     "mean": 41.514216508853856,
+     "cv": 0.015945301187284194,
+     "n": 7
+    },
+    "bwGemvQ4": {
+     "median": 22.601832612966533,
+     "min": 22.301392855164977,
+     "max": 24.31471304347834,
+     "mean": 22.81870131919453,
+     "cv": 0.03063816580967581,
+     "n": 7
+    }
+   },
+   "results": [
+    {
+     "id": "cpu-fma-f32",
+     "group": "fma",
+     "label": "FMA peak, f32 SIMD",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 177.18407710843374,
+      "min": 172.283118255776,
+      "max": 179.3448585365853,
+      "mean": 176.6505990392658,
+      "cv": 0.012478009043442654,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "itersPerCall": 20680704
+     }
+    },
+    {
+     "id": "cpu-dot-f32",
+     "group": "gemm",
+     "label": "Dot products, f32 (in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 140.38324770017053,
+      "min": 132.8255422308189,
+      "max": 144.06462657342703,
+      "mean": 138.81423900301962,
+      "cv": 0.03234800224663261,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 512
+     }
+    },
+    {
+     "id": "cpu-dot-q8",
+     "group": "gemm",
+     "label": "Dot products, 8-bit (q8_0 x q8_0, in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 131.31031272727293,
+      "min": 128.3108385786798,
+      "max": 139.07694745529608,
+      "mean": 132.20463020135233,
+      "cv": 0.02573813931019494,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 1024
+     }
+    },
+    {
+     "id": "cpu-dot-q4",
+     "group": "gemm",
+     "label": "Dot products, 4-bit (q4_0 x q8_0, in cache)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 100.29257616580274,
+      "min": 90.2399403263405,
+      "max": 106.68393909748463,
+      "mean": 100.02786031909216,
+      "cv": 0.055600137991924876,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 16,
+      "cols": 1024
+     }
+    },
+    {
+     "id": "cpu-read",
+     "group": "stream",
+     "label": "Stream read",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 48.92505273390025,
+      "min": 46.10972619524786,
+      "max": 51.2118517011128,
+      "mean": 48.84564342947393,
+      "cv": 0.037148853053403715,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 0,
+      "cols": 134217728,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-f32",
+     "group": "gemv",
+     "label": "GEMV f32, DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 41.85148986591869,
+      "min": 40.72139805825238,
+      "max": 43.833353363814005,
+      "mean": 42.07670027632262,
+      "cv": 0.027351922706317502,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 8192,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-q8",
+     "group": "gemv",
+     "label": "GEMV 8-bit (q8_0 x q8_0), DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 41.656014897579404,
+      "min": 40.585328091926016,
+      "max": 42.25934508816153,
+      "mean": 41.514216508853856,
+      "cv": 0.015945301187284194,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 30840,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-gemv-q4",
+     "group": "gemv",
+     "label": "GEMV 4-bit (q4_0 x q8_0), DRAM",
+     "unit": "GB/s",
+     "status": "ok",
+     "stat": {
+      "median": 22.601832612966533,
+      "min": 22.301392855164977,
+      "max": 24.31471304347834,
+      "mean": 22.81870131919453,
+      "cv": 0.03063816580967581,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4,
+      "rows": 58254,
+      "cols": 4096,
+      "bytesPerThread": 134217728
+     }
+    },
+    {
+     "id": "cpu-fma-f32-end",
+     "group": "fma",
+     "label": "FMA peak, f32 SIMD (end of run)",
+     "unit": "GFLOP/s",
+     "status": "ok",
+     "stat": {
+      "median": 177.48106684545803,
+      "min": 174.61280422163233,
+      "max": 180.38365328790235,
+      "mean": 177.53108072834002,
+      "cv": 0.012703865453349996,
+      "n": 7
+     },
+     "timing": "wall-clock",
+     "detail": {
+      "threads": 4
+     }
+    }
+   ],
+   "timing": "wall-clock",
+   "thermal": {
+    "start": 177.18407710843374,
+    "end": 177.48106684545803,
+    "dropPct": -0.0016761649346320076,
+    "warning": false
+   },
+   "totalMs": 8828.780000000006
+  }
+ ]
+}

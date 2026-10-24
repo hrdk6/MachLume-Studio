@@ -13,7 +13,7 @@ export function Home() {
   const lastRun = state.runs[0];
 
   const steps = [
-    { n: 1, title: "Measure", text: "Time compute, memory bandwidth and kernel-launch overhead on this GPU.", done: profile?.source === "measured", to: "measure" as const },
+    { n: 1, title: "Measure", text: "Time compute and memory bandwidth on this device's GPU, or on its CPU when there is no WebGPU.", done: profile?.source === "measured", to: "measure" as const },
     { n: 2, title: "Predict", text: "Turn those ceilings into time-to-first-token and decode speed, before anything runs.", done: Boolean(profile), to: "predict" as const },
     { n: 3, title: "Verify", text: "Run a real small model here and see how far off the prediction was, and why.", done: state.runs.length > 0, to: "verify" as const },
     { n: 4, title: "Recommend", text: "Pick the model and quantization that fit your memory and speed limits.", done: false, to: "recommend" as const },
@@ -26,8 +26,9 @@ export function Home() {
         <div class="hero-text">
           <h1 class="hero-title">How fast will an LLM run on this device, and why?</h1>
           <p class="lede">
-            Roofline Lab measures your GPU from inside the browser, predicts LLM speed from those measurements, then runs a real model to check the
-            prediction. When the prediction is wrong, it shows by how much and the likely reason.
+            Roofline Lab measures your device from inside the browser, predicts LLM speed from those measurements, then runs a real model to check
+            the prediction. When the prediction is wrong, it shows by how much and the likely reason. It works on the GPU through WebGPU and on any
+            CPU through WebAssembly.
           </p>
           {caps && caps.gpu.kind !== "ok" && <GpuStateNotice caps={caps} />}
           <div class="row cta-row">
@@ -38,18 +39,20 @@ export function Home() {
               Measure only
             </a>
           </div>
-          <p class="small faint">About two minutes. Downloads about 200 MB of model weights once.</p>
+          <p class="small faint">
+            About two minutes. Downloads {caps && caps.gpu.kind !== "ok" && caps.env.mobile ? "about 90 MB" : "about 200 MB"} of model weights once.
+          </p>
         </div>
         <div class="hero-plot">
           <RooflineChart
             title={profile ? `Roofline of ${profile.label}` : "Empty roofline"}
             caption={profile ? profile.label : "No signal"}
             roofs={profile ? profileRoofs(profile) : []}
-            empty="This screen draws your GPU's roofline"
+            empty="This screen draws your device's roofline"
             emptyAction={
-              caps?.gpu.kind === "ok" ? (
+              caps ? (
                 <a class="btn small" href={href("measure")}>
-                  Measure this GPU
+                  Measure this device
                 </a>
               ) : undefined
             }

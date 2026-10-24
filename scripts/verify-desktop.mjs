@@ -4,7 +4,8 @@
 // Usage:
 //   npm run build && npm run preview &
 //   node scripts/verify-desktop.mjs --models smollm2-360m,qwen2.5-0.5b --out docs/evidence/verify-desktop.json
-import { chromium } from "@playwright/test";
+//   node scripts/verify-desktop.mjs --backend cpu --engine firefox --models smollm2-135m --out docs/evidence/verify-cpu-firefox.json
+import { chromium, firefox, webkit } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -16,12 +17,28 @@ const arg = (k, d) => {
 const models = arg("models", "smollm2-360m").split(",");
 const out = arg("out", "docs/evidence/verify-desktop.json");
 const url = arg("url", "http://localhost:4173");
-const channel = arg("channel", "chrome");
-const profileDir = arg("profile-dir", join(tmpdir(), "roofline-lab-pw-profile"));
+const backend = arg("backend", "webgpu");
+const engine = arg("engine", "chromium");
+const channel = arg("channel", engine === "chromium" ? "chrome" : undefined);
+const profileDir = arg("profile-dir", join(tmpdir(), `roofline-lab-pw-${engine}`));
 const buckets = arg("buckets", "all");
+const quant = arg("quant", "");
 
-const ctx = await chromium.launchPersistentContext(profileDir, { channel, headless: true, args: ["--enable-unsafe-webgpu"] });
+const types = { chromium, firefox, webkit };
+const ctx = await types[engine].launchPersistentContext(profileDir, { channel, headless: true, args: engine === "chromium" ? ["--enable-unsafe-webgpu"] : [] });
 const page = ctx.pages()[0] ?? (await ctx.newPage());
+// --safari-like: hide JSPI and 64-bit WebAssembly memory, which Safari 26 lacks, so the CPU engine takes
+// the compatibility build Safari users get (Playwright's WebKit on Windows reports both features).
+if (process.argv.includes("--safari-like"))
+  await ctx.addInitScript(() => {
+    Object.defineProperty(WebAssembly, "Suspending", { value: undefined, configurable: true });
+    const Memory = WebAssembly.Memory;
+    WebAssembly.Memory = function (d) {
+      if (d && d.address === "i64") throw new TypeError("Memory64 unsupported");
+      return new Memory(d);
+    };
+    WebAssembly.Memory.prototype = Memory.prototype;
+  });
 page.on("console", (m) => {
   if (m.type() === "error") console.error("[page]", m.text());
 });
@@ -39,15 +56,22 @@ await page.evaluate(() => {
 await page.reload();
 await page.getByRole("status").filter({ hasText: /WebGPU ready|No WebGPU/ }).waitFor();
 const before = (await state()).profiles?.[0]?.id ?? null;
-await page.getByRole("button", { name: /Start measuring|Measure again/ }).click();
-await page.waitForFunction((prev) => (JSON.parse(localStorage.getItem("roofline-lab:v1") || "{}").profiles?.[0]?.id ?? null) !== prev, before, { timeout: 180_000 });
+if (backend === "cpu") await page.getByRole("button", { name: "CPU (WebAssembly)" }).click();
+await page.getByRole("button", { name: /^Measure the (GPU|CPU)/ }).click();
+await page.waitForFunction((prev) => (JSON.parse(localStorage.getItem("roofline-lab:v1") || "{}").profiles?.[0]?.id ?? null) !== prev, before, { timeout: 300_000 });
 const profile = (await state()).profiles[0];
-console.log(`measured: gemm ${profile.ceilings.gemmF16?.toFixed(0) ?? profile.ceilings.gemmF32.toFixed(0)} GFLOP/s, gemv ${profile.ceilings.bwGemvF32.toFixed(1)} GB/s, sync ${profile.ceilings.syncUs} µs`);
+const c = profile.ceilings;
+console.log(
+  backend === "cpu"
+    ? `measured CPU (${c.threads} threads): dot q4 ${c.dotQ4?.toFixed(0)} GFLOP/s, gemv q4 ${c.bwGemvQ4?.toFixed(1)} GB/s, read ${c.bwRead.toFixed(1)} GB/s`
+    : `measured: gemm ${c.gemmF16?.toFixed(0) ?? c.gemmF32.toFixed(0)} GFLOP/s, gemv ${c.bwGemvF32.toFixed(1)} GB/s, sync ${c.syncUs} µs`,
+);
 
 // 2. Verify each model.
 for (const id of models) {
   await page.goto(`${url}/#/verify`);
   await page.locator("#vmodel").selectOption(id);
+  if (quant) await page.locator("#vquant").selectOption(quant);
   if (buckets === "all") {
     for (const box of await page.locator('fieldset input[type="checkbox"]').all()) if (!(await box.isChecked()) && (await box.isEnabled())) await box.check();
   }
@@ -83,6 +107,6 @@ for (const id of models) {
 
 const final = await state();
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify({ browser: `${channel} ${ctx.browser()?.version() ?? ""}`, date: new Date().toISOString(), profile: final.profiles[0], runs: final.runs }, null, 1));
+writeFileSync(out, JSON.stringify({ browser: `${engine} ${ctx.browser()?.version() ?? ""}`, backend, date: new Date().toISOString(), profile: final.profiles[0], runs: final.runs }, null, 1));
 console.log(`saved ${final.runs.length} runs to ${out}`);
 await ctx.close();

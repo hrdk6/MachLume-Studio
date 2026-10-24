@@ -1,33 +1,35 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { connectionKind } from "../../bench/capabilities";
-import { deleteCachedModel, isModelCached } from "../../engine/webllm";
+import { wllamaNeedsCompat } from "../../engine/wllama";
+import { profileBackend, type Backend } from "../../bench/types";
+import { cpuSimdSupported, cpuThreads } from "../../cpu/suite";
 import { PROMPT_BUCKETS } from "../../engine/prompts";
-import { MODELS, modelById, verifyQuantFor, DEFAULT_VERIFY_MODEL } from "../../model/catalog";
+import { defaultVerifyModel, MODELS, modelById, verifiableModels, verifyQuantFor } from "../../model/catalog";
 import { summarizeErrors } from "../../model/errors";
 import { memoryEstimate } from "../../model/memory";
-import { QUANTS } from "../../model/quant";
+import { QUANTS, quantIdsFor } from "../../model/quant";
 import { calibrationFor } from "../../model/runs";
-import type { QuantId } from "../../model/types";
+import type { EngineBuild, QuantId } from "../../model/types";
 import { activeProfile, setState, useAppState } from "../../state/store";
 import { useCaps } from "../caps";
 import { bytes, dur, pct, sig } from "../format";
 import { href } from "../router";
-import { explainEngineError, startVerify, type VerifyOutcome } from "../verifyRun";
+import { deleteBuild, explainEngineError, isBuildCached, startVerify, type VerifyOutcome } from "../verifyRun";
 import { Field, Notice, NumberInput, Why } from "../components/bits";
 import { GpuStateNotice } from "../components/GpuStateNotice";
 import { PredVsMeas } from "../components/PredVsMeas";
 import { ProfilePicker } from "../components/ProfilePicker";
 import { RunCard } from "../components/RunCard";
 
-const VERIFIABLE = MODELS.filter((m) => Object.keys(m.engine).length > 0);
-
-export function CacheManager() {
+export function CacheManager(props: { webgpu: boolean }) {
   const [cached, setCached] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
-  const builds = VERIFIABLE.flatMap((m) => Object.values(m.engine).map((b) => ({ id: b!.modelId, size: b!.downloadBytes ?? 0 })));
+  // Checking WebLLM's cache loads its 6 MB library, so GPU builds are only checked where WebGPU exists.
+  const all = MODELS.flatMap((m) => Object.values(m.engine).filter((b): b is EngineBuild => Boolean(b)));
+  const builds = all.filter((b) => b.url || props.webgpu).map((b) => ({ id: b.modelId, size: b.downloadBytes ?? 0, build: b }));
   const refresh = async () => {
     const out: Record<string, boolean> = {};
-    for (const b of builds) out[b.id] = await isModelCached(b.id);
+    for (const b of builds) out[b.id] = await isBuildCached(b.build);
     setCached(out);
   };
   useEffect(() => {
@@ -52,7 +54,7 @@ export function CacheManager() {
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
-                  await deleteCachedModel(b.id).catch(() => {});
+                  await deleteBuild(b.build).catch(() => {});
                   await refresh();
                   setBusy(false);
                 }}
@@ -70,7 +72,7 @@ export function CacheManager() {
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            for (const b of present) await deleteCachedModel(b.id).catch(() => {});
+            for (const b of present) await deleteBuild(b.build).catch(() => {});
             await refresh();
             setBusy(false);
           }}
@@ -87,11 +89,19 @@ export function Verify() {
   const state = useAppState();
   const profile = activeProfile(state);
   const hasF16 = caps?.gpu.kind === "ok" ? caps.gpu.hasF16 : false;
-  const [modelId, setModelId] = useState(DEFAULT_VERIFY_MODEL);
+  const webgpu = caps?.gpu.kind === "ok";
+  // The engine follows the selected profile: WebLLM for a GPU profile, llama.cpp for a CPU one.
+  const backend: Backend = profile ? profileBackend(profile) : webgpu ? "webgpu" : "cpu";
+  const cpu = backend === "cpu";
+  const engineReady = cpu ? cpuSimdSupported() : webgpu;
+  const verifiable = verifiableModels(backend);
+  const mobile = caps?.env.mobile ?? false;
+  const [modelSel, setModelId] = useState<string | null>(null);
+  const modelId = modelSel && verifiable.some((x) => x.id === modelSel) ? modelSel : defaultVerifyModel(backend, mobile);
   const m = modelById(modelId)!;
-  const defaultQuant = verifyQuantFor(m, hasF16) ?? "q4f32_1";
+  const defaultQuant = verifyQuantFor(m, hasF16, "q4f16_1", backend) ?? (cpu ? "gguf_q4_0" : "q4f32_1");
   const [quantSel, setQuant] = useState<QuantId | null>(null);
-  const quant: QuantId = quantSel && m.engine[quantSel] ? quantSel : defaultQuant;
+  const quant: QuantId = quantSel && m.engine[quantSel] && quantIdsFor(backend).includes(quantSel) ? quantSel : defaultQuant;
   const [buckets, setBuckets] = useState<number[]>([128]);
   const [G, setG] = useState(64);
   const [trials, setTrials] = useState(3);
@@ -103,18 +113,17 @@ export function Verify() {
   const [cached, setCached] = useState<boolean | null>(null);
   const abort = useRef<AbortController | null>(null);
   const build = m.engine[quant];
-  const needsF16 = build?.requiresF16 || QUANTS[quant].compute === "f16";
+  const needsF16 = !cpu && (build?.requiresF16 || QUANTS[quant].compute === "f16");
 
   useEffect(() => {
     setCached(null);
-    if (build) void isModelCached(build.modelId).then(setCached);
+    if (build) void isBuildCached(build).then(setCached);
   }, [build?.modelId, outcome]);
 
-  const mem = memoryEstimate(m, quant, ctx, ctx, 1, 1024);
+  const mem = memoryEstimate(m, quant, ctx, ctx, 1, cpu ? 512 : 1024);
   const limits = caps?.env.limits ?? {};
-  const tooBig = limits.maxStorageBufferBindingSize !== undefined && mem.largestTensor > limits.maxStorageBufferBindingSize;
-  const mobile = caps?.env.mobile ?? false;
-  const largeForPhone = mobile && mem.total > 1.2e9;
+  const tooBig = !cpu && limits.maxStorageBufferBindingSize !== undefined && mem.largestTensor > limits.maxStorageBufferBindingSize;
+  const largeForPhone = mobile && mem.total > (cpu ? 0.8e9 : 1.2e9);
   const runs = state.runs;
   const cal = calibrationFor(profile, runs);
   const worst = summarizeErrors(runs.filter((r) => r.profileId === profile?.id));
@@ -150,8 +159,8 @@ export function Verify() {
       <div class="page-head">
         <h1>Verify with a real model</h1>
         <p>
-          Downloads a small language model, runs it on this GPU with WebLLM, and compares measured TTFT and decode speed with the prediction made
-          from your ceilings before the measured trials.
+          Downloads a small language model, runs it on this device (on the GPU with WebLLM, or on the CPU with llama.cpp) and compares measured
+          TTFT and decode speed with the prediction made from your ceilings before the measured trials.
         </p>
       </div>
       {caps && <GpuStateNotice caps={caps} />}
@@ -174,9 +183,23 @@ export function Verify() {
       )}
       <ProfilePicker />
 
-      {caps?.gpu.kind === "ok" && profile && (
+      {profile && caps && !engineReady && (
+        <Notice kind="warn" title={cpu ? "The CPU engine cannot run in this browser" : "This profile is for a GPU, but WebGPU is not available here"}>
+          <p class="small">
+            {cpu ? "It needs WebAssembly SIMD." : "Measure the CPU and pick that profile: Verify then runs llama.cpp on the CPU instead."}{" "}
+            <a href={href("measure")}>Go to Measure</a>.
+          </p>
+        </Notice>
+      )}
+
+      {engineReady && profile && (
         <section class="panel" aria-labelledby="cfg-h">
           <h2 id="cfg-h">Run setup</h2>
+          <p class="small muted">
+            {cpu
+              ? `Engine: llama.cpp on the CPU (wllama), ${cpuThreads()} thread${cpuThreads() === 1 ? "" : "s"}${wllamaNeedsCompat() ? ", compatibility build (slower: this browser lacks JSPI or Memory64)" : ""}.`
+              : "Engine: WebLLM on the GPU (WebGPU)."}
+          </p>
           <div class="fields">
             <Field label="Model" id="vmodel">
               <select
@@ -188,15 +211,21 @@ export function Verify() {
                   setQuant(null);
                 }}
               >
-                {VERIFIABLE.map((x) => (
+                {verifiable.map((x) => (
                   <option value={x.id}>{x.name}</option>
                 ))}
               </select>
             </Field>
-            <Field label="Build" id="vquant" hint={hasF16 ? "f16 builds need the shader-f16 feature (available here)." : "No shader-f16 here: only f32 builds can run."}>
+            <Field
+              label="Build"
+              id="vquant"
+              hint={cpu ? "llama.cpp GGUF files: 4-bit is smaller and usually faster." : hasF16 ? "f16 builds need the shader-f16 feature (available here)." : "No shader-f16 here: only f32 builds can run."}
+            >
               <select id="vquant" value={quant} disabled={running} onChange={(e) => setQuant((e.target as HTMLSelectElement).value as QuantId)}>
-                {(Object.keys(m.engine) as QuantId[]).map((q) => (
-                  <option value={q} disabled={!hasF16 && (m.engine[q]!.requiresF16 || QUANTS[q].compute === "f16")}>
+                {quantIdsFor(backend)
+                  .filter((q) => m.engine[q])
+                  .map((q) => (
+                  <option value={q} disabled={!cpu && !hasF16 && (m.engine[q]!.requiresF16 || QUANTS[q].compute === "f16")}>
                     {QUANTS[q].label}
                   </option>
                 ))}
@@ -237,7 +266,8 @@ export function Verify() {
               Download: <b>{build?.downloadBytes ? bytes(build.downloadBytes) : "unknown"}</b> {cached === true ? "(already cached, no download)" : cached === false ? "(not cached yet)" : ""}
             </div>
             <div>
-              Predicted GPU memory at {ctx} tokens: {bytes(mem.total)} (weights {bytes(mem.weights)}, KV {bytes(mem.kvPaged)}, scratch ≈{bytes(mem.scratch)})
+              Predicted {cpu ? "" : "GPU "}memory at {ctx} tokens: {bytes(mem.total)} (weights {bytes(mem.weights)}, KV {bytes(cpu ? mem.kvStatic : mem.kvPaged)},
+              scratch ≈{bytes(mem.scratch)})
             </div>
             <div>Engine build: {build?.modelId}</div>
           </div>
@@ -253,7 +283,7 @@ export function Verify() {
           )}
           {largeForPhone && (
             <Notice kind="warn" title="Large for a phone">
-              <p class="small">This needs about {bytes(mem.total)} of GPU memory; phone browsers may kill the tab. Start with SmolLM2-360M.</p>
+              <p class="small">This needs about {bytes(mem.total)} of memory; phone browsers may kill the tab. Start with {cpu ? "SmolLM2-135M" : "SmolLM2-360M"}.</p>
             </Notice>
           )}
           {confirmDownload && (
@@ -334,7 +364,7 @@ export function Verify() {
           <a href={href("fleet")}>Fleet</a> page.
         </p>
       )}
-      <CacheManager />
+      <CacheManager webgpu={Boolean(webgpu)} />
     </>
   );
 }

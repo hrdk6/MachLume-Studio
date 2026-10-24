@@ -334,7 +334,7 @@ export function Measure() {
 
       {caps && (
         <details class="why">
-          <summary>What the browser reports about this GPU</summary>
+          <summary>What the browser reports about this device</summary>
           <div class="body">
             <p class="small muted">Adapter strings are best effort; browsers may leave them empty on purpose.</p>
             <div class="table-wrap">

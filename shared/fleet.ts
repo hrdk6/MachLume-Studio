@@ -7,6 +7,9 @@
 import * as z from "zod";
 import { MODEL_IDS } from "./model-ids.js";
 
+// No runtime code generation: zod otherwise probes new Function(), which the site's CSP (no unsafe-eval) refuses.
+z.config({ jitless: true });
+
 export const SCHEMA_VERSION = 1;
 export const MAX_BODY_BYTES = 32_768;
 /** Minimum submissions in a group before any aggregate of that group is shown. */

@@ -121,3 +121,65 @@ library version they belong to.
   - It builds live while benchmarks run, and readouts settle after a fresh measurement.
   - Points glide when inputs change.
   - Everything stops under `prefers-reduced-motion`.
+
+## Every device: a CPU backend
+
+- **Measure and verify the CPU when there is no WebGPU, instead of stopping.** WebGPU reaches only part of
+  the devices people use:
+  - iPhones before iOS 26;
+  - many Android GPUs;
+  - Firefox on Linux and Android;
+  - Chrome on most Linux GPUs.
+
+  Manual or fleet ceilings were the only path there before. Now every step works on any browser with
+  WebAssembly SIMD.
+- **CPU engine: wllama 3.8.1 (llama.cpp), not transformers.js.**
+  - llama.cpp's server API reports prompt and generation timings from its own counters, the same split
+    as WebLLM's.
+  - Its block formats (Q4_0, Q8_0) are documented in source and give exact bytes per tensor from the
+    file header.
+  - It runs in workers, with threads when the page is cross-origin isolated.
+  - transformers.js gives no prefill/decode split.
+
+  **Given up:** about 9 MB of WebAssembly (16 MB for the compatibility build), loaded only when CPU
+  Verify runs.
+- **Hand-written WebAssembly kernels, not a JavaScript benchmark.** JavaScript has no SIMD, and the engine's
+  speed depends on SIMD block dot products. The kernels are written in the WebAssembly text format and
+  compiled by wabt at build time, and the binary is committed and checked against its source in CI. No
+  C toolchain is needed, and every instruction is visible in review.
+- **Each benchmark thread owns its memory.** The CPU suite runs N independent workers rather than one
+  shared-memory program. It needs no `SharedArrayBuffer`, so it works even where the page is not isolated.
+- **Benchmark on the engine's thread count.** Running the ceilings on more threads than the engine uses would
+  make every prediction optimistic by the ratio.
+- **COOP + COEP on the whole site.** WebAssembly threads need cross-origin isolation.
+  - The risk was the GPU engine's downloads; they are CORS fetches, which `require-corp` allows.
+  - It was verified by a full GPU Verify run under the new headers, with identical results.
+  - `credentialless` would be looser, but Safari does not support it.
+- **Self-host the engine's compatibility build** (`@wllama/wllama-compat`). The library otherwise fetches
+  it from jsDelivr at run time, which would add a third-party script host to the CSP. The worker is passed
+  as code (`?raw`), and the build checks both binaries match the packages byte for byte.
+- **Keep wllama's own build choice.**
+  - On one thread, the 64-bit-memory default build is about 15% slower than the 32-bit compatibility
+    build.
+  - On 7 threads it is faster: 78 against 59 tok/s.
+- **Fall back to in-memory downloads without private file storage.** Where the origin-private file system
+  is missing or refuses writes, the model file is fetched into memory and not cached, instead of failing.
+- **GGUF sources.** I use official repositories (Qwen, ggml-org) where they publish Q4_0 and Q8_0, and
+  bartowski's conversions otherwise. The build script refuses any file whose header disagrees with the
+  official architecture config.
+
+## Production hardening
+
+- **One error boundary per screen.** A crash in one screen shows what happened and offers try-again,
+  reload and report. Navigation and saved data keep working.
+- **Recover from stale deploys.** After a deploy, an open tab's lazily loaded chunks no longer exist.
+  Vite's `vite:preloadError` triggers one reload. A controller change from the service worker shows a
+  "new version" bar instead of reloading under the user.
+- **Refuse results from background tabs.** Browsers throttle hidden tabs, so a benchmark sample or a
+  Verify run that spent time hidden is discarded with an explanation, never saved.
+- **CSP adjustments found by the WebKit tests:**
+  - allow inline style *attributes* only (`style-src-attr 'unsafe-inline'`), because WebKit sets one
+    on `<select>` itself;
+  - make zod jitless instead of allowing `unsafe-eval`;
+  - never inline WebAssembly as a `data:` URL.
+- **Test all three engines in CI** at phone and desktop sizes, with a real CPU measurement in each.
