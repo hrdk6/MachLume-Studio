@@ -128,12 +128,12 @@ export function App() {
         </a>
         <div class="topbar-actions">
           {!online && (
-            <span class="status-dot" data-state="warn" role="status">
-              Offline
+            <span class="status-dot" data-state="warn" role="status" title="Offline">
+              <span class="status-text">Offline</span>
             </span>
           )}
-          <span class="status-dot" data-state={gpuState} role="status">
-            {gpuText}
+          <span class="status-dot" data-state={gpuState} role="status" title={gpuText}>
+            <span class="status-text">{gpuText}</span>
           </span>
           <ThemeToggle />
         </div>

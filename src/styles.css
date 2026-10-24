@@ -2358,8 +2358,19 @@ body {
   }
 }
 @media (max-width: 600px) {
+  /* Phones keep the top bar quiet: each status shows as its coloured dot alone. The text stays for
+     screen readers and as the tooltip, so "Offline" and the WebGPU state are never lost. */
   .topbar-actions .status-dot {
-    display: none;
+    gap: 0;
+    padding: 9px;
+  }
+  .topbar-actions .status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   .hero {
     padding: 22px 16px 12px;
