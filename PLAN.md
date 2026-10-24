@@ -13,19 +13,19 @@ shown as unavailable, never filled in.
 |---|---|---|---|
 | 1 | Desktop shell | Tauri 2 app builds on Windows and runs the existing UI in WebView2; COOP/COEP active; WebGPU and the CPU suite work inside it; the web build is unchanged | **Done.** The app runs in WebView2 (Edge 155) and is cross-origin isolated, with WebGPU available. Every existing screen renders with no console errors (`scripts/desktop-smoke.mjs`). The web app is unchanged, and its e2e suite passes |
 | 2 | Hardware discovery | Hardware screen shows CPU, memory, GPU adapters and a telemetry availability matrix from live discovery | **Done.** CPUID gives brand and instruction sets; Windows topology gives the cores, including 4 performance + 10 efficiency here, and the caches; DXGI gives the adapters, integrated vs software. The matrix lists 43 metrics with their sources, plus 3 unavailable ones with the reason |
-| 3 | Live monitoring | Native PDH collector; live charts with freshness; collector overhead shown; IGCL GPU telemetry if it verifies | **Mostly done.** Covered: CPU (total, per logical processor, effective clock), memory and hard faults, RAPL package/core/iGPU power, the platform meter, ACPI thermal state and throttle flags, GPU engines and memory, disk, network. Shown as charts and tiles with stale-reading detection; the collector measures its own time (about 3 ms per sample in a debug build). **Open:** IGCL GPU clock, temperature and power |
+| 3 | Live monitoring | Native PDH collector; live charts with freshness; collector overhead shown; IGCL GPU telemetry if it verifies | **Done.** Covered: CPU (total, per logical processor, effective clock), memory and hard faults, RAPL package/core/iGPU power, the platform meter, ACPI thermal state and throttle flags, GPU engines and memory, disk, network. Intel GPU clock and power come from the driver's control library (IGCL), verified on the Arc 130T; the driver marks GPU temperature unsupported there, and the app lists it as unavailable with that reason. Shown as charts and tiles with stale-reading detection. The collector measures its own time: 3.8 ms per sample in the release build, 0.8% of one core at 500 ms, of which IGCL is 0.11 ms |
 | 4 | Workload correlation | Record an Ollama generation with phases on the collector's clock; session saved and replayable | **Done.** Verified on Llama 3 8B, cold and warm (docs/evidence/desktop-ollama-llama3-*.json). Load, prefill and decode come from Ollama's own timers and are placed on the collector's clock. Observations carry their verdicts. Sessions are saved, listed, re-opened (re-analysed) and deleted |
 | 5 | Roofline and prediction | Native CPU ceilings (Rust); exact model facts from Ollama `/api/show`; prediction for the recorded workload | **Done.** llama.cpp's x86 kernels ported to Rust (repacked 4-bit GEMM and GEMV, block dot products, f16/f32 dots), self-checked, timed on all threads at once. Tensor-table bytes, weight counts and attention widths. llama.cpp's configuration read from Ollama's log. Every run predicted and saved with its session; Llama 3 8B decode within 3.2% (MODEL.md §11) |
 | 6 | LLM verification | Predicted vs measured for Ollama runs at several prompt lengths; calibration; evidence files | **Done.** 16 recorded runs from 42 to 1,652 prompt tokens. Calibration per phase with leave-one-out grades, shown next to the pure prediction in the profiler and on Predict. Prefill is a scale (1.06), not a fixed cost, at 2.4% median error on unseen runs; decode 3.8%. Cold starts (+14%) and prompt-cache hits are kept out of the fit. A new benchmark of llama.cpp's decode attention loop, timed as compute plus memory, predicts the long-context slowdown (MODEL.md §12) |
-| 7 | Diagnostics and recommendations | Correlation engine verdicts per session; recommendations over the user's own models | **Started.** Nine evidence-labelled observations per run, including llama.cpp's thread count against the per-core load and Ollama's unused integrated GPU. The run is compared with its prediction. Still to do: recommendations |
-| 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Started.** Preview installer published (GitHub release desktop-v0.1.0, unsigned). Capability allow-list of 15 commands. CI runs the Rust tests and clippy on Windows |
+| 7 | Diagnostics and recommendations | Correlation engine verdicts per session; recommendations over the user's own models | **Done.** Nine evidence-labelled observations per run, compared with the run's prediction. "Your models" checks every Ollama model for memory fit (within 5% of what Ollama loaded for Llama 3 8B) and a predicted or measured chat speed. It also gives thread-count advice and integrated-GPU advice. Thread advice was checked against real runs at 7 and 14 threads (below), and now prefers such runs over the kernel sweep. Saved runs can be compared side by side and exported as self-contained HTML reports. A first-run checklist guides a new user |
+| 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Done for 0.2.0.** NSIS installer built (unsigned). Permission review: 16 allow-listed commands, one file read (Ollama's log) and one write location (Downloads\Roofline Lab); IGCL loaded from System32 only (DESKTOP_ARCHITECTURE.md §6). Overhead measured on the release build: the collector (milestone 3), and the whole app at 3.2% of one core on the Overview and 3.8% on the Live monitor. The Overview was 32% before an animation fix. CI runs the Rust tests and clippy on Windows. Not done: code signing |
 
 ## Highest-risk question, answered
 
 *Can the app read reliable, synchronised hardware telemetry and line it up with a real inference run,
 without disturbing it?* Yes, on the development PC:
-- **Telemetry:** native PDH sampling at 500 ms costs about 3 ms per sample (debug build), roughly 0.6% of
-  one core.
+- **Telemetry:** native sampling at 500 ms (PDH and IGCL) costs 3.8 ms per sample in the release build,
+  0.8% of one core.
 - **The cold Llama 3 run lines up on one timeline:**
   - 10.7 s loading, during which 5.0 GB were read from disk (the file is 4.66 GB);
   - prefill at 44 tok/s;
@@ -40,14 +40,14 @@ without disturbing it?* Yes, on the development PC:
 
 ## Next, in order
 
-1. Recommendations over the user's own Ollama models: which fit in RAM, predicted speeds, and whether
-   the integrated GPU (`OLLAMA_IGPU_ENABLE=1`) would help.
-2. More evidence for decode attention and calibration across models: a second architecture (Qwen,
+1. More evidence for decode attention and calibration across models: a second architecture (Qwen,
    Gemma) and more long-context brackets, once RAM allows.
-3. IGCL adapter for Intel GPU clock, temperature and power; label NVML and AMD SMI adapters as unverified
-   until they run on such hardware.
+2. Thread scaling in the model itself. The kernels gain about 18% from 7 to 14 threads. A whole model's
+   prompt processing gained about 35%, and its generation about nothing, so the roofline needs a
+   per-thread synchronisation term before it can predict thread counts.
+3. NVML and AMD SMI adapters, labelled unverified until they run on such hardware.
 4. llama.cpp `llama-server` with a Vulkan or SYCL backend, so the Intel GPU can run native inference.
-5. Session comparison and HTML report export.
+5. Code signing for the installer.
 
 ## Status notes
 
@@ -70,3 +70,29 @@ without disturbing it?* Yes, on the development PC:
     model. A port of llama.cpp's per-position attention loop, timed as compute plus memory, predicts it.
   - **Windows throttling.** The benchmark threads now ask Windows not to throttle them, as llama.cpp's
     do. Before, a measurement with the app behind other windows read 43 GB/s where Ollama got 55.
+- 2026-10-24 (night): milestones 3, 7 and 8 done; desktop 0.2.0 built.
+  - **IGCL.** ControlLib.dll on the Arc 130T reports:
+    - the GPU clock: 400 MHz idle, up to 2,200 MHz under the WebGPU benchmark;
+    - a joule energy counter with timestamps, whose power agrees with RAPL's GPU domain within 0.4%;
+    - activity counters.
+
+    It marks temperature, voltage and the effective clock unsupported. Its throttle flags read "limited" on the first call after
+    start-up and clear on the next, so they are not shown.
+  - **Thread counts, measured.** The kernel sweep favoured 14 threads over Ollama's 7 by about 16%
+    on both phases. Llama 3 8B profiled at both, warm runs (docs/evidence/desktop-threads-llama3-*):
+    | | 7 threads | 14 threads |
+    |---|---|---|
+    | Prompt processing | 46 tok/s | 60–65 tok/s |
+    | Generation | 11.9 tok/s | 10.6–12.2 tok/s |
+
+    The PC was short of memory (0.3–1.3 GB free) and running other programs, so generation is noisy.
+    A chat reply, which is mostly generation, is not faster at 14 threads, but long prompts are. The
+    advice now says that ("For long prompts, run llama.cpp on 14 threads") and prefers the user's own
+    runs at several counts to the kernel sweep.
+  - **Calibration.** Runs forced to another thread count than the native profile's are kept out of the
+    fit, with the reason shown, so the documented 16-run calibration is unchanged.
+  - **The app's own cost.** Measured as the CPU time of the app and its WebView2 processes. The Overview
+    took 32% of one core, because its 14 per-core bars animated their height after every sample: 98
+    layouts a second against 2 on other screens. Animating a transform instead still cost 20%, since the
+    compositor then drew frames most of the time. With the bars stepping to each value it costs 3.2%,
+    and the Live monitor 3.8%.

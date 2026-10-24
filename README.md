@@ -32,7 +32,13 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   - processor package, core and integrated-GPU power (RAPL);
   - thermal throttle flags;
   - GPU engines and GPU memory;
+  - Intel GPU clock and power, from the Intel driver's own control library (IGCL);
   - disk and network.
+- **Your models.** Every model in your Ollama library, checked against this PC:
+  - whether it fits in memory;
+  - how fast it will answer a typical chat turn;
+  - which thread count is fastest, measured with the native kernels;
+  - whether the integrated GPU would help.
 - **An AI profiler.** It runs a model from your Ollama library and splits the recording into load,
   prefill and decode using Ollama's own timers, on the same clock as the samples.
 - **Observations with their strength stated:** where the model ran, weight-streaming rate, energy per
@@ -49,8 +55,18 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   It then plots both phases on the roofline next to what happened.
 - **Calibration from your own runs.** Saved runs fit the gap between roofline and reality, per phase.
   Every run is graded by a fit that never saw it, and the app says when calibration does not help.
+- **Compare and export.** Tick saved runs to see them side by side, with the best value in each row
+  marked. Any run can be exported as one self-contained HTML report that opens offline in any browser.
+- **A first-run checklist** on the overview takes a new user from installing Ollama to a calibrated
+  prediction.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
+
+| Your models: fit, speed and what to do | Thread counts, measured on whole runs and on the kernels |
+|---|---|
+| ![Your models](docs/screenshots/desktop/models.png) | ![Thread count](docs/screenshots/desktop/models-threads.png) |
+
+![Two saved Llama 3 runs compared: 14 threads against Ollama's default 7](docs/screenshots/desktop/compare.png)
 
 | A Llama 3 8B run, phase by phase | What the measurements show |
 |---|---|
@@ -72,6 +88,10 @@ Measured on the development laptop (Core Ultra 5 225H):
 ![Calibration from saved runs, every run graded leave-one-out](docs/screenshots/desktop/profiler-calibration.png)
 - **Energy:** package power doubled to 44 W, which is 3.5 J per token.
 - **Memory:** hard page faults rose 17-fold during decode, because the laptop had only 2 GB of RAM free.
+- **Threads:** at 14 threads instead of Ollama's default 7, Llama 3 processed prompts about 35% faster
+  (46 → 63 tok/s), but generated no faster (11.9 → 11.4 tok/s). Its llama.cpp kernels alone gain 18%
+  on both, so the app recommends 14 threads only for long prompts, and only after the user's own runs
+  show it.
 
 Architecture, telemetry matrix and permissions: [DESKTOP_ARCHITECTURE.md](DESKTOP_ARCHITECTURE.md).
 Milestones and status: [PLAN.md](PLAN.md).
@@ -99,10 +119,12 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
 
 **Privacy and permissions.**
 - The app runs as a normal user and installs no drivers.
-- It reads hardware counters and the names of processes using the GPU, as Task Manager does.
+- It reads hardware counters and the names of processes using the GPU, as Task Manager does. On Intel
+  GPUs it also loads the driver's `ControlLib.dll` from System32, read only.
 - It talks only to Ollama on `127.0.0.1` and, when you choose to share, to the Fleet API.
-- Recorded sessions stay in its data folder.
-- The UI can call only the 13 commands its capability file allows.
+- Recorded sessions stay in its data folder. Exported reports go to `Downloads\Roofline Lab`, never
+  over an existing file.
+- The UI can call only the 16 commands its capability file allows.
 
 ## How it works
 

@@ -177,9 +177,23 @@ It then states each candidate explanation as:
 
 It never treats high utilisation alone as proof of a bottleneck.
 
-### G. Recommendations
-The existing recommender, extended with the user's own Ollama models and the device's measured RAM and
-VRAM. Each configuration is labelled measured on this device or predicted.
+### G. Recommendations ("Your models")
+Every model in the user's Ollama library, checked against this PC (`src/desktop/models.ts`):
+- **Memory.** Weights from the tensor table, plus an fp16 KV cache at Ollama's default 4,096-token
+  context, plus 0.15 GB of runtime buffers. Within 5% of what Ollama reported loading for Llama 3 8B.
+  The verdict compares this against RAM and free memory:
+  - comfortable;
+  - tight (it will push other programs out);
+  - too big (over 85% of RAM).
+- **Speed.** A chat turn of 150 prompt and 300 generated tokens, predicted from the native profile and
+  calibrated by the user's runs where they exist. It is labelled measured when a saved run of that model
+  exists.
+- **Threads.** The native GEMM and GEMV kernels are timed at the performance-core count, llama.cpp's
+  default (half the logical processors) and all of them. The prediction is rescaled by the measured
+  rates: prefill by GEMM, decode by GEMV. Another count is recommended only when it answers more than 5%
+  faster. The profiler can then run at that count to confirm it.
+- **Integrated GPU.** When Ollama's log shows it set the iGPU aside, the advice compares the GPU's
+  measured WebGPU bandwidth with the CPU's, and says whether `OLLAMA_IGPU_ENABLE=1` is worth trying.
 
 ## 4. What Windows exposes on the development PC (measured)
 
@@ -199,7 +213,9 @@ administrator rights.
 | GPU memory, dedicated and shared | PDH `GPU Adapter Memory(*)`, `GPU Process Memory(*)` | Available | The integrated GPU uses shared memory |
 | Disk throughput, latency | PDH `PhysicalDisk(*)` | Available | |
 | Network throughput | PDH `Network Interface(*)` | Available | For model downloads |
-| GPU clocks, temperature, power, throttle reasons | Intel GPU Control Library `ctlPowerTelemetryGet` | Library present (ControlLib.dll 1.2.290) | To be verified in milestone 3 |
+| GPU clock and power | Intel GPU Control Library `ctlPowerTelemetryGet` (ControlLib.dll, loaded from System32 only) | Available | Clock in MHz: 400 idle, up to 2,200 during the WebGPU benchmark on the Arc 130T. Power comes from the joule energy counter over the driver's timestamps; it agrees with RAPL's GPU domain within 0.4% (14.6 W peak on both). 0.11 ms per sample |
+| GPU temperature | IGCL `gpuCurrentTemperature` | Unavailable | The driver marks it unsupported on this integrated GPU; listed as unavailable with that reason |
+| GPU throttle reasons | IGCL `gpuPowerLimited` and the other limit flags | Not used | The first reading after start-up reported power, current and voltage limits at idle and the next one none, so the flags are not trusted |
 | DRAM bandwidth (live) | Not in PDH; vendor uncore counters need drivers | Unavailable | Measured by benchmarks instead, and inferred from workload bytes and time |
 | CPU die temperature, fan speed | Embedded controller or MSR access, which needs a kernel driver | Unavailable by design | No kernel drivers (see §6) |
 | NVIDIA and AMD telemetry | NVML, AMD SMI | Not on this PC | Adapters planned; labelled unverified until run on such hardware |
@@ -212,7 +228,15 @@ build reaches about 20% (docs/METHODOLOGY.md §5). PowerShell's `Get-Counter` sa
 second, which is why the collector is native PDH in Rust.
 
 **Measured by the app itself (milestones 3 and 4):**
-- **Collector cost.** About 3 ms per sample in a debug build, roughly 0.6% of one core at 500 ms.
+- **Collector cost.** 3.8 ms of wall time per sample in the 0.2.0 release build, at most 0.8% of one
+  core at 500 ms. Almost all of it is PDH: the IGCL query takes 0.11 ms.
+- **Whole-app cost.** The CPU time of the app and its WebView2 processes over 60 s, release build:
+  - Overview: 3.2% of one core;
+  - Live monitor: 3.8%;
+  - a screen without live charts (Your models): 0.1%.
+
+  The Overview first measured 32%. Its per-core bars animated their height on every sample, which re-laid
+  out the page on almost every frame; they now step to each value.
 - **Cold run.** A cold-start Llama 3 8B run lines up on one timeline:
   - loading: 10.7 s, reading 5.0 GB from disk;
   - prefill: 44 tok/s;
@@ -258,6 +282,23 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
 - **What is read:** hardware counters and the names of processes using the GPU, the same as Task Manager.
   One file is read: Ollama's own server log, for the fields listed in §3 D. No documents, no
   credentials. Everything stays local.
+- **What is loaded:** on a PC with an Intel GPU, the driver's `ControlLib.dll`, from System32 only
+  (`LOAD_LIBRARY_SEARCH_SYSTEM32`, so a DLL planted next to the app is never picked up). Only its
+  telemetry query is called. Struct sizes are checked at compile time against igcl_api.h 1.1, and the
+  driver writes into buffers with slack after them. A driver reporting another major version is refused.
+- **What is written:** sessions in the app's data folder, and reports the user exports, to
+  `Downloads\Roofline Lab`. Report names are reduced to letters, digits, spaces, dots, dashes and
+  underscores, with no leading dots, so they cannot leave that folder. An existing file is never overwritten, and a report is
+  capped at 32 MB.
+- **The command surface (16):**
+  - hardware and telemetry (6): hardware info, catalogue, subscribe, history, sampling interval, pause;
+  - Ollama (3): status, model facts, profile a run;
+  - native CPU benchmarks (2): run, cancel;
+  - sessions (4): save, list, load, delete;
+  - reports (1): save.
+
+  Each command is listed in `src-tauri/capabilities/default.json`. The build generates one permission
+  per command (`src-tauri/build.rs`), so a command missing from the list cannot be called.
 - **Local by default.** Sessions are stored in the app's data folder. Nothing is uploaded, and sharing to
   the fleet stays an explicit, previewed action. Collection can be paused, and sessions deleted or
   exported.

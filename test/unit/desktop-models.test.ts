@@ -7,14 +7,19 @@ import {
   CHAT,
   fitVerdict,
   kvBytes,
+  forcedThreads,
+  measuredByThreads,
   measuredFor,
+  measuredThreadAdvice,
   memoryNeed,
+  ollamaDefaultThreads,
   predictChat,
   threadAdvice,
   threadCandidates,
   type ModelRow,
   type ThreadSweep,
 } from "../../src/desktop/models";
+import { calibrate, type SavedSession } from "../../src/desktop/calibration";
 
 const profile = JSON.parse(readFileSync("docs/evidence/desktop-native-cpu-m6.json", "utf8")) as DeviceProfile;
 const session = JSON.parse(readFileSync("docs/evidence/desktop-ollama-llama3-p128.json", "utf8")) as { result: ProfileResult; facts: ModelFacts };
@@ -80,6 +85,54 @@ describe("threads", () => {
     expect(a.answerChange).toBeLessThan(-0.1);
     // Without a measurement at the current count there is nothing to compare against.
     expect(threadAdvice(sweep, 6, { ttftS: 2.2, decodeTps: 13 })).toBeNull();
+  });
+
+  /** Llama 3 profiled at 7 and at 14 threads on the development PC (docs/evidence/desktop-threads-llama3-*). */
+  const runs: SavedSession[] = ["t7-a-cold", "t7-b", "t14-a", "t14-b-cold", "t14-c"].map((n) => {
+    const s = JSON.parse(readFileSync(`docs/evidence/desktop-threads-llama3-${n}.json`, "utf8")) as SavedSession & { id: string };
+    return { ...s, id: n };
+  });
+  const p128 = { id: "p128", label: "llama3:latest, ≈128-token prompt, 64 tokens", result: session.result, facts };
+
+  it("tells forced thread counts from Ollama's own", () => {
+    expect(runs.map(forcedThreads)).toEqual([7, 7, 14, 14, 14]);
+    expect(forcedThreads({ ...p128, prompt: { numThread: 14 } })).toBe(14);
+    expect(forcedThreads(p128)).toBeNull();
+    // Newest first, as the app lists them: the forced 14-thread runs do not count as Ollama's default.
+    const newestFirst = runs.map((_, i) => runs[runs.length - 1 - i]!);
+    expect(ollamaDefaultThreads(newestFirst)).toBeNull();
+    expect(ollamaDefaultThreads(newestFirst.concat(p128))).toBe(7);
+  });
+
+  it("compares thread counts on warm runs only", () => {
+    const m = measuredByThreads(runs, "llama3:latest");
+    expect(m.map((r) => [r.threads, r.runs])).toEqual([
+      [7, 1],
+      [14, 2],
+    ]);
+    expect(measuredByThreads(runs, "other")).toEqual([]);
+    // Medians: 14 threads processed prompts 46.3 -> 62.6 tok/s; generation 11.9 -> 11.4 tok/s.
+    expect(m[1]!.prefillTps).toBeCloseTo((60.0 + 65.2) / 2, 0);
+    const a = measuredThreadAdvice(m, 7, "llama3:latest")!;
+    expect(a.basis).toBe("measured");
+    // A chat reply is mostly generation, so it is no faster at 14 threads; prompts are.
+    expect(Math.abs(a.answerChange)).toBeLessThan(0.05);
+    expect(a.fastestPrompts.threads).toBe(14);
+    expect(a.fastestPrompts.prefillChange).toBeLessThan(-0.2);
+    expect(Math.abs(a.fastestPrompts.decodeChange)).toBeLessThan(0.1);
+    const tip = advise([], { totalRam: 16e9, freeNow: 8e9, threads: a, igpu: null }).find((x) => x.id === "threads")!;
+    expect(tip.kind).toBe("tip");
+    expect(tip.basis).toBe("measured");
+    expect(tip.title).toBe("For long prompts, run llama.cpp on 14 threads");
+    expect(tip.body).toContain("In your saved runs of llama3:latest");
+    expect(tip.body).toContain("num_thread 14");
+    expect(measuredThreadAdvice(m, 4, "llama3:latest")).toBeNull();
+  });
+
+  it("keeps runs on another thread count out of calibration, saying why", () => {
+    const cal = calibrate(runs, profile);
+    expect(cal.runs.map((r) => r.id)).toEqual(["t7-a-cold", "t7-b"]);
+    expect(cal.skipped.map((s) => s.reason)).toEqual(Array(3).fill("it ran llama.cpp on 14 threads and the ceilings were measured on 7"));
   });
 });
 

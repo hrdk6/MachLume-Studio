@@ -107,6 +107,28 @@ export function Monitor() {
             />
           );
         })}
+        {gpuLuids(catalog)
+          .filter((luid) => metricById(catalog, `gpu.${luid}.clock`))
+          .map((luid) => (
+            <TimeSeries
+              title={`${metricById(catalog, `gpu.${luid}.clock`)!.label.replace(/ clock$/, "")} clock (Intel driver)`}
+              unit="MHz"
+              endMs={end}
+              windowMs={windowMs}
+              series={series([`gpu.${luid}.clock`], ["Frequency"])}
+            />
+          ))}
+        {gpuLuids(catalog)
+          .filter((luid) => metricById(catalog, `gpu.${luid}.power`))
+          .map((luid) => (
+            <TimeSeries
+              title="GPU power (Intel driver)"
+              unit="W"
+              endMs={end}
+              windowMs={windowMs}
+              series={series([`gpu.${luid}.power`, "power.igpu"], ["Driver energy counter", "RAPL integrated GPU"])}
+            />
+          ))}
         {gpuLuids(catalog).map((luid) => (
           <TimeSeries
             title="GPU memory in use"

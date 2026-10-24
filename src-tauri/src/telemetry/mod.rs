@@ -3,6 +3,8 @@
 //! with the reason instead of being filled in.
 
 #[cfg(windows)]
+pub mod igcl;
+#[cfg(windows)]
 pub mod pdh;
 
 use serde::Serialize;
@@ -174,7 +176,7 @@ fn sampler(state: Shared, mut providers: Vec<Box<dyn Provider>>) {
 pub fn providers(hw: &crate::hardware::HardwareInfo) -> Vec<Box<dyn Provider>> {
     #[cfg(windows)]
     {
-        vec![Box::new(pdh::PdhProvider::new(hw))]
+        vec![Box::new(pdh::PdhProvider::new(hw)), Box::new(igcl::IgclProvider::new(hw))]
     }
     #[cfg(not(windows))]
     {

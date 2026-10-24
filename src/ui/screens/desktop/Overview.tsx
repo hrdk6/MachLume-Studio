@@ -17,7 +17,7 @@ interface Step {
 }
 
 /** Where a new user is on the way to a prediction they can trust, from the app's real state. */
-function GetStarted() {
+function useSetup(): { steps: Step[]; next: Step | undefined } {
   const app = useAppState();
   const profile = nativeProfileOf(app.profiles);
   const sessions = useSavedSessions();
@@ -60,7 +60,12 @@ function GetStarted() {
       action: warm >= MIN_RUNS_FOR_CALIBRATION ? undefined : { label: "Profile another run", href: href("profiler") },
     },
   ];
-  const next = steps.find((s) => !s.done);
+  return { steps, next: steps.find((s) => !s.done) };
+}
+
+/** The setup checklist: first on the page while a step is left, at the end once all are done. */
+function GetStarted(props: { steps: Step[]; next: Step | undefined }) {
+  const { steps, next } = props;
   return (
     <section class="panel" aria-labelledby="start-h">
       <h2 id="start-h">{next ? "Get started" : "Set up"}</h2>
@@ -103,6 +108,7 @@ export function Overview() {
   const throttling = metricsIn(catalog, "thermal")
     .filter((m) => m.id.endsWith(".throttle"))
     .some((m) => (latest(t, m.id) ?? 0) > 0);
+  const setup = useSetup();
   const collector = samples.slice(-20).map((s) => s.collectorUs / 1e3);
   const avgCost = collector.length ? collector.reduce((a, b) => a + b, 0) / collector.length : null;
 
@@ -130,6 +136,7 @@ export function Overview() {
           <p class="small">No new sample for a few intervals. Collection may be paused (Live monitor) or the system is very busy.</p>
         </Notice>
       )}
+      {setup.next && <GetStarted {...setup} />}
 
       <section class="tiles" aria-label="Live summary">
         <Tile
@@ -169,7 +176,9 @@ export function Overview() {
               unit="%"
               sub={
                 <>
-                  busiest engine, {sig(latest(t, `gpu.${luid}.mem.shared`) ?? NaN, 3)} GB shared
+                  busiest engine
+                  {latest(t, `gpu.${luid}.clock`) !== null ? ` at ${sig(latest(t, `gpu.${luid}.clock`)!, 3)} MHz` : ""}, {sig(latest(t, `gpu.${luid}.mem.shared`) ?? NaN, 3)} GB
+                  shared
                   {(latest(t, `gpu.${luid}.mem.dedicated`) ?? 0) > 0.01 ? `, ${sig(latest(t, `gpu.${luid}.mem.dedicated`)!, 3)} GB dedicated` : ""}
                 </>
               }
@@ -217,7 +226,7 @@ export function Overview() {
               const isPerf = hybrid && hw?.cpu.logicalClasses[i] === perf;
               return (
                 <div class={`core${isPerf ? " perf" : ""}`} title={`${m.label}: ${sig(v, 3)}%`}>
-                  <span style={{ height: `${Math.min(100, Math.max(0, v))}%` }} />
+                  <span style={{ transform: `scaleY(${(Math.min(100, Math.max(0, v)) / 100).toFixed(3)})` }} />
                 </div>
               );
             })}
@@ -225,7 +234,7 @@ export function Overview() {
         </section>
       )}
 
-      <GetStarted />
+      {!setup.next && <GetStarted {...setup} />}
 
       <section class="panel" aria-labelledby="next-h">
         <h2 id="next-h">Explore</h2>

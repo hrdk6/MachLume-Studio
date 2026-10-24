@@ -6,9 +6,13 @@ import {
   DEFAULT_CTX,
   fitVerdict,
   gpuStreamGBs,
+  measuredByThreads,
   measuredFor,
+  measuredThreadAdvice,
   memoryNeed,
+  ollamaDefaultThreads,
   predictChat,
+  THREAD_RUN_MAX_PROMPT,
   threadAdvice,
   threadCandidates,
   type Advice,
@@ -125,10 +129,12 @@ export function Models() {
   const totalRam = hw?.memory.totalBytes ?? 0;
   const freeGB = latest(t, "mem.available");
   const freeNow = freeGB !== null ? freeGB * 1e9 : (hw?.memory.availableBytes ?? 0);
-  // The newest engine configuration Ollama logged, from saved runs: its threads and its integrated-GPU note.
+  // The newest engine configuration Ollama logged, from saved runs: its integrated-GPU note. Its own thread
+  // count comes from runs that did not override it.
   const engine = sessions?.map((s) => s.result.engineConfig).find((c) => c?.threads);
   const logical = hw?.cpu.logicalProcessors ?? 1;
-  const currentThreads = engine?.threads ?? (logical <= 4 ? logical : Math.floor(logical / 2));
+  const loggedThreads = sessions ? ollamaDefaultThreads(sessions) : null;
+  const currentThreads = loggedThreads ?? (logical <= 4 ? logical : Math.floor(logical / 2));
   const perfCores = hw && hw.cpu.coreClasses.length > 1 ? hw.cpu.coreClasses[0]!.cores : 0;
 
   const rows: ModelRow[] = (status?.models ?? []).map((m) => {
@@ -143,7 +149,14 @@ export function Models() {
 
   const sweep = app.threadSweep;
   const reference = rows.filter((r) => r.speed && r.fit !== "too big").sort((a, b) => (b.speed!.decodeTps ?? 0) - (a.speed!.decodeTps ?? 0))[0];
-  const threads = sweep && reference?.speed ? threadAdvice(sweep, currentThreads, reference.speed) : null;
+  const sweepAdvice = sweep && reference?.speed ? threadAdvice(sweep, currentThreads, reference.speed) : null;
+  // Whole-model runs at two or more thread counts beat the kernel sweep: the model with the most such runs.
+  const measuredThreads = rows
+    .map((r) => ({ model: r.name, runs: sessions ? measuredByThreads(sessions, r.name) : [] }))
+    .filter((x) => x.runs.length >= 2 && x.runs.some((p) => p.threads === currentThreads))
+    .sort((a, b) => b.runs.reduce((s, p) => s + p.runs, 0) - a.runs.reduce((s, p) => s + p.runs, 0))[0];
+  const measuredAdvice = measuredThreads ? measuredThreadAdvice(measuredThreads.runs, currentThreads, measuredThreads.model) : null;
+  const threads = measuredAdvice ?? sweepAdvice;
   const gpuProfile = app.profiles.find((p) => profileBackend(p) === "webgpu" && p.source === "measured");
   const igpuName = hw?.gpus.find((g) => g.integrated && !g.software)?.name;
   const advice = useMemo(
@@ -154,7 +167,7 @@ export function Models() {
         threads,
         igpu: engine?.igpuDropped && igpuName ? { name: igpuName, gpuGBs: gpuStreamGBs(gpuProfile), cpuGBs: profile ? (profile.ceilings.bwGemvQ4x8 ?? profile.ceilings.bwRead) : null } : null,
       }),
-    [rows.map((r) => `${r.name}:${r.fit}:${r.speed?.decodeTps}:${r.measured.decodeTps}`).join("|"), totalRam, Math.round(freeNow / 1e8), threads?.best.threads, threads?.answerChange, engine?.igpuDropped, gpuProfile?.id, profile?.id],
+    [rows.map((r) => `${r.name}:${r.fit}:${r.speed?.decodeTps}:${r.measured.decodeTps}`).join("|"), totalRam, Math.round(freeNow / 1e8), threads?.best.threads, threads?.answerChange, threads?.basis, engine?.igpuDropped, gpuProfile?.id, profile?.id],
   );
 
   const runSweep = async () => {
@@ -235,10 +248,42 @@ export function Models() {
         <section class="panel" aria-labelledby="threads-h">
           <h2 id="threads-h">Thread count</h2>
           <p class="small">
-            Ollama runs llama.cpp on {currentThreads} of this PC's {logical} logical processors{engine?.threads ? " (from its log)" : " (llama.cpp's default)"}. Measuring
-            llama.cpp's two speed-setting kernels at {threadCandidates(logical, perfCores).join(", ")} threads shows whether another count answers faster. It takes
-            about 20 s at full load.
+            Ollama runs llama.cpp on {currentThreads} of this PC's {logical} logical processors{loggedThreads ? " (from its log)" : " (llama.cpp's default)"}. Measuring
+            llama.cpp's two speed-setting kernels at {threadCandidates(logical, perfCores).join(", ")} threads shows whether another count could answer faster. It
+            takes about 20 s at full load. A whole model gains less than its kernels, so confirm a count by profiling a model at it (the profiler's Threads
+            setting); those runs then decide the advice.
           </p>
+          {measuredThreads && (
+            <div class="table-wrap">
+              <table>
+                <caption>
+                  Your saved runs of {measuredThreads.model}: medians of warm runs with prompts up to {THREAD_RUN_MAX_PROMPT} tokens.
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Threads</th>
+                    <th scope="col">Runs</th>
+                    <th scope="col">Prompt processing</th>
+                    <th scope="col">Generation</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {measuredThreads.runs.map((p) => (
+                    <tr>
+                      <th scope="row">
+                        {p.threads}
+                        {p.threads === currentThreads ? " (Ollama's default)" : ""}
+                        {measuredAdvice?.best.threads === p.threads && p.threads !== currentThreads ? " (fastest)" : ""}
+                      </th>
+                      <td>{p.runs}</td>
+                      <td>{sig(p.prefillTps, 3)} tok/s</td>
+                      <td>{sig(p.decodeTps, 3)} tok/s</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {sweep && (
             <div class="table-wrap">
               <table>
@@ -258,7 +303,7 @@ export function Models() {
                       <th scope="row">
                         {p.threads}
                         {p.threads === currentThreads ? " (now)" : ""}
-                        {threads?.best.threads === p.threads && p.threads !== currentThreads ? " (best)" : ""}
+                        {sweepAdvice?.best.threads === p.threads && p.threads !== currentThreads ? " (best)" : ""}
                       </th>
                       <td>{sig(p.gemm, 3)} GFLOP/s</td>
                       <td>{sig(p.gemv, 3)} GB/s</td>

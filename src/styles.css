@@ -1825,13 +1825,14 @@ details.why .src {
   position: relative;
   overflow: hidden;
 }
+/* The bars step to each sample (twice a second) instead of animating: a 0.4 s height transition per
+   sample re-laid out the page on almost every frame, which cost the whole app about 30% of a core in
+   WebView2; animating a transform still cost 20%. Without animation the Overview costs about 3%. */
 .core-strip .core span {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background: var(--comp);
-  transition: height 0.4s var(--ease-out);
+  transform-origin: bottom;
 }
 .core-strip .core.perf span {
   background: var(--mem);
@@ -1849,11 +1850,6 @@ details.why .src {
   border-radius: 2px;
   margin-right: 6px;
   vertical-align: -1px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .core-strip .core span {
-    transition: none;
-  }
 }
 
 /* ---------- home ---------- */

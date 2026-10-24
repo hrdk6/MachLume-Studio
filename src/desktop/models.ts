@@ -6,7 +6,7 @@
  */
 import type { Ceilings, DeviceProfile } from "../bench/types";
 import { CPU_PREFILL_CHUNK, predictDecode, predictPrefill } from "../model/predict";
-import { calibratedPrediction, type OllamaCalibration } from "./calibration";
+import { calibratedPrediction, COLD_LOAD_MS, type OllamaCalibration, type SavedSession } from "./calibration";
 import type { ModelFacts } from "./native";
 import { archFromFacts } from "./predict";
 
@@ -111,13 +111,46 @@ export interface ThreadSweep {
   points: ThreadPoint[];
 }
 
-export interface ThreadAdvice {
-  current: number;
-  best: ThreadPoint;
-  /** Predicted change against `current` for the reference answer: negative is faster. */
+/** One thread count against the current one, in time (negative is faster). */
+export interface ThreadChange {
+  threads: number;
+  /** The whole CHAT answer, its prompt and its generation. */
   answerChange: number;
   prefillChange: number;
   decodeChange: number;
+}
+
+export interface ThreadAdvice extends ThreadChange {
+  current: number;
+  /** The count that answers CHAT fastest (`threads` above is the same count). */
+  best: { threads: number };
+  /** The count that processes prompts fastest, which matters for long prompts even when CHAT barely changes. */
+  fastestPrompts: ThreadChange;
+  /** "measured": from the user's runs of `model` at each count. "predicted": from the kernel sweep. */
+  basis: "measured" | "predicted";
+  model?: string;
+}
+
+/** CHAT's prompt and generation times at one thread count. */
+interface ThreadOption {
+  threads: number;
+  prefillS: number;
+  decodeS: number;
+}
+
+function compareThreads(options: ThreadOption[], current: number, basis: ThreadAdvice["basis"], model?: string): ThreadAdvice | null {
+  const base = options.find((o) => o.threads === current);
+  if (!base || options.length < 2) return null;
+  const answer = (o: ThreadOption) => o.prefillS + o.decodeS;
+  const against = (o: ThreadOption): ThreadChange => ({
+    threads: o.threads,
+    answerChange: answer(o) / answer(base) - 1,
+    prefillChange: o.prefillS / base.prefillS - 1,
+    decodeChange: o.decodeS / base.decodeS - 1,
+  });
+  const best = options.reduce((a, b) => (answer(b) < answer(a) ? b : a));
+  const prompts = options.reduce((a, b) => (b.prefillS < a.prefillS ? b : a));
+  return { ...against(best), current, best: { threads: best.threads }, fastestPrompts: against(prompts), basis, model };
 }
 
 /**
@@ -126,16 +159,67 @@ export interface ThreadAdvice {
  */
 export function threadAdvice(sweep: ThreadSweep, current: number, at: { ttftS: number; decodeTps: number }, genTokens = CHAT.genTokens): ThreadAdvice | null {
   const base = sweep.points.find((p) => p.threads === current);
-  if (!base || sweep.points.length < 2) return null;
-  const answer = (p: ThreadPoint) => at.ttftS * (base.gemm / p.gemm) + ((genTokens - 1) / at.decodeTps) * (base.gemv / p.gemv);
-  const best = sweep.points.reduce((a, b) => (answer(b) < answer(a) ? b : a));
-  return {
+  if (!base) return null;
+  const decodeS = (genTokens - 1) / at.decodeTps;
+  return compareThreads(
+    sweep.points.map((p) => ({ threads: p.threads, prefillS: at.ttftS * (base.gemm / p.gemm), decodeS: decodeS * (base.gemv / p.gemv) })),
     current,
-    best,
-    answerChange: answer(best) / answer(base) - 1,
-    prefillChange: base.gemm / best.gemm - 1,
-    decodeChange: base.gemv / best.gemv - 1,
-  };
+    "predicted",
+  );
+}
+
+/** One model's speeds in the user's warm saved runs at one llama.cpp thread count (medians). */
+export interface ThreadRun {
+  threads: number;
+  runs: number;
+  prefillTps: number;
+  decodeTps: number;
+}
+
+/** Runs with longer prompts are left out, so every thread count is compared on like runs (attention grows with context). */
+export const THREAD_RUN_MAX_PROMPT = 512;
+
+const median = (v: number[]) => {
+  const s = [...v].sort((a, b) => a - b);
+  const k = s.length >> 1;
+  return s.length % 2 ? s[k]! : (s[k - 1]! + s[k]!) / 2;
+};
+
+/** The thread count a run was forced to, or null when Ollama chose (older runs say so only in their label). */
+export function forcedThreads(s: SavedSession): number | null {
+  if (s.prompt?.numThread) return s.prompt.numThread;
+  const m = s.label.match(/, (\d+) threads$/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Ollama's own thread count: from the newest saved run that did not override it. */
+export function ollamaDefaultThreads(sessions: SavedSession[]): number | null {
+  return sessions.find((s) => forcedThreads(s) === null && s.result.engineConfig?.threads)?.result.engineConfig?.threads ?? null;
+}
+
+/** Warm runs of `model` by thread count; cold starts are left out, as calibration does. */
+export function measuredByThreads(sessions: SavedSession[], model: string): ThreadRun[] {
+  const by = new Map<number, { p: number[]; d: number[] }>();
+  for (const s of sessions) {
+    const e = s.result.engine;
+    const n = s.result.engineConfig?.threads;
+    if (s.result.model !== model || !n || e.loadMs > COLD_LOAD_MS || e.promptTokens > THREAD_RUN_MAX_PROMPT || !(e.prefillTps > 0) || !(e.decodeTps > 0)) continue;
+    const g = by.get(n) ?? { p: [], d: [] };
+    g.p.push(e.prefillTps);
+    g.d.push(e.decodeTps);
+    by.set(n, g);
+  }
+  return [...by].map(([threads, g]) => ({ threads, runs: g.d.length, prefillTps: median(g.p), decodeTps: median(g.d) })).sort((a, b) => a.threads - b.threads);
+}
+
+/** The thread count that answered CHAT fastest in the user's own runs, against `current`. */
+export function measuredThreadAdvice(runs: ThreadRun[], current: number, model: string, w = CHAT): ThreadAdvice | null {
+  return compareThreads(
+    runs.map((r) => ({ threads: r.threads, prefillS: w.promptTokens / r.prefillTps, decodeS: (w.genTokens - 1) / r.decodeTps })),
+    current,
+    "measured",
+    model,
+  );
 }
 
 /** Thread counts worth trying: llama.cpp's default, one per performance core, and every logical processor. */
@@ -221,21 +305,39 @@ export function advise(
       });
   }
   const t = ctx.threads;
+  const change = (x: number) => (Math.abs(x) < 0.02 ? "about the same" : x < 0 ? `${pct(x)} faster` : `${pct(x)} slower`);
+  const where = t?.basis === "measured" ? `In your saved runs of ${t.model}` : "On this PC's measured kernels";
+  const how = (n: number) => `Ollama takes it as the num_thread option (in a chat: /set parameter num_thread ${n}).`;
+  const confirm = t?.basis === "measured" ? "" : " Confirm it with the profiler's Threads setting: a whole model gains less than its kernels when synchronisation and memory set the pace.";
+  const p = t?.fastestPrompts;
   if (t && t.best.threads !== t.current && t.answerChange < -0.05)
     out.push({
       id: "threads",
       kind: "tip",
       title: `Run llama.cpp on ${t.best.threads} threads instead of ${t.current}`,
-      body: `On this PC's measured kernels, ${t.best.threads} threads answer about ${pct(t.answerChange)} faster: prompts ${t.prefillChange < 0 ? `${pct(t.prefillChange)} faster` : `${pct(t.prefillChange)} slower`}, generation ${t.decodeChange < 0 ? `${pct(t.decodeChange)} faster` : `${pct(t.decodeChange)} slower`}. Ollama takes it as the num_thread option (in a chat: /set parameter num_thread ${t.best.threads}). Confirm it with the profiler's Threads setting before relying on it.`,
-      basis: "predicted",
+      body: `${where}, ${t.best.threads} threads ${t.basis === "measured" ? "answered" : "answer"} a ${CHAT.genTokens}-token reply about ${pct(t.answerChange)} faster: prompts ${change(t.prefillChange)}, generation ${change(t.decodeChange)}. ${how(t.best.threads)}${confirm}`,
+      basis: t.basis,
+    });
+  else if (t && p && p.threads !== t.current && p.prefillChange < -0.15)
+    out.push({
+      id: "threads",
+      kind: "tip",
+      title: `For long prompts, run llama.cpp on ${p.threads} threads`,
+      body:
+        `${where}, ${p.threads} threads ${t.basis === "measured" ? "processed" : "process"} prompts about ${pct(p.prefillChange)} faster than Ollama's ${t.current}, and generation is ${change(p.decodeChange)}. ` +
+        `A short chat reply hardly changes (${change(p.answerChange)}), so it pays off when prompts are long: documents, retrieved context, code. ${how(p.threads)}${confirm}`,
+      basis: t.basis,
     });
   else if (t)
     out.push({
       id: "threads",
       kind: "good",
       title: `${t.current} threads, Ollama's default, is already the best choice here`,
-      body: "None of the other thread counts measured would answer meaningfully faster on this PC.",
-      basis: "predicted",
+      body:
+        t.basis === "measured"
+          ? `None of the other thread counts in your saved runs of ${t.model} answered meaningfully faster.`
+          : "None of the other thread counts measured would answer meaningfully faster on this PC.",
+      basis: t.basis,
     });
   const g = ctx.igpu;
   if (g && g.gpuGBs && g.cpuGBs) {

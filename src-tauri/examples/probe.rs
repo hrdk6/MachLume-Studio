@@ -1,6 +1,7 @@
 //! Command-line check of discovery and telemetry, without the UI:
 //!   cargo run --example probe            (hardware, metric catalogue and 6 samples)
 //!   cargo run --example probe -- facts llama3:latest   (model facts from Ollama)
+//!   cargo run --example probe -- igcl     (every Intel GPU sensor item the driver reports, raw)
 
 use roofline_lab_lib::{hardware, telemetry, workload};
 use std::time::Duration;
@@ -16,6 +17,27 @@ fn main() {
         return;
     }
     let hw = hardware::discover();
+    #[cfg(windows)]
+    if args.get(1).map(String::as_str) == Some("igcl") {
+        use telemetry::Provider;
+        let mut p = telemetry::igcl::IgclProvider::new(&hw);
+        for line in p.describe() {
+            println!("{line}");
+        }
+        let t0 = std::time::Instant::now();
+        let mut v = Vec::new();
+        for _ in 0..50 {
+            v.clear();
+            p.sample(&mut v);
+        }
+        println!("one sample: {:.2} ms (mean of 50)", t0.elapsed().as_secs_f64() * 1e3 / 50.0);
+        std::thread::sleep(Duration::from_millis(1000));
+        println!("one second later:");
+        for line in p.describe() {
+            println!("{line}");
+        }
+        return;
+    }
     println!("{}", serde_json::to_string_pretty(&hw).unwrap());
     let state = telemetry::start(telemetry::providers(&hw));
     std::thread::sleep(Duration::from_millis(3200));

@@ -11,6 +11,7 @@ const GROUP_LABEL: Record<string, string> = {
   thermal: "Thermal",
   gpu: "GPU activity",
   "gpu-memory": "GPU memory",
+  "gpu-sensor": "GPU clock and power",
   disk: "Disk",
   network: "Network",
   app: "Roofline Lab itself",

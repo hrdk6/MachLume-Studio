@@ -1,6 +1,7 @@
 // Runs the AI profiler in the running desktop app (see scripts/desktop-smoke.mjs for how to start it
 // with a debug port), saves the session, and writes it out as an evidence file.
 //   node scripts/desktop-profile.mjs --port 9347 --model llama3:latest --bucket 128 --gen 64 --out docs/evidence/desktop-ollama-llama3.json
+// --threads N runs llama.cpp on N threads (Ollama's num_thread); without it Ollama chooses.
 import { chromium } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -14,6 +15,7 @@ const model = arg("model", "");
 const bucket = arg("bucket", "128");
 const gen = arg("gen", "64");
 const cold = arg("cold", "true") === "true";
+const threads = arg("threads", "");
 const out = arg("out", "");
 const shots = arg("shots", "");
 
@@ -31,6 +33,7 @@ await page.getByRole("group", { name: "Prompt length" }).getByRole("button", { n
 await page.getByRole("group", { name: "Tokens to generate" }).getByRole("button", { name: gen, exact: true }).click();
 const box = page.getByLabel(/Cold start/);
 if ((await box.isChecked()) !== cold) await box.click();
+await page.locator("#pthreads").selectOption(threads);
 const t0 = Date.now();
 await page.getByRole("button", { name: "Run and record" }).click();
 await page.getByRole("heading", { name: "What the measurements show" }).or(page.getByText("The run failed")).first().waitFor({ timeout: 900_000 });

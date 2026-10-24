@@ -41,7 +41,8 @@ interface Session {
   result: ProfileResult;
   facts: ModelFacts | null;
   observations: Observation[];
-  prompt: { bucket: number; genTokens: number; coldStart: boolean };
+  /** `numThread` is set when the run overrode Ollama's thread count. */
+  prompt: { bucket: number; genTokens: number; coldStart: boolean; numThread?: number | null };
   /** The roofline prediction made when the run was recorded, and the native profile it used. */
   prediction?: RunPrediction | null;
   predictedWith?: PredictionSource | null;
@@ -363,7 +364,7 @@ export function Profiler() {
         result,
         facts,
         observations,
-        prompt: { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold },
+        prompt: { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold, numThread: threadSel ? Number(threadSel) : null },
         ...predicted,
         calibrated,
       });
@@ -508,8 +509,6 @@ export function Profiler() {
           }}
         />
       )}
-
-
 
       {nativeProfile && calibration && <CalibrationPanel cal={calibration} />}
 

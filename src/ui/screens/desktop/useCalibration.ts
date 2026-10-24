@@ -22,8 +22,8 @@ export async function loadSavedSessions(): Promise<SavedSession[]> {
     metas
       .filter((m) => !cache.has(m.id))
       .map(async (m) => {
-        const s = await native.sessionLoad<{ label?: string; result: ProfileResult; facts?: ModelFacts | null }>(m.id);
-        cache.set(m.id, { id: m.id, label: s.label ?? m.label, createdMs: m.createdMs, result: s.result, facts: s.facts ?? null });
+        const s = await native.sessionLoad<{ label?: string; result: ProfileResult; facts?: ModelFacts | null; prompt?: SavedSession["prompt"] }>(m.id);
+        cache.set(m.id, { id: m.id, label: s.label ?? m.label, createdMs: m.createdMs, result: s.result, facts: s.facts ?? null, prompt: s.prompt });
       }),
   );
   return metas.map((m) => cache.get(m.id)).filter((s): s is SavedSession => Boolean(s));

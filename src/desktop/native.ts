@@ -56,7 +56,7 @@ export interface HardwareInfo {
 export interface MetricInfo {
   id: string;
   label: string;
-  group: "cpu" | "core" | "memory" | "power" | "thermal" | "gpu" | "gpu-memory" | "disk" | "network" | "app";
+  group: "cpu" | "core" | "memory" | "power" | "thermal" | "gpu" | "gpu-memory" | "gpu-sensor" | "disk" | "network" | "app";
   unit: string;
   source: string;
   note: string | null;

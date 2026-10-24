@@ -66,6 +66,8 @@ export interface SavedSession {
   createdMs?: number;
   result: ProfileResult;
   facts: ModelFacts | null;
+  /** The profiler's settings; `numThread` is set when the run overrode Ollama's thread count. */
+  prompt?: { numThread?: number | null };
 }
 
 export interface CalRun {
@@ -123,6 +125,14 @@ export function calibrationRuns(sessions: SavedSession[], profile: DeviceProfile
   for (const s of sessions) {
     if (!s.facts) {
       skipped.push({ id: s.id, label: s.label, reason: "no tensor table was saved with it" });
+      continue;
+    }
+    // A run on another thread count than the ceilings were measured at is a different machine for the
+    // roofline: fitting it would blend two configurations into one scale.
+    const ran = s.result.engineConfig?.threads;
+    const at = profile.ceilings.threads;
+    if (ran && at && ran !== at) {
+      skipped.push({ id: s.id, label: s.label, reason: `it ran llama.cpp on ${ran} threads and the ceilings were measured on ${at}` });
       continue;
     }
     const p = predictRun(s.result, s.facts, profile.ceilings);

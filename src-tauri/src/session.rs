@@ -84,10 +84,14 @@ pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
 pub const MAX_REPORT_BYTES: usize = 32 * 1024 * 1024;
 
 /// A file name made safe: letters, digits, spaces, dots, dashes and underscores, at most 80 of them,
-/// never a path, always ending in ".html".
+/// never a path, always ending in ".html". A model tag's colon becomes a dash ("llama3:latest" reads
+/// "llama3-latest"); any other character becomes a space, and runs of spaces collapse.
 pub fn report_name(name: &str) -> String {
-    let cleaned: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || " ._-".contains(c) { c } else { '-' }).take(80).collect();
-    let stem = cleaned.trim().trim_matches('.').trim_end_matches(".html").trim();
+    let mapped: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else if c == ':' { '-' } else { ' ' }).collect();
+    let cleaned: String = mapped.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
+    let edge = |c: char| c == '.' || c == ' ';
+    let stem = cleaned.trim_matches(edge);
+    let stem = stem.strip_suffix(".html").unwrap_or(stem).trim_matches(edge);
     format!("{}.html", if stem.is_empty() { "Roofline Lab report" } else { stem })
 }
 
@@ -125,8 +129,10 @@ mod tests {
 
     #[test]
     fn report_names_stay_in_the_folder() {
-        assert_eq!(report_name("llama3:latest, 128 tokens"), "llama3-latest- 128 tokens.html");
-        assert_eq!(report_name(r"..\..\Windows\evil"), "-..-Windows-evil.html");
+        assert_eq!(report_name("llama3:latest, 128 tokens"), "llama3-latest 128 tokens.html");
+        assert_eq!(report_name(r"..\..\Windows\evil"), "Windows evil.html");
+        assert_eq!(report_name("../../x"), "x.html");
+        assert_eq!(report_name("C:\\a"), "C- a.html");
         assert_eq!(report_name("report.html"), "report.html");
         assert_eq!(report_name("  "), "Roofline Lab report.html");
         let dir = std::env::temp_dir().join(format!("roofline-reports-test-{}", std::process::id()));

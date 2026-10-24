@@ -347,12 +347,7 @@ impl PdhProvider {
                 b.counters.push(Counter { handle, map: Map::Many { route, combine: Combine::Sum, scale: 1e-9, offset: 0.0 } });
             }
         }
-        b.missing(
-            "GPU clock, temperature and power",
-            "gpu",
-            "Vendor library (Intel IGCL, NVIDIA NVML, AMD SMI)",
-            "Windows counters do not report them; the vendor adapter is planned (PLAN.md milestone 3).",
-        );
+        // GPU clock, temperature and power come from the vendor library instead (igcl.rs).
 
         /* ---------- Disk and network ---------- */
         b.single(r"\PhysicalDisk(_Total)\Disk Read Bytes/sec", "disk.read", "Disk read", "disk", "MB/s", 1e-6, None);

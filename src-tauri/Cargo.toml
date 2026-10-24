@@ -1,6 +1,6 @@
 [package]
 name = "roofline-lab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Roofline Lab Desktop: hardware observability and AI workload profiling"
 authors = ["hrdk6"]
 license = "MIT"
@@ -25,6 +25,7 @@ ureq = { version = "=3.4.2", default-features = false, features = ["json"] }
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.62.2", features = [
   "Win32_Foundation",
+  "Win32_System_LibraryLoader",
   "Win32_System_Performance",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
