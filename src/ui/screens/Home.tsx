@@ -1,7 +1,7 @@
 import { activeProfile, useAppState } from "../../state/store";
 import { useCaps } from "../caps";
+import { sig } from "../format";
 import { href } from "../router";
-import { Notice } from "../components/bits";
 import { RooflineChart } from "../components/RooflineChart";
 import { profileRoofs } from "../roofs";
 import { GpuStateNotice } from "../components/GpuStateNotice";
@@ -13,38 +13,63 @@ export function Home() {
   const lastRun = state.runs[0];
 
   const steps = [
-    { n: 1, title: "Measure", text: "Time compute, memory bandwidth and dispatch overhead on this GPU.", done: profile?.source === "measured", to: "measure" as const },
-    { n: 2, title: "Predict", text: "Turn those ceilings into TTFT and decode speed for a model, before running it.", done: false, to: "predict" as const },
-    { n: 3, title: "Verify", text: "Run a real small model here and compare the prediction with what happened.", done: state.runs.length > 0, to: "verify" as const },
-    { n: 4, title: "Recommend", text: "Pick a model and quantization that fits your memory and speed limits.", done: false, to: "recommend" as const },
+    { n: 1, title: "Measure", text: "Time compute, memory bandwidth and kernel-launch overhead on this GPU.", done: profile?.source === "measured", to: "measure" as const },
+    { n: 2, title: "Predict", text: "Turn those ceilings into time-to-first-token and decode speed, before anything runs.", done: Boolean(profile), to: "predict" as const },
+    { n: 3, title: "Verify", text: "Run a real small model here and see how far off the prediction was, and why.", done: state.runs.length > 0, to: "verify" as const },
+    { n: 4, title: "Recommend", text: "Pick the model and quantization that fit your memory and speed limits.", done: false, to: "recommend" as const },
   ];
+  const next = steps.find((s) => !s.done)?.n;
 
   return (
     <>
-      <div class="hero-plot">
-        <RooflineChart
-          title={profile ? `Roofline of ${profile.label}` : "Empty roofline"}
-          roofs={profile ? profileRoofs(profile) : []}
-          empty="Measure this device to draw its roofline"
-        />
-      </div>
-      <h1 class="hero-title">How fast will an LLM run on this device, and why?</h1>
-      <p class="muted">
-        Roofline Lab measures your GPU from inside the browser, predicts LLM speed from those measurements, then runs a real model to check
-        the prediction. When the prediction is wrong, it shows by how much and the likely reason.
-      </p>
-      {caps && caps.gpu.kind !== "ok" && <GpuStateNotice caps={caps} />}
-      <div class="row" style={{ margin: "18px 0" }}>
-        <a class="btn" href={href("demo")}>
-          Run the full demo
+      <section class="hero">
+        <div class="hero-text">
+          <h1 class="hero-title">How fast will an LLM run on this device, and why?</h1>
+          <p class="lede">
+            Roofline Lab measures your GPU from inside the browser, predicts LLM speed from those measurements, then runs a real model to check the
+            prediction. When the prediction is wrong, it shows by how much and the likely reason.
+          </p>
+          {caps && caps.gpu.kind !== "ok" && <GpuStateNotice caps={caps} />}
+          <div class="row cta-row">
+            <a class="btn" href={href("demo")}>
+              Run the full demo
+            </a>
+            <a class="btn secondary" href={href("measure")}>
+              Measure only
+            </a>
+          </div>
+          <p class="small faint">About two minutes. Downloads about 200 MB of model weights once.</p>
+        </div>
+        <div class="hero-plot">
+          <RooflineChart
+            title={profile ? `Roofline of ${profile.label}` : "Empty roofline"}
+            caption={profile ? profile.label : "No signal"}
+            roofs={profile ? profileRoofs(profile) : []}
+            empty="This screen draws your GPU's roofline"
+            emptyAction={
+              caps?.gpu.kind === "ok" ? (
+                <a class="btn small" href={href("measure")}>
+                  Measure this GPU
+                </a>
+              ) : undefined
+            }
+          />
+        </div>
+      </section>
+
+      {lastRun && (
+        <a class="last-run" href={href("verify")}>
+          <span class="led" data-state="ok" aria-hidden="true" />
+          <span>
+            Last run: <b>{lastRun.engineModelId}</b> decoded at <b>{sig(lastRun.decodeTps.median)} tok/s</b>; the model predicted{" "}
+            {sig(lastRun.predicted.decodeTps)}.
+          </span>
         </a>
-        <a class="btn secondary" href={href("measure")}>
-          Measure only
-        </a>
-      </div>
+      )}
+
       <ol class="pipeline" aria-label="The four steps">
         {steps.map((s) => (
-          <li class={s.done ? "done" : ""}>
+          <li class={s.done ? "done" : ""} aria-current={s.n === next ? "step" : undefined}>
             <span class="n" aria-hidden="true">
               {s.n}
             </span>
@@ -52,22 +77,14 @@ export function Home() {
               <a href={href(s.to)}>
                 <b>{s.title}</b>
               </a>
-              {s.done && <span class="tag ok" style={{ marginLeft: 8 }}>done</span>}
+              {s.done && <span class="sr-only"> (done)</span>}
               <div class="muted small">{s.text}</div>
             </div>
           </li>
         ))}
       </ol>
-      {lastRun && (
-        <Notice kind="info" title="Last verified run">
-          <p class="small">
-            {lastRun.engineModelId}, prompt {lastRun.promptTokens} tokens. See <a href={href("verify")}>Verify</a> for predicted vs measured.
-          </p>
-        </Notice>
-      )}
       <p class="small muted">
-        The demo downloads about 200 MB of model weights once (cached afterwards) and keeps the GPU busy for roughly a minute. Everything stays
-        on this device unless you choose to share results with the fleet. <a href={href("about")}>Methodology and privacy</a>.
+        Everything stays on this device unless you choose to share results with the fleet. <a href={href("about")}>Methodology and privacy</a>.
       </p>
     </>
   );

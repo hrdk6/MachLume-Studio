@@ -1,4 +1,4 @@
-import type { Ceilings, DeviceProfile } from "../bench/types";
+import type { BenchResult, Ceilings, DeviceProfile } from "../bench/types";
 import type { Roof } from "./components/RooflineChart";
 
 /**
@@ -19,4 +19,28 @@ export function ceilingRoofs(c: Ceilings, precision: "f16" | "f32" = c.gemmF16 ?
 
 export function profileRoofs(p: DeviceProfile): Roof[] {
   return ceilingRoofs(p.ceilings);
+}
+
+/**
+ * Roofs from the results measured so far, so the roofline builds itself during a run: the FMA
+ * peak appears first, the matmul roof rises as larger GEMMs finish, the slope appears with the
+ * bandwidth tests.
+ */
+export function liveRoofs(results: BenchResult[]): Roof[] {
+  const ok = results.filter((r) => r.status === "ok" && r.stat);
+  const val = (id: string) => ok.find((r) => r.id === id)?.stat!.median;
+  const best = (prefix: string) => {
+    const v = ok.filter((r) => r.id.startsWith(prefix)).map((r) => r.stat!.median);
+    return v.length ? Math.max(...v) : undefined;
+  };
+  const roofs: Roof[] = [];
+  const gemm = best("gemm-f16-") ?? best("gemm-f32-");
+  const peak = val("fma-f16") ?? val("fma-f32");
+  if (gemm) roofs.push({ id: "gemm", label: "GEMM", kind: "compute", value: gemm });
+  if (peak) roofs.push({ id: "peak", label: "FMA peak", kind: "compute", value: peak, ghost: Boolean(gemm) });
+  const read = val("read");
+  const gemv = val("gemv-f16") ?? val("gemv-f32");
+  if (read) roofs.push({ id: "read", label: "Stream read", kind: "memory", value: read });
+  if (gemv) roofs.push({ id: "gemv", label: "GEMV", kind: "memory", value: gemv, ghost: Boolean(read) });
+  return roofs;
 }

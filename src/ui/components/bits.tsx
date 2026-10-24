@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useId, useState } from "preact/hooks";
+import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Stat } from "../../bench/types";
 import { sig } from "../format";
 
@@ -60,6 +60,42 @@ export function Notice(props: { kind?: "bad" | "warn" | "ok" | "info"; title?: s
   );
 }
 
+const prefersReducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * A number that moves to its new value like a meter needle settling (ease-out, ~0.7 s).
+ * From zero on first render when `fromZero`, otherwise only when the value changes.
+ */
+export function useSettled(target: number | null | undefined, fromZero = false): { value: number | null | undefined; settling: boolean } {
+  const ok = target != null && Number.isFinite(target);
+  const [shown, setShown] = useState<number | null | undefined>(fromZero && ok && !prefersReducedMotion() ? 0 : target);
+  const [settling, setSettling] = useState(false);
+  const current = useRef<number | null | undefined>(shown);
+  useEffect(() => {
+    const from = current.current;
+    if (!ok || from == null || !Number.isFinite(from) || from === target || prefersReducedMotion()) {
+      current.current = target;
+      setShown(target);
+      return;
+    }
+    const t0 = performance.now();
+    const duration = 700;
+    let raf = 0;
+    setSettling(true);
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / duration);
+      const v = from + (target! - from) * (1 - (1 - k) ** 3);
+      current.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else setSettling(false);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return { value: shown, settling };
+}
+
 export function Readout(props: {
   label: string;
   value: number | null | undefined;
@@ -69,16 +105,20 @@ export function Readout(props: {
   tip?: ComponentChildren;
   digits?: number;
   note?: string;
+  /** Count up from zero on first render (fresh measurements). */
+  settle?: boolean;
 }) {
   const { stat } = props;
+  const { value, settling } = useSettled(props.value, props.settle);
   return (
-    <div class={`readout ${props.kind ?? ""}`}>
+    <div class={`readout ${props.kind ?? ""} ${settling ? "settling" : ""}`}>
       <div class="label">
         {props.label}
         {props.tip && <Tip label={props.label}>{props.tip}</Tip>}
       </div>
-      <div class="value">
-        {props.value == null || !Number.isFinite(props.value) ? "–" : sig(props.value, props.digits ?? 3)}
+      <div class="value" aria-live="off">
+        <span class="sr-only">{props.value == null || !Number.isFinite(props.value) ? "not available" : sig(props.value, props.digits ?? 3)}</span>
+        <span aria-hidden="true">{value == null || !Number.isFinite(value) ? "–" : sig(value, props.digits ?? 3)}</span>
         <span class="unit">{props.unit}</span>
       </div>
       {stat && (

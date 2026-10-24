@@ -40,6 +40,7 @@ function MeasuredBreakdown(props: { a: RunErrors }) {
   const scale = Math.max(d.measuredS, d.roofS + d.overheadAssumedS);
   return (
     <div style={{ marginTop: 10 }}>
+      <div class="screen">
       <StackedBar title="Predicted time per decoded token" segments={predicted} scaleTo={scale} />
       <StackedBar title="Measured time per decoded token" segments={measured} scaleTo={scale} />
       <div class="legend">
@@ -73,6 +74,7 @@ function MeasuredBreakdown(props: { a: RunErrors }) {
         ) : (
           <span>No kernel profile on this device (needs timestamp-query); waiting and CPU time are from call instrumentation.</span>
         )}
+      </div>
       </div>
       {d.categories && (
         <div class="table-wrap" style={{ marginTop: 6 }}>

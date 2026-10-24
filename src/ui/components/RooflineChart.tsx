@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useId, useState } from "preact/hooks";
 import { sig } from "../format";
 
@@ -38,9 +39,14 @@ function decadeRange(lo: number, hi: number): [number, number] {
   return [Math.floor(Math.log10(lo)), Math.ceil(Math.log10(hi))];
 }
 
+/** Remount key: a new value replays the draw-in, an unchanged one keeps the drawn line. */
+const roofKey = (r: Roof) => `${r.kind}-${r.id}-${r.value.toPrecision(3)}`;
+
 /**
- * Log-log roofline on "graph paper": decades are major gridlines, 2..9 are minor lines.
+ * Log-log roofline on a display screen: decades are major gridlines, 2..9 are minor lines.
  * The active roof is min(compute roof, bandwidth x intensity) using the first non-ghost roof of each kind.
+ * It draws itself in order (bandwidth slope, compute roof from the ridge, references, ridge, points);
+ * points glide to new positions when the inputs change.
  */
 export function RooflineChart(props: {
   roofs: Roof[];
@@ -49,6 +55,12 @@ export function RooflineChart(props: {
   /** Show the ridge point of the active roofs. */
   showRidge?: boolean;
   empty?: string;
+  /** Shown inside the empty screen, under the message (e.g. a button). */
+  emptyAction?: ComponentChildren;
+  /** Small caption at the top of the screen. */
+  caption?: string;
+  /** A measurement is in progress: show the sweep and a live indicator. */
+  live?: boolean;
 }) {
   const { roofs } = props;
   const points = props.points ?? [];
@@ -59,6 +71,7 @@ export function RooflineChart(props: {
   const activeC = compute.find((r) => !r.ghost) ?? compute[0];
   const activeM = memory.find((r) => !r.ghost) ?? memory[0];
   const hasRoof = Boolean(activeC && activeM);
+  const nothing = compute.length === 0 && memory.length === 0;
 
   // Axis ranges: wide enough for roofs and every point, in whole decades.
   const xs = [0.1, 1000, ...points.map((p) => p.x)].filter((v) => v > 0);
@@ -109,10 +122,32 @@ export function RooflineChart(props: {
   const focused = points.find((p) => p.id === focus);
 
   return (
-    <figure style={{ margin: 0 }}>
+    <figure class="screen">
+      {(props.caption || props.live) && (
+        <div class="screen-caption">
+          <span>{props.caption}</span>
+          {props.live && (
+            <span class="row" style={{ gap: 6 }}>
+              <span class="led" data-state="live" aria-hidden="true" />
+              measuring
+            </span>
+          )}
+        </div>
+      )}
+      {(props.live || nothing) && <div class="sweep" aria-hidden="true" />}
+      {nothing && !props.live && (
+        <div class="screen-empty">
+          <div>
+            <p>{props.empty ?? "Measure this device to draw its roofline"}</p>
+            {props.emptyAction}
+          </div>
+        </div>
+      )}
       <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={titleId}>
         <title id={titleId}>{`${props.title}. ${desc}`}</title>
-        <g aria-hidden="true">{grid}</g>
+        <g aria-hidden="true" style={{ opacity: nothing ? 0.5 : 1, transition: "opacity 0.6s" }}>
+          {grid}
+        </g>
         <g aria-hidden="true">
           {Array.from({ length: x1 - x0 + 1 }, (_, i) => x0 + i).map((d) => (
             <text x={sx(10 ** d)} y={M.t + ph + 14} text-anchor="middle">
@@ -132,31 +167,51 @@ export function RooflineChart(props: {
           </text>
         </g>
         <g aria-hidden="true">
-          {memory.map((r) => (
-            <path class={`roof-mem ${r.ghost ? "roof-ghost" : ""}`} d={slope(r, r === activeM && activeC ? ridgeX : undefined)} />
-          ))}
-          {compute.map((r) => (
-            <path class={`roof-comp ${r.ghost ? "roof-ghost" : ""}`} d={flat(r, r === activeC && activeM ? ridgeX : undefined)} />
-          ))}
-          {!hasRoof && (
-            <text x={M.l + pw / 2} y={M.t + ph / 2} text-anchor="middle" class="axis-title">
-              {props.empty ?? "Measure this device to draw its roofline"}
-            </text>
-          )}
+          {/* references first, fading in once the active lines are drawn */}
+          {memory
+            .filter((r) => r.ghost)
+            .map((r) => (
+              <path key={roofKey(r)} class="roof-mem roof-ghost fade-in" style={{ animationDelay: "1s" }} d={slope(r)} />
+            ))}
+          {compute
+            .filter((r) => r.ghost)
+            .map((r) => (
+              <path key={roofKey(r)} class="roof-comp roof-ghost fade-in" style={{ animationDelay: "1s" }} d={flat(r)} />
+            ))}
+          {memory
+            .filter((r) => !r.ghost)
+            .map((r) => (
+              <path key={roofKey(r)} class="roof-mem draw" pathLength={1} d={slope(r, r === activeM && activeC ? ridgeX : undefined)} />
+            ))}
+          {compute
+            .filter((r) => !r.ghost)
+            .map((r) => (
+              <path
+                key={roofKey(r)}
+                class="roof-comp draw"
+                pathLength={1}
+                style={{ animationDelay: activeM ? "0.55s" : "0s" }}
+                d={flat(r, r === activeC && activeM ? ridgeX : undefined)}
+              />
+            ))}
           {hasRoof && props.showRidge !== false && (
-            <g>
-              <circle class="ridge" cx={sx(ridgeX)} cy={sy(activeC!.value)} r={4.5} />
-              <text class="pt-label" x={sx(ridgeX) + 7} y={sy(activeC!.value) + 15}>
+            <g key={`ridge-${ridgeX.toPrecision(3)}`}>
+              <circle class="ridge-ping" cx={sx(ridgeX)} cy={sy(activeC!.value)} r={5} style={{ animationDelay: "1.15s" }} />
+              <circle class="ridge pop" cx={sx(ridgeX)} cy={sy(activeC!.value)} r={4.5} style={{ animationDelay: "1.05s" }} />
+              <text class="pt-label fade-in" style={{ animationDelay: "1.2s" }} x={sx(ridgeX) + 7} y={sy(activeC!.value) + 15}>
                 ridge {sig(ridgeX, 2)}
               </text>
             </g>
           )}
         </g>
-        {points.map((p) => {
+        {points.map((p, i) => {
           const cx = sx(Math.min(Math.max(p.x, 10 ** x0), 10 ** x1));
           const cy = sy(clipY(p.y));
           return (
             <g
+              key={p.id}
+              class="pt"
+              style={{ transform: `translate(${cx}px, ${cy}px)` }}
               tabIndex={0}
               role="img"
               aria-label={`${p.kind === "meas" ? "Measured" : "Predicted"} ${p.label}: ${sig(p.x)} FLOP per byte, ${sig(p.y)} GFLOP/s${p.bound ? `, ${p.bound}-bound` : ""}`}
@@ -164,13 +219,11 @@ export function RooflineChart(props: {
               onBlur={() => setFocus(null)}
               onClick={() => setFocus(focus === p.id ? null : p.id)}
             >
-              {p.kind === "meas" ? (
-                <rect class="pt-meas" x={cx - 4.5} y={cy - 4.5} width={9} height={9} transform={`rotate(45 ${cx} ${cy})`} />
-              ) : (
-                <circle class="pt-pred" cx={cx} cy={cy} r={4.5} />
-              )}
-              <circle cx={cx} cy={cy} r={14} fill="transparent" />
-              {focus === p.id && <circle class="focus-ring" cx={cx} cy={cy} r={9} />}
+              <g class="pop" style={{ animationDelay: `${1.2 + i * 0.06}s` }}>
+                {p.kind === "meas" ? <rect class="pt-meas" x={-4.5} y={-4.5} width={9} height={9} transform="rotate(45)" /> : <circle class="pt-pred" r={4.5} />}
+              </g>
+              <circle r={14} fill="transparent" />
+              {focus === p.id && <circle class="focus-ring" r={9} />}
             </g>
           );
         })}
@@ -180,22 +233,24 @@ export function RooflineChart(props: {
           </text>
         )}
       </svg>
-      <figcaption class="legend">
-        {compute.map((r) => (
-          <span>
-            <span class="sw" style={{ background: "var(--comp)", opacity: r.ghost ? 0.55 : 1 }} />
-            {r.label} {sig(r.value)} GFLOP/s
-          </span>
-        ))}
-        {memory.map((r) => (
-          <span>
-            <span class="sw" style={{ background: "var(--mem)", opacity: r.ghost ? 0.55 : 1 }} />
-            {r.label} {sig(r.value)} GB/s
-          </span>
-        ))}
-        {points.some((p) => p.kind === "pred") && <span>○ predicted</span>}
-        {points.some((p) => p.kind === "meas") && <span>◆ measured</span>}
-      </figcaption>
+      {!nothing && (
+        <figcaption class="legend">
+          {compute.map((r) => (
+            <span>
+              <span class="sw" style={{ background: "var(--comp)", color: "var(--comp)", opacity: r.ghost ? 0.55 : 1 }} />
+              {r.label} {sig(r.value)} GFLOP/s
+            </span>
+          ))}
+          {memory.map((r) => (
+            <span>
+              <span class="sw" style={{ background: "var(--mem)", color: "var(--mem)", opacity: r.ghost ? 0.55 : 1 }} />
+              {r.label} {sig(r.value)} GB/s
+            </span>
+          ))}
+          {points.some((p) => p.kind === "pred") && <span>○ predicted</span>}
+          {points.some((p) => p.kind === "meas") && <span>◆ measured</span>}
+        </figcaption>
+      )}
     </figure>
   );
 }

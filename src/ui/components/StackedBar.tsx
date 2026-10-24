@@ -32,10 +32,10 @@ export function StackedBar(props: { title: string; segments: Segment[]; scaleTo?
         <text x="0" y="11" class="bar-label">
           {props.title}: {dur(sum)}
         </text>
-        {segs.map((s) => {
+        {segs.map((s, i) => {
           const w = Math.max(0.5, (s.value / total) * W - gap);
           const r = (
-            <rect x={x} y={18} width={w} height={18} rx={2} style={{ fill: s.color ?? FILL[s.kind] }}>
+            <rect class="bar-grow" x={x} y={18} width={w} height={18} rx={2} style={{ fill: s.color ?? FILL[s.kind], animationDelay: `${0.15 + i * 0.09}s` }}>
               <title>{`${s.label}: ${dur(s.value)} (${((s.value / sum) * 100).toFixed(0)}%)`}</title>
             </rect>
           );

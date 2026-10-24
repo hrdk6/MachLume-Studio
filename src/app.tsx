@@ -98,6 +98,7 @@ export function App() {
           {NAV.map((n) => (
             <li>
               <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
+                {n.step && <span class="led nav-led" data-state={done[n.route] ? "ok" : undefined} aria-hidden="true" />}
                 <span class={`step ${done[n.route] ? "done" : ""}`} aria-hidden="true">
                   {n.step ?? (
                     <svg width="20" height="20" viewBox="0 0 20 20">
@@ -114,14 +115,17 @@ export function App() {
         </ul>
       </nav>
       <main id="main" tabIndex={-1}>
-        {route === "home" && <Home />}
-        {route === "measure" && <Measure />}
-        {route === "predict" && <Predict />}
-        {route === "verify" && <Verify />}
-        {route === "recommend" && <Recommend />}
-        {route === "fleet" && <Fleet />}
-        {route === "about" && <About />}
-        {route === "demo" && <Demo autostart={params.get("start") === "1"} />}
+        {/* keyed on the route so each screen change gets exactly one entrance */}
+        <div class="route" key={route}>
+          {route === "home" && <Home />}
+          {route === "measure" && <Measure />}
+          {route === "predict" && <Predict />}
+          {route === "verify" && <Verify />}
+          {route === "recommend" && <Recommend />}
+          {route === "fleet" && <Fleet />}
+          {route === "about" && <About />}
+          {route === "demo" && <Demo autostart={params.get("start") === "1"} />}
+        </div>
       </main>
     </div>
   );

@@ -23,7 +23,7 @@ export function PredVsMeas(props: { runs: VerifiedRun[] }) {
   for (let d = Math.log10(lo); d <= Math.log10(hi) + 1e-9; d++) decades.push(10 ** d);
   const lbl = (v: number) => (v >= 1 ? `${v}s` : `${sig(v * 1e3)}ms`);
   return (
-    <figure style={{ margin: 0 }}>
+    <figure class="screen">
       <svg class="chart" viewBox={`0 0 ${W} ${W}`} role="img" aria-label={`Predicted versus measured for ${props.runs.length} runs; points on the diagonal are exact predictions.`}>
         {decades.map((d) => (
           <g>
@@ -44,8 +44,8 @@ export function PredVsMeas(props: { runs: VerifiedRun[] }) {
         <text class="axis-title" transform={`translate(10 ${(W - M) / 2}) rotate(-90)`} text-anchor="middle">
           predicted (pure)
         </text>
-        {pts.map((p) => (
-          <g tabIndex={0} role="img" aria-label={`${p.label}: predicted ${sig(p.pred * 1e3)} ms, measured ${sig(p.meas * 1e3)} ms`}>
+        {pts.map((p, i) => (
+          <g class="pop" style={{ animationDelay: `${0.2 + Math.min(i, 20) * 0.05}s` }} tabIndex={0} role="img" aria-label={`${p.label}: predicted ${sig(p.pred * 1e3)} ms, measured ${sig(p.meas * 1e3)} ms`}>
             {p.kind === "ttft" ? (
               <rect x={s(p.meas) - 4} y={ys(p.pred) - 4} width={8} height={8} style={{ fill: "var(--comp)" }} />
             ) : (

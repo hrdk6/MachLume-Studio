@@ -49,7 +49,7 @@ export function ParetoChart(props: { cands: Candidate[]; x: Axis; y: Axis; front
   const focused = pts.find((p) => p.c.key === focus);
   const better = (a: Axis) => (BETTER_HIGH[a] ? "higher is better" : "lower is better");
   return (
-    <figure style={{ margin: 0 }}>
+    <figure class="screen">
       <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Trade-off chart: ${AXIS_LABEL[props.x]} (${better(props.x)}) against ${AXIS_LABEL[props.y]} (${better(props.y)}); ${props.front.size} configurations on the frontier.`}>
         {ticks(x0, x1, logX).map((t) => (
           <g>
@@ -73,7 +73,7 @@ export function ParetoChart(props: { cands: Candidate[]; x: Axis; y: Axis; front
         <text class="axis-title" transform={`translate(11 ${(H - M.b) / 2}) rotate(-90)`} text-anchor="middle">
           {AXIS_LABEL[props.y]}
         </text>
-        {pts.map((p) => {
+        {pts.map((p, i) => {
           const onFront = props.front.has(p.c.key);
           const passes = p.c.rejects.length === 0;
           return (
@@ -84,13 +84,20 @@ export function ParetoChart(props: { cands: Candidate[]; x: Axis; y: Axis; front
               onFocus={() => setFocus(p.c.key)}
               onBlur={() => setFocus(null)}
               onClick={() => setFocus(focus === p.c.key ? null : p.c.key)}
-              style={{ opacity: passes ? 1 : 0.28 }}
+              style={{ opacity: passes ? 1 : 0.3 }}
             >
               <circle
+                class="pop"
                 cx={sx(p.x)}
                 cy={sy(p.y)}
                 r={onFront ? 5 : 4}
-                style={{ fill: onFront ? "var(--meas)" : "var(--panel)", stroke: onFront ? "var(--meas)" : "var(--ink-2)", strokeWidth: 1.5 }}
+                style={{
+                  fill: onFront ? "var(--meas)" : "var(--panel)",
+                  stroke: onFront ? "var(--meas)" : "var(--ink-2)",
+                  strokeWidth: 1.5,
+                  filter: onFront ? "drop-shadow(0 0 4px var(--meas))" : undefined,
+                  animationDelay: `${0.1 + Math.min(i, 40) * 0.02}s`,
+                }}
               />
               <circle cx={sx(p.x)} cy={sy(p.y)} r={12} fill="transparent" />
             </g>

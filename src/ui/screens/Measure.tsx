@@ -4,7 +4,7 @@ import { activeProfile, setState, useAppState } from "../../state/store";
 import { useCaps } from "../caps";
 import { sig } from "../format";
 import { href } from "../router";
-import { profileRoofs } from "../roofs";
+import { liveRoofs, profileRoofs } from "../roofs";
 import { runMeasurement, type MeasureOutcome } from "../measureRun";
 import { Field, Notice, NumberInput, Readout, Why } from "../components/bits";
 import { GpuStateNotice } from "../components/GpuStateNotice";
@@ -66,7 +66,7 @@ export function BenchTable(props: { results: BenchResult[] }) {
   );
 }
 
-export function ProfileResults(props: { profile: DeviceProfile }) {
+export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean }) {
   const { profile: p } = props;
   const c = p.ceilings;
   const s = p.stats ?? {};
@@ -81,36 +81,9 @@ export function ProfileResults(props: { profile: DeviceProfile }) {
           </p>
         </Notice>
       )}
-      <section class="panel" aria-labelledby="ceil-h">
-        <h2 id="ceil-h">Ceilings {p.source === "measured" ? "measured on this device" : p.source === "manual" ? "(manual)" : "(fleet median)"}</h2>
-        <h3 class="small muted">Compute</h3>
-        <div class="readouts">
-          <Readout kind="comp" label="Matmul, f32" value={c.gemmF32} unit="GFLOP/s" stat={s.gemmF32} tip="Best tiled GEMM: what a well-written matrix multiply achieves. Prefill runs at about this rate once it is compute-bound." />
-          <Readout kind="comp" label="Matmul, f16" value={c.gemmF16} unit="GFLOP/s" stat={s.gemmF16} note={c.gemmF16 ? undefined : "not available"} />
-          <Readout kind="comp" label="FMA peak, f32" value={c.peakF32} unit="GFLOP/s" stat={s.peakF32} tip="Register-only multiply-adds, no memory traffic: the classic roofline peak. Real kernels stay below it." />
-          <Readout kind="comp" label="FMA peak, f16" value={c.peakF16} unit="GFLOP/s" stat={s.peakF16} note={c.peakF16 ? undefined : "not available"} />
-        </div>
-        <h3 class="small muted" style={{ marginTop: 14 }}>
-          Memory
-        </h3>
-        <div class="readouts">
-          <Readout kind="mem" label="Stream read" value={c.bwRead} unit="GB/s" stat={s.bwRead} tip="Reading a buffer much larger than any cache: the slope of the roofline." />
-          <Readout kind="mem" label="Stream copy" value={c.bwCopy} unit="GB/s" stat={s.bwCopy} tip="Read + write, counted as 2 bytes moved per byte copied." />
-          <Readout kind="mem" label="GEMV f32" value={c.bwGemvF32} unit="GB/s" stat={s.bwGemvF32} tip="Matrix times vector: the shape of every decode step. This bandwidth sets decode speed." />
-          <Readout kind="mem" label="GEMV f16" value={c.bwGemvF16} unit="GB/s" stat={s.bwGemvF16} note={c.bwGemvF16 ? undefined : "not available"} />
-          <Readout kind="mem" label="GEMV 4-bit" value={c.bwGemvQ4} unit="GB/s" stat={s.bwGemvQ4} tip="Packed 4-bit weights plus scales, unpacked on the fly. If this is below GEMV f16, dequantization costs time." />
-        </div>
-        <h3 class="small muted" style={{ marginTop: 14 }}>
-          Overhead
-        </h3>
-        <div class="readouts">
-          <Readout label="Per dispatch" value={c.dispatchUs} unit="µs" tip="Extra time for each GPU kernel launch. Decode launches hundreds of small kernels per token, so this adds up." />
-          <Readout label="Readback round trip" value={c.syncUs} unit="µs" stat={s.syncUs} tip="Submit, wait for the GPU, map the result: paid once per token when logits come back to the CPU." />
-        </div>
-      </section>
-      <section class="panel" aria-labelledby="roof-h">
-        <h2 id="roof-h">Roofline</h2>
-        <RooflineChart title={`Roofline of ${p.label}`} roofs={profileRoofs(p)} />
+      <section aria-labelledby="roof-h" style={{ marginBottom: 18 }}>
+        <h2 id="roof-h" class="sr-only">Roofline</h2>
+        <RooflineChart title={`Roofline of ${p.label}`} caption={p.label} roofs={profileRoofs(p)} />
         <p class="small muted" style={{ marginTop: 8 }}>
           Ridge point: <b class="num">{sig(ridgeGemm, 2)} FLOP/byte</b>. Work below this intensity is limited by memory bandwidth; above it, by arithmetic.
         </p>
@@ -122,6 +95,33 @@ export function ProfileResults(props: { profile: DeviceProfile }) {
             ceilings.
           </p>
         </Why>
+      </section>
+      <section class="panel" aria-labelledby="ceil-h">
+        <h2 id="ceil-h">Ceilings {p.source === "measured" ? "measured on this device" : p.source === "manual" ? "(manual)" : "(fleet median)"}</h2>
+        <h3 class="small muted">Compute</h3>
+        <div class="readouts">
+          <Readout settle={props.settle} kind="comp" label="Matmul, f32" value={c.gemmF32} unit="GFLOP/s" stat={s.gemmF32} tip="Best tiled GEMM: what a well-written matrix multiply achieves. Prefill runs at about this rate once it is compute-bound." />
+          <Readout settle={props.settle} kind="comp" label="Matmul, f16" value={c.gemmF16} unit="GFLOP/s" stat={s.gemmF16} note={c.gemmF16 ? undefined : "not available"} />
+          <Readout settle={props.settle} kind="comp" label="FMA peak, f32" value={c.peakF32} unit="GFLOP/s" stat={s.peakF32} tip="Register-only multiply-adds, no memory traffic: the classic roofline peak. Real kernels stay below it." />
+          <Readout settle={props.settle} kind="comp" label="FMA peak, f16" value={c.peakF16} unit="GFLOP/s" stat={s.peakF16} note={c.peakF16 ? undefined : "not available"} />
+        </div>
+        <h3 class="small muted" style={{ marginTop: 14 }}>
+          Memory
+        </h3>
+        <div class="readouts">
+          <Readout settle={props.settle} kind="mem" label="Stream read" value={c.bwRead} unit="GB/s" stat={s.bwRead} tip="Reading a buffer much larger than any cache: the slope of the roofline." />
+          <Readout settle={props.settle} kind="mem" label="Stream copy" value={c.bwCopy} unit="GB/s" stat={s.bwCopy} tip="Read + write, counted as 2 bytes moved per byte copied." />
+          <Readout settle={props.settle} kind="mem" label="GEMV f32" value={c.bwGemvF32} unit="GB/s" stat={s.bwGemvF32} tip="Matrix times vector: the shape of every decode step. This bandwidth sets decode speed." />
+          <Readout settle={props.settle} kind="mem" label="GEMV f16" value={c.bwGemvF16} unit="GB/s" stat={s.bwGemvF16} note={c.bwGemvF16 ? undefined : "not available"} />
+          <Readout settle={props.settle} kind="mem" label="GEMV 4-bit" value={c.bwGemvQ4} unit="GB/s" stat={s.bwGemvQ4} tip="Packed 4-bit weights plus scales, unpacked on the fly. If this is below GEMV f16, dequantization costs time." />
+        </div>
+        <h3 class="small muted" style={{ marginTop: 14 }}>
+          Overhead
+        </h3>
+        <div class="readouts">
+          <Readout settle={props.settle} label="Per dispatch" value={c.dispatchUs} unit="µs" tip="Extra time for each GPU kernel launch. Decode launches hundreds of small kernels per token, so this adds up." />
+          <Readout settle={props.settle} label="Readback round trip" value={c.syncUs} unit="µs" stat={s.syncUs} tip="Submit, wait for the GPU, map the result: paid once per token when logits come back to the CPU." />
+        </div>
       </section>
     </>
   );
@@ -197,13 +197,11 @@ export function Measure() {
 
       {running && (
         <section class="panel" aria-live="polite" aria-labelledby="prog-h">
-          <h2 id="prog-h">Measuring…</h2>
+          <h2 id="prog-h">Measuring</h2>
+          <RooflineChart title="Roofline being measured" caption={label} roofs={liveRoofs(live)} live />
           <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} aria-label="Benchmark progress">
             <span style={{ width: `${Math.round(fraction * 100)}%` }} />
           </div>
-          <p class="small" style={{ marginTop: 8 }}>
-            {label}
-          </p>
           <ol class="log">
             {live.map((r) => (
               <li>
@@ -242,7 +240,7 @@ export function Measure() {
         </Notice>
       )}
 
-      {shown && <ProfileResults profile={shown} />}
+      {shown && <ProfileResults profile={shown} settle={Boolean(outcome?.profile)} />}
 
       {results.length > 0 && !running && (
         <section class="panel" aria-labelledby="all-h">
@@ -268,37 +266,42 @@ export function Measure() {
       )}
 
       {caps && (
-        <section class="panel" aria-labelledby="adapter-h">
-          <h2 id="adapter-h">What the browser reports</h2>
-          <p class="small muted">Adapter strings are best effort; browsers may leave them empty on purpose.</p>
-          <div class="table-wrap">
-            <table>
-              <tbody>
-                {(
-                  [
-                    ["Browser", `${caps.env.browser} ${caps.env.browserMajor ?? ""}`],
-                    ["OS", caps.env.os + (caps.env.mobile ? " (mobile)" : "")],
-                    ["GPU vendor", caps.env.gpuVendor || "(not exposed)"],
-                    ["GPU architecture", caps.env.gpuArchitecture || "(not exposed)"],
-                    ["GPU device", caps.env.gpuDevice || "(not exposed)"],
-                    ["Description", caps.env.gpuDescription || "(not exposed)"],
-                    ["Fallback adapter", caps.env.isFallbackAdapter ? "yes (software)" : "no"],
-                    ["Device memory hint", caps.env.deviceMemoryGB ? `${caps.env.deviceMemoryGB} GB (capped by the browser)` : "(not exposed)"],
-                    ["Features", caps.env.features.join(", ") || "none"],
-                    ...Object.entries(caps.env.limits).map(([k, v]) => [k, v >= 2 ** 20 ? `${(v / 2 ** 20).toFixed(0)} MiB` : String(v)]),
-                  ] as [string, string][]
-                ).map(([k, v]) => (
-                  <tr>
-                    <th scope="row" style={{ fontWeight: 500 }}>
-                      {k}
-                    </th>
-                    <td class="wrap">{v}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <details class="why">
+          <summary>What the browser reports about this GPU</summary>
+          <div class="body">
+            <p class="small muted">Adapter strings are best effort; browsers may leave them empty on purpose.</p>
+            <div class="table-wrap">
+              <table>
+                <tbody>
+                  {(
+                    [
+                      ["Browser", `${caps.env.browser} ${caps.env.browserMajor ?? ""}`],
+                      ["OS", caps.env.os + (caps.env.mobile ? " (mobile)" : "")],
+                      ["GPU vendor", caps.env.gpuVendor || "(not exposed)"],
+                      ["GPU architecture", caps.env.gpuArchitecture || "(not exposed)"],
+                      ["GPU device", caps.env.gpuDevice || "(not exposed)"],
+                      ["Description", caps.env.gpuDescription || "(not exposed)"],
+                      ["Fallback adapter", caps.env.isFallbackAdapter ? "yes (software)" : "no"],
+                      ["Device memory hint", caps.env.deviceMemoryGB ? `${caps.env.deviceMemoryGB} GB (capped by the browser)` : "(not exposed)"],
+                      ...Object.entries(caps.env.limits).map(([k, v]) => [k, v >= 2 ** 20 ? `${(v / 2 ** 20).toFixed(0)} MiB` : String(v)]),
+                    ] as [string, string][]
+                  ).map(([k, v]) => (
+                    <tr>
+                      <th scope="row" class="wrap" style={{ fontWeight: 500 }}>
+                        {k}
+                      </th>
+                      <td class="wrap">{v}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <h3 style={{ marginTop: 14 }}>Features</h3>
+            <div class="row" style={{ gap: 6 }}>
+              {caps.env.features.length ? caps.env.features.map((f) => <span class="tag">{f}</span>) : <span class="small faint">none</span>}
+            </div>
           </div>
-        </section>
+        </details>
       )}
 
       {caps && (

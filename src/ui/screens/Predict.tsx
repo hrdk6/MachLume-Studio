@@ -183,21 +183,23 @@ export function Predict() {
 
           <section class="panel" aria-labelledby="bd-h">
             <h2 id="bd-h">Where the time goes</h2>
-            <StackedBar title="Decode, per token" segments={segmentsOf(result.decode)} />
-            <StackedBar title="Prefill (TTFT)" segments={segmentsOf(result.prefill)} />
-            <div class="legend">
-              <span>
-                <span class="sw" style={{ background: "var(--mem)" }} />
-                memory-bound
-              </span>
-              <span>
-                <span class="sw" style={{ background: "var(--comp)" }} />
-                compute-bound
-              </span>
-              <span>
-                <span class="sw" style={{ background: "var(--ink-3)" }} />
-                launch and sync overhead ({result.decode.dispatches} dispatches per forward)
-              </span>
+            <div class="screen">
+              <StackedBar title="Decode, per token" segments={segmentsOf(result.decode)} />
+              <StackedBar title="Prefill (TTFT)" segments={segmentsOf(result.prefill)} />
+              <div class="legend">
+                <span>
+                  <span class="sw" style={{ background: "var(--mem)", color: "var(--mem)" }} />
+                  memory-bound
+                </span>
+                <span>
+                  <span class="sw" style={{ background: "var(--comp)", color: "var(--comp)" }} />
+                  compute-bound
+                </span>
+                <span>
+                  <span class="sw" style={{ background: "var(--ink-3)" }} />
+                  launch and sync overhead ({result.decode.dispatches} dispatches per forward)
+                </span>
+              </div>
             </div>
             <h3 style={{ marginTop: 16 }}>Decode, one token at context {sig(P + G / 2, 4)}</h3>
             <OpTable phase={result.decode} caption="Per operation class, batch 1. Bound = the side of the roofline that limits it." />
