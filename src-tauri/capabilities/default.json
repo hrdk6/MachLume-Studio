@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window may read hardware information and telemetry, profile local Ollama runs, and store recorded sessions in the app data folder. Nothing else on the native side is reachable.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-hardware-info",
+    "allow-telemetry-catalog",
+    "allow-telemetry-subscribe",
+    "allow-telemetry-history",
+    "allow-telemetry-set-interval",
+    "allow-telemetry-pause",
+    "allow-ollama-status",
+    "allow-ollama-model",
+    "allow-profile-ollama",
+    "allow-session-save",
+    "allow-sessions-list",
+    "allow-session-load",
+    "allow-session-delete"
+  ]
+}

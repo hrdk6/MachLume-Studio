@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-telemetry-pause"
+description = "Enables the telemetry_pause command without any pre-configured scope."
+commands.allow = ["telemetry_pause"]
+
+[[permission]]
+identifier = "deny-telemetry-pause"
+description = "Denies the telemetry_pause command without any pre-configured scope."
+commands.deny = ["telemetry_pause"]

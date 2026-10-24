@@ -39,3 +39,24 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+
+  desktop:
+    # The native core (src-tauri): hardware discovery, Windows performance counters, Ollama parsing,
+    # session storage. Windows only, like the app. The frontend is built first because Tauri embeds it.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the frontend Tauri embeds
+        run: npm run build
+      - name: Rust toolchain
+        run: rustup default stable
+      - name: Rust unit tests (on the runner's real counters)
+        run: cargo test --lib --manifest-path src-tauri/Cargo.toml
+      - name: Rust lints
+        run: cargo clippy --lib --manifest-path src-tauri/Cargo.toml -- -D warnings

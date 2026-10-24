@@ -1,4 +1,18 @@
 /** Number formatting with a fixed number of significant digits (instrument style). */
+/** A data rate from MB/s, switching to KB/s below 1 MB/s so small rates stay readable. */
+export function rate(mbPerS: number | null): string {
+  if (mbPerS === null || !Number.isFinite(mbPerS)) return "–";
+  if (mbPerS >= 1) return `${sig(mbPerS)} MB/s`;
+  const kb = mbPerS * 1000;
+  return kb < 0.1 ? "0 KB/s" : `${sig(kb)} KB/s`;
+}
+
+/** Watts, with near-zero readings shown as such rather than as 4-digit fractions. */
+export function watts(w: number | null): string {
+  if (w === null || !Number.isFinite(w)) return "–";
+  return w < 0.1 ? "under 0.1 W" : `${sig(w)} W`;
+}
+
 export function sig(x: number, digits = 3): string {
   if (!Number.isFinite(x)) return "–";
   if (x === 0) return "0";

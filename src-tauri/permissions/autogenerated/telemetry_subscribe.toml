@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-telemetry-subscribe"
+description = "Enables the telemetry_subscribe command without any pre-configured scope."
+commands.allow = ["telemetry_subscribe"]
+
+[[permission]]
+identifier = "deny-telemetry-subscribe"
+description = "Denies the telemetry_subscribe command without any pre-configured scope."
+commands.deny = ["telemetry_subscribe"]

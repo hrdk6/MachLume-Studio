@@ -23,6 +23,7 @@
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.86",
     "@neondatabase/serverless": "1.2.0",
+    "@tauri-apps/api": "2.12.2",
     "@wllama/wllama": "3.8.1",
     "@wllama/wllama-compat": "3.8.1",
     "preact": "10.29.8",
@@ -32,6 +33,7 @@
     "@babel/core": "7.29.7",
     "@playwright/test": "1.64.0",
     "@preact/preset-vite": "2.10.6",
+    "@tauri-apps/cli": "2.12.1",
     "@types/node": "24.19.2",
     "@webgpu/types": "0.1.74",
     "oxlint": "1.87.0",

@@ -1,6 +1,6 @@
 import { MIN_GROUP_N, SubmissionSchema, summarize, type Submission } from "../shared/fleet.js";
 import { db, ensureSchema } from "./_lib/db.js";
-import { corsHeaders, json } from "./_lib/http.js";
+import { corsHeaders, json, withCors } from "./_lib/http.js";
 
 /**
  * GET /api/fleet: aggregates only (medians and quartiles per device class and GPU vendor, the
@@ -9,7 +9,12 @@ import { corsHeaders, json } from "./_lib/http.js";
  */
 export default {
   async fetch(req: Request): Promise<Response> {
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
+    return withCors(req, await handle(req));
+  },
+};
+
+async function handle(req: Request): Promise<Response> {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
     if (req.method !== "GET") return json({ error: "Method not allowed." }, 405, { Allow: "GET, OPTIONS" });
     try {
       await ensureSchema();
@@ -22,5 +27,4 @@ export default {
       console.error("fleet:", (e as Error).message);
       return json({ error: "Server error." }, 500);
     }
-  },
-};
+}

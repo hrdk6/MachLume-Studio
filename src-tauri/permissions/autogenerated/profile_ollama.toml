@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-profile-ollama"
+description = "Enables the profile_ollama command without any pre-configured scope."
+commands.allow = ["profile_ollama"]
+
+[[permission]]
+identifier = "deny-profile-ollama"
+description = "Denies the profile_ollama command without any pre-configured scope."
+commands.deny = ["profile_ollama"]

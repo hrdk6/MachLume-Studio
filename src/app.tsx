@@ -12,6 +12,40 @@ import { Recommend } from "./ui/screens/Recommend";
 import { Fleet } from "./ui/screens/Fleet";
 import { About } from "./ui/screens/About";
 import { Demo } from "./ui/screens/Demo";
+import { isDesktop } from "./desktop/native";
+import { Overview } from "./ui/screens/desktop/Overview";
+import { Hardware } from "./ui/screens/desktop/Hardware";
+import { Monitor } from "./ui/screens/desktop/Monitor";
+import { Profiler } from "./ui/screens/desktop/Profiler";
+
+type Glyph = "overview" | "hardware" | "monitor" | "profiler" | "fleet";
+
+/** The desktop app's own screens, first in the nav when the native side is present. */
+const DESKTOP_NAV: { route: Route; label: string; glyph: Glyph }[] = [
+  { route: "home", label: "Overview", glyph: "overview" },
+  { route: "hardware", label: "Hardware", glyph: "hardware" },
+  { route: "monitor", label: "Live monitor", glyph: "monitor" },
+  { route: "profiler", label: "AI profiler", glyph: "profiler" },
+];
+
+function NavGlyph(props: { glyph: Glyph }) {
+  const s = { fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round" as const, "stroke-linejoin": "round" as const };
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+      {props.glyph === "overview" && <path {...s} d="M3 14a7 7 0 0 1 14 0M10 14l3.5-4.5" />}
+      {props.glyph === "hardware" && <path {...s} d="M6 6h8v8H6zM8 3v3M12 3v3M8 14v3M12 14v3M3 8h3M3 12h3M14 8h3M14 12h3" />}
+      {props.glyph === "monitor" && <path {...s} d="M2 11h3l2-5 3 9 2-6 2 2h4" />}
+      {props.glyph === "profiler" && <path {...s} d="M11 2 5 11h5l-1 7 6-9h-5z" />}
+      {props.glyph === "fleet" && (
+        <>
+          <circle cx="4" cy="13" r="2.4" fill="currentColor" />
+          <circle cx="10" cy="7" r="2.4" fill="currentColor" />
+          <circle cx="16" cy="11" r="2.4" fill="currentColor" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 const NAV: { route: Route; label: string; step?: number }[] = [
   { route: "measure", label: "Measure", step: 1 },
@@ -74,6 +108,7 @@ export function App() {
   }, [state.settings.theme]);
 
   // Without WebGPU the app still works on the CPU, so that is a notice, not an error.
+  const desktop = isDesktop();
   const gpuState = !caps ? "" : caps.gpu.kind === "ok" ? "ok" : "warn";
   const gpuText = !caps ? "Checking WebGPU" : caps.gpu.kind === "ok" ? "WebGPU ready" : "No WebGPU: CPU mode";
   const done: Partial<Record<Route, boolean>> = {
@@ -103,20 +138,26 @@ export function App() {
           <ThemeToggle />
         </div>
       </header>
-      <nav class="nav" aria-label="Steps">
+      <nav class={`nav${desktop ? " many" : ""}`} aria-label="Steps">
         <ul>
+          {desktop &&
+            DESKTOP_NAV.map((n) => (
+              <li>
+                <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
+                  <span class="step" aria-hidden="true">
+                    <NavGlyph glyph={n.glyph} />
+                  </span>
+                  <span>{n.label}</span>
+                </a>
+              </li>
+            ))}
+          {desktop && <li class="nav-sep" aria-hidden="true" />}
           {NAV.map((n) => (
             <li>
               <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
                 {n.step && <span class="led nav-led" data-state={done[n.route] ? "ok" : undefined} aria-hidden="true" />}
                 <span class={`step ${done[n.route] ? "done" : ""}`} aria-hidden="true">
-                  {n.step ?? (
-                    <svg width="20" height="20" viewBox="0 0 20 20">
-                      <circle cx="4" cy="13" r="2.4" fill="currentColor" />
-                      <circle cx="10" cy="7" r="2.4" fill="currentColor" />
-                      <circle cx="16" cy="11" r="2.4" fill="currentColor" />
-                    </svg>
-                  )}
+                  {n.step ?? <NavGlyph glyph="fleet" />}
                 </span>
                 <span>{n.label}</span>
               </a>
@@ -135,8 +176,11 @@ export function App() {
         )}
         {/* keyed on the route so each screen change gets exactly one entrance (and a fresh error boundary) */}
         <div class="route" key={route}>
-          <ScreenBoundary name={route === "home" ? "home" : (NAV.find((n) => n.route === route)?.label ?? route)}>
-            {route === "home" && <Home />}
+          <ScreenBoundary name={[...DESKTOP_NAV, ...NAV].find((n) => n.route === route)?.label ?? route}>
+            {route === "home" && (desktop ? <Overview /> : <Home />)}
+            {route === "hardware" && (desktop ? <Hardware /> : <Home />)}
+            {route === "monitor" && (desktop ? <Monitor /> : <Home />)}
+            {route === "profiler" && (desktop ? <Profiler /> : <Home />)}
             {route === "measure" && <Measure />}
             {route === "predict" && <Predict />}
             {route === "verify" && <Verify />}

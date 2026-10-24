@@ -1,27 +1,40 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-/** The one browser origin allowed to call the API (CORS). Unset in local dev = same-origin only. */
-export function allowedOrigin(): string | null {
-  return process.env.APP_ORIGIN?.replace(/\/$/, "") || null;
+/** The desktop app's origin: Tauri serves its UI from http://tauri.localhost on Windows. */
+export const DESKTOP_ORIGIN = "http://tauri.localhost";
+
+/**
+ * Browser origins allowed to call the API (CORS): the website (APP_ORIGIN) and the desktop app.
+ * With APP_ORIGIN unset (local dev) the API is same-origin only.
+ */
+export function allowedOrigins(): string[] {
+  const site = process.env.APP_ORIGIN?.replace(/\/$/, "");
+  return site ? [site, DESKTOP_ORIGIN] : [];
 }
 
-export function corsHeaders(): Record<string, string> {
-  const o = allowedOrigin();
-  return o
-    ? {
-        "Access-Control-Allow-Origin": o,
-        "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
-        "Access-Control-Max-Age": "600",
-        Vary: "Origin",
-      }
-    : {};
+/** CORS headers for this request: the request's own origin is echoed only when it is allowed. */
+export function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin")?.replace(/\/$/, "");
+  if (!origin || !allowedOrigins().includes(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin",
+  };
+}
+
+/** Adds this request's CORS headers to a response. */
+export function withCors(req: Request, res: Response): Response {
+  for (const [k, v] of Object.entries(corsHeaders(req))) res.headers.set(k, v);
+  return res;
 }
 
 export function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...corsHeaders(), ...extra },
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extra },
   });
 }
 
@@ -32,9 +45,9 @@ export function json(body: unknown, status = 200, extra: Record<string, string> 
  */
 export function originRejected(req: Request): boolean {
   const origin = req.headers.get("origin");
-  const allowed = allowedOrigin();
-  if (!origin || !allowed) return false;
-  return origin.replace(/\/$/, "") !== allowed;
+  const allowed = allowedOrigins();
+  if (!origin || allowed.length === 0) return false;
+  return !allowed.includes(origin.replace(/\/$/, ""));
 }
 
 /** First hop of x-forwarded-for as set by Vercel's edge; never stored, only hashed. */

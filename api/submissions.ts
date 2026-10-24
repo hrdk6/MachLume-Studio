@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { deviceClass, MAX_BODY_BYTES, SubmissionSchema, submissionBackend } from "../shared/fleet.js";
 import { db, ensureSchema, rateLimit } from "./_lib/db.js";
-import { clientIp, corsHeaders, ipHash, json, newDeleteToken, originRejected, readJson, tokenMatches } from "./_lib/http.js";
+import { clientIp, corsHeaders, ipHash, json, newDeleteToken, originRejected, readJson, tokenMatches, withCors } from "./_lib/http.js";
 
 const WRITES_PER_HOUR = 20;
 
@@ -11,7 +11,12 @@ const WRITES_PER_HOUR = 20;
  */
 export default {
   async fetch(req: Request): Promise<Response> {
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
+    return withCors(req, await handle(req));
+  },
+};
+
+async function handle(req: Request): Promise<Response> {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(req) });
     if (req.method !== "POST" && req.method !== "DELETE") return json({ error: "Method not allowed." }, 405, { Allow: "POST, DELETE, OPTIONS" });
     if (originRejected(req)) return json({ error: "Origin not allowed." }, 403);
     try {
@@ -22,8 +27,7 @@ export default {
       console.error("submissions:", (e as Error).message);
       return json({ error: "Server error." }, 500);
     }
-  },
-};
+}
 
 async function create(req: Request): Promise<Response> {
   const body = await readJson(req, MAX_BODY_BYTES);

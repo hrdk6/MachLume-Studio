@@ -85,10 +85,13 @@ export class FleetError extends Error {
   }
 }
 
+/** The desktop app has no /api of its own, so it calls the website's API (which allows its origin). */
+const API_BASE = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window ? "https://roofline-lab.vercel.app" : "";
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, { ...init, credentials: "omit", cache: "no-store" });
+    res = await fetch(API_BASE + path, { ...init, credentials: "omit", cache: "no-store" });
   } catch {
     throw new FleetError("The fleet service is unreachable (offline or blocked).", 0);
   }

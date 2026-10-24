@@ -19,6 +19,62 @@ automated tests. Real phones have not been tested yet; see [Browser support](#br
 |---|---|
 | ![Predict](docs/screenshots/predict-roofline.png) | ![Verify breakdown](docs/screenshots/verify-breakdown-phone.png) |
 
+## Desktop app (Windows, in development)
+
+The desktop app is the same UI in a native Tauri 2 shell, with a Rust core that reads the PC's own
+telemetry. It watches what the hardware does while a local model runs and lines the two up:
+- **Live telemetry,** read without administrator rights or drivers:
+  - CPU per core and effective clock;
+  - memory and hard page faults;
+  - processor package, core and integrated-GPU power (RAPL);
+  - thermal throttle flags;
+  - GPU engines and GPU memory;
+  - disk and network.
+- **An AI profiler.** It runs a model from your Ollama library and splits the recording into load,
+  prefill and decode using Ollama's own timers, on the same clock as the samples.
+- **Observations with their strength stated:** where the model ran, weight-streaming rate, energy per
+  token, clock changes, whether loading read from disk, memory pressure and throttling.
+
+![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
+
+| A Llama 3 8B run, phase by phase | What the measurements show |
+|---|---|
+| ![Profiler timeline](docs/screenshots/desktop/profiler-timeline.png) | ![Observations](docs/screenshots/desktop/profiler-observations.png) |
+
+Measured on the development laptop:
+- **Llama 3 8B in Ollama ran 100% on the CPU** at 12.5 tok/s. That is 54.5 GB/s of weight reads, the same
+  as the measured memory bandwidth.
+- **Energy:** package power doubled to 44 W, which is 3.5 J per token.
+- **Memory:** hard page faults rose 17-fold during decode, because the laptop had only 2 GB of RAM free.
+
+Architecture, telemetry matrix and permissions: [DESKTOP_ARCHITECTURE.md](DESKTOP_ARCHITECTURE.md).
+Milestones and status: [PLAN.md](PLAN.md).
+
+**Run it.** It needs Rust (stable, MSVC), the Visual Studio C++ build tools and Node 22.12 or newer;
+WebView2 ships with Windows 11. [Ollama](https://ollama.com) is optional and enables the AI profiler.
+
+```bash
+npx tauri dev
+```
+
+```bash
+npx tauri build
+```
+
+The build writes an installer to `src-tauri/target/release/bundle/nsis/`. The Rust tests run on the
+machine's real counters:
+
+```bash
+cargo test --lib --manifest-path src-tauri/Cargo.toml
+```
+
+**Privacy and permissions.**
+- The app runs as a normal user and installs no drivers.
+- It reads hardware counters and the names of processes using the GPU, as Task Manager does.
+- It talks only to Ollama on `127.0.0.1` and, when you choose to share, to the Fleet API.
+- Recorded sessions stay in its data folder.
+- The UI can call only the 13 commands its capability file allows.
+
 ## How it works
 
 ```mermaid
@@ -247,6 +303,8 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 | `src/engine/` | WebLLM adapter with call counters and kernel profiler; wllama (llama.cpp) adapter; trial protocol |
 | `src/data/` | `models.json` (official configs, WebLLM builds, GGUF file facts), `quality.json` (published scores with sources) |
 | `src/ui/` | Preact screens and SVG charts |
+| `src/desktop/` | Desktop app: typed bridge to the Rust core, live telemetry store, workload analysis |
+| `src-tauri/` | Desktop app's native core (Rust): hardware discovery, PDH telemetry, Ollama profiling, sessions |
 | `api/`, `shared/` | Vercel functions and the zod schema shared with the client |
 | `test/unit/`, `test/e2e/` | Vitest (model, CPU kernels, stats, engine maths, fleet schema), Playwright smoke tests |
 | `docs/` | MODEL, METHODOLOGY, DECISIONS, ASSUMPTIONS, RELATED_WORK, evidence, screenshots |

@@ -1,0 +1,134 @@
+//! Roofline Lab Desktop: the native side. The UI (the same TypeScript app as the website) calls these
+//! commands; every command is listed in capabilities/default.json, and nothing else is reachable.
+
+pub mod hardware;
+pub mod session;
+pub mod telemetry;
+pub mod workload;
+
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::ipc::Channel;
+use tauri::{Manager, State};
+
+pub struct AppState {
+    pub hardware: hardware::HardwareInfo,
+    pub telemetry: telemetry::Shared,
+    pub sessions_dir: std::path::PathBuf,
+}
+
+#[tauri::command]
+fn hardware_info(state: State<'_, Arc<AppState>>) -> hardware::HardwareInfo {
+    state.hardware.clone()
+}
+
+#[tauri::command]
+fn telemetry_catalog(state: State<'_, Arc<AppState>>) -> telemetry::Catalog {
+    let c = state.telemetry.lock().unwrap();
+    let mut cat = c.catalog.clone();
+    cat.interval_ms = c.interval.as_millis() as u64;
+    cat
+}
+
+/// Streams every new sample to the window until the channel closes.
+#[tauri::command]
+fn telemetry_subscribe(state: State<'_, Arc<AppState>>, on_sample: Channel<telemetry::Sample>) {
+    state.telemetry.lock().unwrap().subscribers.push(Box::new(move |s: &telemetry::Sample| on_sample.send(s.clone()).is_ok()));
+}
+
+/// Samples from the last `seconds` seconds (the in-memory history covers up to an hour).
+#[tauri::command]
+fn telemetry_history(state: State<'_, Arc<AppState>>, seconds: f64) -> Vec<telemetry::Sample> {
+    let c = state.telemetry.lock().unwrap();
+    let from = c.now_ms() - seconds.max(0.0) * 1e3;
+    c.history.iter().filter(|s| s.t_ms >= from).cloned().collect()
+}
+
+#[tauri::command]
+fn telemetry_set_interval(state: State<'_, Arc<AppState>>, ms: u64) -> u64 {
+    let ms = ms.clamp(telemetry::MIN_INTERVAL_MS, 10_000);
+    state.telemetry.lock().unwrap().interval = Duration::from_millis(ms);
+    ms
+}
+
+#[tauri::command]
+fn telemetry_pause(state: State<'_, Arc<AppState>>, paused: bool) {
+    state.telemetry.lock().unwrap().paused = paused;
+}
+
+#[tauri::command]
+fn ollama_status() -> workload::OllamaStatus {
+    workload::status()
+}
+
+#[tauri::command]
+fn ollama_model(name: String) -> Result<workload::ModelFacts, String> {
+    workload::model_facts(&name)
+}
+
+/// Runs one generation on Ollama while the collector records, and returns the workload with its
+/// phases on the collector's clock plus every sample taken during it. Progress goes to `on_event`.
+#[tauri::command]
+async fn profile_ollama(
+    state: State<'_, Arc<AppState>>,
+    request: workload::ProfileRequest,
+    on_event: Channel<workload::ProfileEvent>,
+) -> Result<workload::ProfileResult, String> {
+    let shared = state.telemetry.clone();
+    tauri::async_runtime::spawn_blocking(move || workload::profile(&shared, request, |e| {
+        let _ = on_event.send(e);
+    }))
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn session_save(state: State<'_, Arc<AppState>>, session: serde_json::Value) -> Result<session::SessionMeta, String> {
+    session::save(&state.sessions_dir, session)
+}
+
+#[tauri::command]
+fn sessions_list(state: State<'_, Arc<AppState>>) -> Vec<session::SessionMeta> {
+    session::list(&state.sessions_dir)
+}
+
+#[tauri::command]
+fn session_load(state: State<'_, Arc<AppState>>, id: String) -> Result<serde_json::Value, String> {
+    session::load(&state.sessions_dir, &id)
+}
+
+#[tauri::command]
+fn session_delete(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    session::delete(&state.sessions_dir, &id)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let hw = hardware::discover();
+    let providers = telemetry::providers(&hw);
+    let shared = telemetry::start(providers);
+    tauri::Builder::default()
+        .setup(move |app| {
+            // Sessions live in the app's own data folder (%APPDATA%/app.rooflinelab.desktop/sessions on Windows).
+            let sessions_dir = app.path().app_data_dir()?.join("sessions");
+            app.manage(Arc::new(AppState { hardware: hw, telemetry: shared, sessions_dir }));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            hardware_info,
+            telemetry_catalog,
+            telemetry_subscribe,
+            telemetry_history,
+            telemetry_set_interval,
+            telemetry_pause,
+            ollama_status,
+            ollama_model,
+            profile_ollama,
+            session_save,
+            sessions_list,
+            session_load,
+            session_delete,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Roofline Lab");
+}

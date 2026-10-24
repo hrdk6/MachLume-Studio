@@ -1,0 +1,429 @@
+import { useEffect, useState } from "preact/hooks";
+import { observe, phaseOf, stat, weightBytesPerToken, type Observation } from "../../../desktop/analysis";
+import { native, type ModelFacts, type OllamaStatus, type ProfileEvent, type ProfileResult, type SessionMeta } from "../../../desktop/native";
+import { metricIndex, seriesOf, useTelemetry } from "../../../desktop/telemetry";
+import { promptFor } from "../../../engine/prompts";
+import { profileBackend } from "../../../bench/types";
+import { useAppState } from "../../../state/store";
+import { bytes, dur, sig } from "../../format";
+import { href } from "../../router";
+import { Field, Notice, Segmented } from "../../components/bits";
+import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
+import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
+
+const LENGTHS = [
+  { value: "32", label: "≈32 tokens" },
+  { value: "128", label: "≈128 tokens" },
+  { value: "512", label: "≈512 tokens" },
+];
+const GEN = [
+  { value: "32", label: "32" },
+  { value: "64", label: "64" },
+  { value: "128", label: "128" },
+];
+const PHASES = ["baseline", "load", "prefill", "decode"] as const;
+/** Colour follows meaning: a problem is a warning; facts, including good news, are neutral. */
+const kindOf = (o: Observation): "info" | "warn" => (o.concern ? "warn" : "info");
+
+interface Session {
+  label: string;
+  result: ProfileResult;
+  facts: ModelFacts | null;
+  observations: Observation[];
+  prompt: { bucket: number; genTokens: number; coldStart: boolean };
+}
+
+/** Bands for the workload's phases on the collector clock. */
+function bands(r: ProfileResult): Band[] {
+  return r.phases.filter((p) => p.name !== "tail" && p.name !== "baseline").map((p) => ({ label: p.name, startMs: p.startMs, endMs: p.endMs, color: PHASE_COLOR[p.name]! }));
+}
+
+function RunCharts(props: { r: ProfileResult }) {
+  const { r } = props;
+  const end = r.phases.at(-1)?.endMs ?? r.doneMs;
+  const start = r.phases[0]?.startMs ?? r.requestMs;
+  const windowMs = Math.max(5000, end - start);
+  const s = (ids: string[], labels: string[]): Series[] =>
+    ids
+      .map((id, k) => ({ i: metricIndex(r.catalog, id), k }))
+      .filter(({ i }) => i >= 0)
+      .map(({ i, k }) => ({ label: labels[k]!, points: seriesOf(r.samples, i), color: TRACE[k % TRACE.length]! }));
+  const b = bands(r);
+  const luid = gpuLuids(r.catalog)[0];
+  return (
+    <div class="charts-grid">
+      <TimeSeries title="CPU utilisation" unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
+      <TimeSeries title="CPU clock" unit="GHz" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.freq"], ["Effective"])} />
+      <TimeSeries title="Processor power" unit="W" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])} />
+      <TimeSeries title="Memory" unit="GB available" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["mem.available"], ["Available"])} />
+      <TimeSeries title="Disk read" unit="MB/s" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["disk.read"], ["Read"])} />
+      {luid && (
+        <TimeSeries
+          title="GPU"
+          unit="%"
+          yMax={100}
+          endMs={end}
+          windowMs={windowMs}
+          endLabel="end"
+          bands={b}
+          series={s([`gpu.${luid}.compute`, `gpu.${luid}.3d`, `gpu.${luid}.copy`], ["Compute", "3D", "Copy"])}
+        />
+      )}
+    </div>
+  );
+}
+
+function PhaseTable(props: { r: ProfileResult }) {
+  const { r } = props;
+  const luid = gpuLuids(r.catalog)[0];
+  const rows: [string, string, string, number][] = [
+    ["cpu.util", "CPU utilisation", "%", 3],
+    ["cpu.freq", "CPU clock", "GHz", 3],
+    ["power.package", "Package power", "W", 3],
+    ["power.cores", "Core power", "W", 3],
+    ["mem.available", "Memory available", "GB", 3],
+    ["mem.hard_faults", "Hard page faults", "/s", 3],
+    ["disk.read", "Disk read", "MB/s", 3],
+  ];
+  if (luid) {
+    rows.push([`gpu.${luid}.util`, "GPU busiest engine", "%", 3]);
+    rows.push([`gpu.${luid}.mem.shared`, "GPU shared memory", "GB", 3]);
+  }
+  return (
+    <div class="table-wrap">
+      <table>
+        <caption>Mean of each metric within each phase. Phases come from Ollama's own timers, placed on the collector's clock.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Metric</th>
+            {PHASES.map((p) => (
+              <th scope="col">
+                <span class="phase-key" style={{ background: PHASE_COLOR[p] }} />
+                {p}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows
+            .filter(([id]) => metricIndex(r.catalog, id) >= 0)
+            .map(([id, label, unit, d]) => (
+              <tr>
+                <th scope="row" style={{ fontWeight: 500 }}>
+                  {label}
+                </th>
+                {PHASES.map((p) => {
+                  const m = stat(r, id, p).mean;
+                  return <td>{m === null ? "–" : `${sig(m, d)} ${unit}`}</td>;
+                })}
+              </tr>
+            ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | null }) {
+  const { result: r, facts, observations } = props.s;
+  const e = r.engine;
+  const placement = r.loaded.find((m) => m.name === r.model);
+  const load = phaseOf(r, "load");
+  return (
+    <>
+      <section class="panel" aria-labelledby="res-h">
+        <h2 id="res-h">{r.model}</h2>
+        <div class="tiles">
+          <Tile
+            label="Load (request to prefill)"
+            value={load ? (load.endMs - load.startMs >= 1000 ? (load.endMs - load.startMs) / 1e3 : load.endMs - load.startMs) : null}
+            unit={load && load.endMs - load.startMs >= 1000 ? "s" : "ms"}
+            sub={<>Ollama counts {dur(e.loadMs / 1e3)} of loading</>}
+          />
+          <Tile label="Prefill" value={e.prefillTps} unit="tok/s" sub={<>{e.promptTokens} prompt tokens in {sig(e.promptMs, 3)} ms</>} />
+          <Tile label="Decode" value={e.decodeTps} unit="tok/s" sub={<>{e.evalTokens} tokens in {sig(e.evalMs / 1e3, 3)} s</>} />
+          <Tile
+            label="Placement"
+            value={placement && placement.sizeBytes ? (100 * placement.sizeVramBytes) / placement.sizeBytes : null}
+            unit="% on GPU"
+            sub={placement ? <>{bytes(placement.sizeBytes)} loaded</> : "not reported"}
+          />
+        </div>
+        <p class="small faint" style={{ marginTop: 10 }}>
+          Engine timings are Ollama's own counters (llama.cpp). First token seen over HTTP at {r.firstTokenMs === null ? "–" : `${sig((r.firstTokenMs - r.requestMs) / 1e3, 3)} s`}{" "}
+          after the request. Ollama {r.ollamaVersion ?? "?"}.
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="obs-h">
+        <h2 id="obs-h">What the measurements show</h2>
+        {observations.map((o) => (
+          <Notice kind={kindOf(o)} title={`${o.title} (${o.verdict})`}>
+            <p class="small">{o.evidence}</p>
+          </Notice>
+        ))}
+        <p class="small faint">
+          "Consistent" means the readings fit the explanation; they line up in time, which does not prove cause. Bottleneck diagnosis against the roofline
+          prediction comes with the next milestones (PLAN.md).
+        </p>
+      </section>
+
+      <section class="panel" aria-labelledby="tl-h">
+        <h2 id="tl-h">Hardware during the run</h2>
+        <div class="legend" style={{ marginBottom: 8 }}>
+          {(["load", "prefill", "decode"] as const).map((p) => (
+            <span>
+              <span class="phase-key" style={{ background: PHASE_COLOR[p] }} />
+              {p}
+            </span>
+          ))}
+        </div>
+        <RunCharts r={r} />
+        <PhaseTable r={r} />
+      </section>
+
+      {facts && (
+        <section class="panel" aria-labelledby="facts-h">
+          <h2 id="facts-h">The model, from its tensor table</h2>
+          <p class="small">
+            {facts.architecture}, {facts.layers} layers, d = {facts.dModel}, {facts.heads} query heads / {facts.kvHeads} KV heads, vocabulary {facts.vocab.toLocaleString("en-US")}.
+            Weights: {bytes(facts.tensorBytes)} ({Object.entries(facts.bytesByType).map(([k, v]) => `${k} ${bytes(v)}`).join(", ")}). Each decoded token reads{" "}
+            {bytes(weightBytesPerToken(facts))} of them.
+          </p>
+          {facts.unknownTypes.length > 0 && <p class="small faint">Tensors of unknown type (not counted): {facts.unknownTypes.join(", ")}.</p>}
+        </section>
+      )}
+
+      {props.onSave && (
+        <div class="row" style={{ marginBottom: 18 }}>
+          <button class="btn secondary" type="button" disabled={Boolean(props.saved)} onClick={props.onSave}>
+            {props.saved ? "Saved" : "Save this session"}
+          </button>
+          {props.saved && <span class="small muted">Stored on this PC as {props.saved.id}.</span>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Profile a local model: run it in Ollama while the collector records, then line the two up. */
+export function Profiler() {
+  const t = useTelemetry();
+  const app = useAppState();
+  const [status, setStatus] = useState<OllamaStatus | null>(null);
+  const [model, setModel] = useState<string>("");
+  const [bucket, setBucket] = useState("128");
+  const [gen, setGen] = useState("64");
+  const [cold, setCold] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [events, setEvents] = useState<ProfileEvent[]>([]);
+  const [session, setSession] = useState<Session | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SessionMeta | null>(null);
+  const [sessions, setSessions] = useState<SessionMeta[]>([]);
+
+  const refresh = async () => {
+    const s = await native.ollamaStatus();
+    setStatus(s);
+    if (!model && s.models.length) setModel([...s.models].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.name);
+    setSessions(await native.sessionsList());
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  // The CPU's streaming bandwidth, from the newest CPU measurement on the Measure screen.
+  const cpuProfile = app.profiles.find((p) => profileBackend(p) === "cpu" && p.source === "measured");
+
+  const run = async () => {
+    setRunning(true);
+    setError(null);
+    setSession(null);
+    setSaved(null);
+    setEvents([]);
+    try {
+      const [result, facts] = await Promise.all([
+        native.profileOllama({ model, prompt: promptFor(Number(bucket)), numPredict: Number(gen), unloadBefore: cold, baselineS: 5 }, (ev) => setEvents((x) => [...x, ev])),
+        native.ollamaModel(model).catch(() => null),
+      ]);
+      const file = status?.models.find((m) => m.name === model)?.sizeBytes ?? null;
+      const observations = observe(result, facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
+      setSession({ label: `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}`, result, facts, observations, prompt: { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold } });
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    }
+    setRunning(false);
+  };
+
+  // While running: the last minute live, with the request marked.
+  const started = events.find((e) => e.kind === "started");
+  const first = events.find((e) => e.kind === "firstToken");
+  const tokens = events.filter((e) => e.kind === "tokens").at(-1);
+  const liveEnd = t.samples.at(-1)?.tMs ?? 0;
+  const liveBands: Band[] = started ? [{ label: first ? "generating" : "loading + prefill", startMs: started.tMs, endMs: liveEnd, color: first ? PHASE_COLOR.decode! : PHASE_COLOR.load! }] : [];
+
+  return (
+    <>
+      <div class="page-head">
+        <h1>AI profiler</h1>
+        <p>
+          Runs a model you have in Ollama while Roofline Lab records the hardware, then lines the two up: what the CPU, memory, power and GPU did during
+          loading, prefill and decode. Everything stays on this PC.
+        </p>
+      </div>
+
+      {status && !status.running && (
+        <Notice kind="warn" title="Ollama is not running">
+          <p class="small">{status.error}</p>
+        </Notice>
+      )}
+      {status?.running && status.models.length === 0 && (
+        <Notice kind="info" title="No models in Ollama yet">
+          <p class="small">Download one in a terminal, for example <code>ollama pull qwen2.5:0.5b</code>, then refresh.</p>
+        </Notice>
+      )}
+
+      {status?.running && status.models.length > 0 && (
+        <section class="panel" aria-labelledby="setup-h">
+          <h2 id="setup-h">Run setup</h2>
+          <div class="fields">
+            <Field label="Model" id="pmodel" hint={`Ollama ${status.version ?? ""}`}>
+              <select id="pmodel" value={model} disabled={running} onChange={(e) => setModel((e.target as HTMLSelectElement).value)}>
+                {status.models.map((m) => (
+                  <option value={m.name}>
+                    {m.name} ({m.parameterSize}, {m.quantization}, {bytes(m.sizeBytes)})
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div class="row" style={{ gap: 16, flexWrap: "wrap", marginTop: 12 }}>
+            <div>
+              <div class="small muted" style={{ fontWeight: 600, marginBottom: 4 }}>
+                Prompt length
+              </div>
+              <Segmented label="Prompt length" value={bucket} onChange={setBucket} options={LENGTHS} />
+            </div>
+            <div>
+              <div class="small muted" style={{ fontWeight: 600, marginBottom: 4 }}>
+                Tokens to generate
+              </div>
+              <Segmented label="Tokens to generate" value={gen} onChange={setGen} options={GEN} />
+            </div>
+          </div>
+          <label class="check small" style={{ marginTop: 12 }}>
+            <input type="checkbox" checked={cold} disabled={running} onChange={(e) => setCold((e.target as HTMLInputElement).checked)} />
+            Cold start: unload the model first, so the run includes loading it
+          </label>
+          {status.loaded.length > 0 && (
+            <p class="small faint">
+              Loaded now: {status.loaded.map((m) => `${m.name} (${bytes(m.sizeBytes)}, ${sig((100 * m.sizeVramBytes) / Math.max(1, m.sizeBytes), 2)}% on GPU)`).join(", ")}
+            </p>
+          )}
+          <button class="btn" type="button" style={{ marginTop: 12 }} disabled={running || !model} onClick={run}>
+            {running ? "Running…" : "Run and record"}
+          </button>
+        </section>
+      )}
+
+      {running && (
+        <section class="panel" aria-live="polite" aria-labelledby="live-h">
+          <h2 id="live-h">Recording</h2>
+          <p class="small">
+            {!started ? "Preparing" : !first ? "Loading the model and evaluating the prompt" : `Generating: ${tokens?.kind === "tokens" ? tokens.count : 1} tokens so far`}
+          </p>
+          <div class="charts-grid">
+            <TimeSeries
+              title="CPU utilisation"
+              unit="%"
+              yMax={100}
+              endMs={liveEnd}
+              windowMs={60_000}
+              bands={liveBands}
+              series={[{ label: "CPU", points: seriesOf(t.samples, metricIndex(t.catalog, "cpu.util")), color: TRACE[0]! }]}
+            />
+            <TimeSeries
+              title="Package power"
+              unit="W"
+              endMs={liveEnd}
+              windowMs={60_000}
+              bands={liveBands}
+              series={[{ label: "Package", points: seriesOf(t.samples, metricIndex(t.catalog, "power.package")), color: TRACE[1]! }]}
+            />
+          </div>
+        </section>
+      )}
+
+      {error && (
+        <Notice kind="bad" title="The run failed">
+          <p class="small">{error}</p>
+        </Notice>
+      )}
+
+      {session && (
+        <Result
+          s={session}
+          saved={saved}
+          onSave={async () => {
+            try {
+              setSaved(await native.sessionSave(session));
+              setSessions(await native.sessionsList());
+            } catch (e) {
+              setError(`Could not save: ${(e as Error)?.message ?? e}`);
+            }
+          }}
+        />
+      )}
+
+      {!cpuProfile && session && (
+        <p class="small muted">
+          To compare decode with this PC's memory bandwidth, <a href={href("measure")}>measure the CPU</a> once.
+        </p>
+      )}
+
+      <section class="panel" aria-labelledby="sess-h">
+        <h2 id="sess-h">Saved sessions</h2>
+        {sessions.length === 0 ? (
+          <p class="small muted">None yet. Sessions are stored in this app's data folder on this PC.</p>
+        ) : (
+          <ul class="small">
+            {sessions.map((m) => (
+              <li class="row" style={{ justifyContent: "space-between", gap: 8 }}>
+                <span>
+                  {new Date(m.createdMs).toLocaleString()}: {m.label} ({bytes(m.bytes)})
+                </span>
+                <span class="row" style={{ gap: 6 }}>
+                  <button
+                    class="btn secondary small"
+                    type="button"
+                    onClick={async () => {
+                      const s = await native.sessionLoad<Session>(m.id);
+                      // Re-run the analysis on the recorded data, so older sessions get the current analysis.
+                      const file = status?.models.find((x) => x.name === s.result.model)?.sizeBytes ?? null;
+                      setSession({ ...s, observations: observe(s.result, s.facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file }) });
+                      setSaved(m);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                  >
+                    Open
+                  </button>
+                  <button
+                    class="btn danger small"
+                    type="button"
+                    onClick={async () => {
+                      await native.sessionDelete(m.id);
+                      setSessions(await native.sessionsList());
+                    }}
+                  >
+                    Delete
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

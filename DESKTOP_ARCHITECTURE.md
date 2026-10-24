@@ -1,0 +1,234 @@
+# Roofline Lab Desktop: architecture
+
+Roofline Lab Desktop observes the hardware of the PC it runs on, profiles AI workloads on it, predicts
+their performance with the roofline model and explains the difference with measured evidence:
+
+**Observe the hardware → profile the workload → predict → verify → explain → recommend.**
+
+This document is the architecture. [PLAN.md](PLAN.md) is the milestone plan and its status. Everything
+marked *measured* below was read on the development PC on 2026-10-24. Everything else is labelled with
+how it was established.
+
+## 1. Audit of the existing project
+
+| Area | State | Evidence |
+|---|---|---|
+| Roofline model (`src/model/`) | Works, unit-tested (138 tests). GPU (WebLLM) and CPU (llama.cpp) formats, exact GGUF bytes, calibration with leave-one-out, error hypotheses | `test/unit/`, docs/MODEL.md |
+| GPU microbenchmarks (WebGPU, `src/bench/`) | Works, verified on the Arc 130T in Chrome 155 | docs/evidence/measure-arc130t-chrome155.json |
+| CPU microbenchmarks (WebAssembly SIMD, `src/cpu/`) | Works in Chromium, WebKit and Firefox (CI) | docs/evidence/measure-cpu-*.json |
+| In-browser inference (WebLLM, wllama) | Verified end to end in Chrome, with kernel profiles on the GPU | docs/evidence/verify-*.json |
+| UI (Preact, hand-written SVG charts) | Works; responsive; tested at phone and desktop sizes | test/e2e |
+| Fleet backend (Vercel + Neon) | Works, verified live | scripts/verify-live-fleet.mjs |
+| Real phones | Not tested | — |
+| Native hardware telemetry | Does not exist: a web page cannot read it | — |
+
+**What carries over unchanged:** the model, the benchmarks, both in-browser engines, the charts and
+the screens. All of it runs inside the desktop app's WebView2, which is Chromium 155 on this PC, with
+WebGPU. The web app stays deployed as it is; the desktop app is the same codebase plus native parts.
+
+## 2. Framework: Tauri 2
+
+| | Tauri 2 (chosen) | Electron |
+|---|---|---|
+| UI runtime | System WebView2 (Chromium 155 here, WebGPU available) | Bundled Chromium |
+| Native side | Rust, direct Win32 calls through the `windows` crate | Node, needs native addons or helper processes for PDH, DXGI or IGCL |
+| App size | Small (system WebView) | About 150 MB |
+| Security model | Capability files allow-list every command the UI may call | Context isolation, more surface by default |
+| `SharedArrayBuffer` for the CPU engine's threads | COOP/COEP set through `app.security.headers` (documented) | Possible |
+
+**Cost:** it needs the Rust toolchain and the MSVC C++ build tools on the developer's machine. Users need
+neither, and WebView2 ships with Windows 11.
+
+## 3. Components
+
+```mermaid
+flowchart TB
+  subgraph UI["Desktop UI (WebView2: the existing TypeScript app + desktop screens)"]
+    OV[Overview] --- HW[Hardware] --- LM[Live monitor] --- AP[AI profiler]
+    RA[Roofline / Predict vs measure] --- RC[Recommend] --- SS[Sessions] --- ST[Settings]
+    WB["WebGPU and WASM benchmarks,<br/>WebLLM / wllama (existing)"]
+  end
+  subgraph Native["Rust core (src-tauri)"]
+    CMD["Commands + channels<br/>(allow-listed by capabilities)"]
+    TEL["Telemetry collector<br/>provider adapters, sampler thread,<br/>ring buffer, metric catalogue"]
+    DISC["Hardware discovery<br/>CPU topology, adapters (DXGI), memory"]
+    WL["Workload profiler<br/>Ollama HTTP (localhost), timestamps<br/>on the collector's clock"]
+    STORE[("Sessions<br/>local JSON lines")]
+  end
+  subgraph OS["Windows and drivers (read-only)"]
+    PDH["Performance counters (PDH):<br/>CPU, memory, disk, network,<br/>GPU engines and memory,<br/>RAPL energy, thermal zones"]
+    DXGI["DXGI adapters"]
+    IGCL["Intel GPU Control Library<br/>(ControlLib.dll, from the driver)"]
+    NVML["NVML / AMD SMI<br/>(if present)"]
+  end
+  OLL["Ollama (local, user-installed)"]
+  UI <--> CMD
+  CMD --> TEL & DISC & WL & STORE
+  TEL --> PDH & IGCL & NVML
+  DISC --> DXGI
+  WL --> OLL
+```
+
+### A. Desktop application
+The existing screens (Measure, Predict, Verify, Recommend, Fleet) stay. The desktop build adds the
+Overview, Hardware, Live monitor, AI profiler and Sessions screens, which call Rust. Desktop-only
+screens are shown only when the Tauri runtime is present, so the web app is unaffected.
+
+### B. Telemetry collector
+- **Provider adapters.** Every source implements one trait: `discover()` returns the metrics it can
+  supply on this machine, with their availability, and `sample()` reads them. Providers:
+  - `pdh`: Windows performance counters;
+  - `igcl`: the Intel GPU Control Library;
+  - later `nvml` and `amdsmi`.
+
+  Adding a vendor adds one adapter; the UI only sees the metric catalogue.
+- **Metric schema.** Every metric carries:
+  - `id`, `label` and `unit`;
+  - `source`, for example `PDH \Energy Meter(rapl_package0_pkg)\Power`;
+  - `kind`: gauge, rate or counter;
+  - `availability`: available, unavailable (with the reason), or needs permission;
+  - an uncertainty note where one applies, for example "ACPI thermal zone, not the CPU die".
+
+  Every sample carries a timestamp on one monotonic clock plus the wall-clock time.
+- **Sampling.**
+  - **Normal monitoring:** one sampler thread at a configurable interval (default 500 ms, minimum
+    100 ms). PDH rate counters need two collections, so the first sample of a rate is reported as
+    "warming up", not as zero.
+  - **Readings:** a reading that missed its interval is marked stale, and freshness is shown in the UI.
+  - **Cost:** the collector measures and reports its own CPU time per sample.
+  - **Storage:** a ring buffer holds recent history; a recording session also writes every sample to
+    disk.
+- **Deep profiling** (ETW traces, vendor performance counters) is a separate, opt-in mode in a later
+  milestone. It is never part of normal monitoring.
+
+### C. GPU and CPU benchmarking
+The existing WebGPU and WebAssembly suites run unchanged inside WebView2. Native runtimes such as Ollama
+use the CPU's native SIMD (AVX2, AVX-VNNI), not WebAssembly. So the desktop app adds a native CPU suite in
+Rust (multithreaded stream bandwidth, and int8 and f32 dot products with the instructions llama.cpp uses
+on x86). Its ceilings belong with native runtimes, as the WebAssembly ceilings belong with the browser
+engines. Benchmarks are always active load with a start and an end, and are never shown as background
+behaviour.
+
+### D. Workload profiler
+- **First runtime: Ollama.**
+  - It is installed on the development PC (0.40.10) and runs llama.cpp.
+  - It reports load time, prompt tokens and duration, and generated tokens and duration from its own
+    counters.
+  - `/api/show` returns each model's GGUF metadata and tensor table. That gives the roofline model the
+    exact bytes of any model the user has, not only the catalogue's.
+  - `/api/ps` reports where the model is loaded, CPU or GPU.
+- **Clock alignment.** The Rust core sends the request and stamps request start, the first streamed
+  token and the last token on the collector's clock. The workload's phases (load, prefill, decode) are
+  intervals on the same timeline as every hardware sample.
+- **Later runtimes:** llama.cpp's `llama-server` (Vulkan or SYCL builds use the Intel GPU) and the
+  in-app WebLLM and wllama engines.
+
+### E. Performance model
+The existing model, unchanged in principle:
+- pure prediction from measured ceilings;
+- a calibrated prediction only after enough runs;
+- every formula documented in docs/MODEL.md.
+
+The desktop app gives it two new inputs: native CPU ceilings, and exact model facts read from Ollama.
+
+### F. Correlation and diagnosis
+For a recorded session the engine computes:
+- each metric's statistics per workload phase;
+- step changes, with their time;
+- each metric's relation to throughput over the run, for example tokens/s against package power, CPU
+  frequency, available memory and pages/s.
+
+It then states each candidate explanation as:
+- **supported:** the evidence is measured and the effect is large enough;
+- **consistent:** it co-occurs, but co-occurrence does not show cause;
+- **ruled out:** the metric did not change;
+- **unknown:** the metric is unavailable.
+
+It never treats high utilisation alone as proof of a bottleneck.
+
+### G. Recommendations
+The existing recommender, extended with the user's own Ollama models and the device's measured RAM and
+VRAM. Each configuration is labelled measured on this device or predicted.
+
+## 4. What Windows exposes on the development PC (measured)
+
+Intel Core Ultra 5 225H, Intel Arc 130T (integrated), 15.4 GB RAM, Windows 11 build 26300. Read without
+administrator rights.
+
+| Metric | Source | Status here | Notes |
+|---|---|---|---|
+| CPU utilisation, total and per core | PDH `Processor Information\% Processor Utility` | Available | "Utility" is frequency-aware, matching Task Manager |
+| CPU frequency, % of maximum | PDH `Processor Information\Processor Frequency`, `% of Maximum Frequency` | Available | |
+| Memory available, committed | PDH `Memory\Available MBytes`, `Committed Bytes` | Available | |
+| Memory pressure | PDH `Memory\Pages/sec`, `Page Faults/sec` | Available | Hard faults (pages/s) are the pressure signal |
+| CPU package, core and GPU power | PDH `Energy Meter(rapl_package0_pkg / pp0 / pp1)\Power` (Intel RAPL through Windows) | Available | Read 10.4 W package, 4.5 W cores, 0.08 W GPU at idle. DRAM domain reads 0, unsupported here |
+| System power | PDH `Power Meter(*)\Power` | Available | Platform meter; what it covers is not documented, so it is labelled with that uncertainty |
+| Temperature, throttling | PDH `Thermal Zone Information(\_TZ.TZ00)\Temperature`, `% Passive Limit`, `Throttle Reasons` | Available | ACPI zone (27.9 °C here), **not** the CPU die temperature; the throttle flags are useful |
+| GPU utilisation per engine and process | PDH `GPU Engine(*)\Utilization Percentage` | Available | 3D, Compute, Copy, video and GSC engines, per process: the source Task Manager uses |
+| GPU memory, dedicated and shared | PDH `GPU Adapter Memory(*)`, `GPU Process Memory(*)` | Available | The integrated GPU uses shared memory |
+| Disk throughput, latency | PDH `PhysicalDisk(*)` | Available | |
+| Network throughput | PDH `Network Interface(*)` | Available | For model downloads |
+| GPU clocks, temperature, power, throttle reasons | Intel GPU Control Library `ctlPowerTelemetryGet` | Library present (ControlLib.dll 1.2.290) | To be verified in milestone 3 |
+| DRAM bandwidth (live) | Not in PDH; vendor uncore counters need drivers | Unavailable | Measured by benchmarks instead, and inferred from workload bytes and time |
+| CPU die temperature, fan speed | Embedded controller or MSR access, which needs a kernel driver | Unavailable by design | No kernel drivers (see §6) |
+| NVIDIA and AMD telemetry | NVML, AMD SMI | Not on this PC | Adapters planned; labelled unverified until run on such hardware |
+
+**Measured prototype.** Ollama ran Llama 3 8B (Q4_0, 4.7 GB) while PowerShell sampled the counters. The
+model loaded in 9.2 s, evaluated a 26-token prompt in 768 ms and decoded 48 tokens at 11.4 tok/s, 100% on
+the CPU. That is about 53 GB/s of weight reads, the same as the CPU memory bandwidth measured by the
+benchmarks (53–60 GB/s). Native llama.cpp decode is at the memory roof, whereas the browser's WebAssembly
+build reaches about 20% (docs/METHODOLOGY.md §5). PowerShell's `Get-Counter` sampled only about once a
+second, which is why the collector is native PDH in Rust.
+
+**Measured by the app itself (milestones 3 and 4):**
+- **Collector cost.** About 3 ms per sample in a debug build, roughly 0.6% of one core at 500 ms.
+- **Cold run.** A cold-start Llama 3 8B run lines up on one timeline:
+  - loading: 10.7 s, reading 5.0 GB from disk;
+  - prefill: 44 tok/s;
+  - decode: 12.5 tok/s, which is 54.5 GB/s of weights;
+  - package power: from 21.7 W to 44.2 W;
+  - hard page faults: from 320/s to 5,340/s with 2 GB free.
+- **Warm run.** Loading took 0.03 s, prefill ran at 50 tok/s and decode at 12.8 tok/s.
+- Evidence: docs/evidence/desktop-ollama-llama3-cold.json and -warm.json.
+
+## 5. Inference runtimes considered
+
+| Runtime | Use | Why |
+|---|---|---|
+| Ollama | First native runtime | Installed on the development PC. Documented HTTP API with the engine's own timings. Exposes the model's GGUF metadata and tensor table. Runs on the CPU here. It reuses the KV cache of a matching prompt prefix with no way to turn that off, so the profiler starts every prompt with a unique run tag; without it, a repeated prompt reported a 1,093 tok/s "prefill" |
+| llama.cpp `llama-server` | Next | Same timings (`timings` object) and a choice of backends (CPU, Vulkan, SYCL for Intel GPUs). Binaries are downloaded only with the user's consent |
+| WebLLM, wllama (in WebView2) | Kept | Already verified; the GPU kernel profiler stays unique to WebLLM |
+
+## 6. Security and privacy
+
+- **Least privilege.**
+  - The app runs as a normal user; nothing in the plan needs administrator rights.
+  - No kernel drivers. That rules out LibreHardwareMonitor's WinRing0, which Microsoft Defender
+    quarantines as vulnerable (CVE-2020-14979).
+  - Intel Unified Telemetry, a beta that needs an administrator console, stays out of the product.
+- **Allow-listed native surface.** Tauri capability files list the commands the UI may call. Network
+  access from Rust is limited to `127.0.0.1` (Ollama). Version 1 spawns no subprocesses. Any later
+  subprocess, such as `llama-server`, is a fixed binary with validated arguments.
+- **What is read:** hardware counters and the names of processes using the GPU, the same as Task Manager.
+  No file contents, no documents, no credentials. Process names stay local.
+- **Local by default.** Sessions are stored in the app's data folder. Nothing is uploaded, and sharing to
+  the fleet stays an explicit, previewed action. Collection can be paused, and sessions deleted or
+  exported.
+
+## 7. Data
+
+- **Sessions** are one directory each: `session.json` (machine summary, settings, workload events,
+  results) plus `samples.jsonl` (one line per sample).
+- **Retention:** up to a size limit set in Settings; old sessions are deleted first.
+- **Export:** JSON, plus a self-contained HTML report.
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Collector overhead disturbs the workload | Measure the collector's own CPU time; default 500 ms interval; deep profiling opt-in |
+| Counters differ between Windows builds and drivers | Discovery at start-up; every metric carries availability; nothing is assumed |
+| IGCL struct layouts (C ABI) mismatch | Bind against the published header version and refuse to report on a version mismatch |
+| Ollama's API changes | Version check (`/api/version`); unknown fields ignored, missing fields reported |
+| Correlation read as causation | Verdict vocabulary (supported / consistent / ruled out / unknown) and the evidence shown with each |
+| WebView2 differences from Chrome | The e2e suite already covers Chromium; the desktop app runs a self-check of WebGPU and cross-origin isolation at start-up |

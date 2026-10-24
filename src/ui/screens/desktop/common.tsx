@@ -1,0 +1,98 @@
+import type { ComponentChildren } from "preact";
+import type { Catalog, MetricInfo, Sample } from "../../../desktop/native";
+import { metricIndex, seriesOf } from "../../../desktop/telemetry";
+import { sig } from "../../format";
+import { niceMax } from "../../components/TimeSeries";
+
+/** Phosphor trace colours for up to six series, in a fixed order. */
+export const TRACE = ["var(--trace-mem)", "var(--trace-comp)", "var(--trace-meas)", "var(--trace-bad)", "var(--scr-ink-2)", "var(--trace-dim)"];
+
+/** Workload phase colours, shared by every chart and legend. */
+export const PHASE_COLOR: Record<string, string> = {
+  baseline: "var(--trace-dim)",
+  load: "var(--trace-meas)",
+  prefill: "var(--trace-comp)",
+  decode: "var(--trace-mem)",
+  tail: "var(--trace-dim)",
+};
+
+export function metricsIn(catalog: Catalog | null, group: string): MetricInfo[] {
+  return catalog ? catalog.metrics.filter((m) => m.group === group) : [];
+}
+
+export function metricById(catalog: Catalog | null, id: string): MetricInfo | undefined {
+  return catalog?.metrics.find((m) => m.id === id);
+}
+
+/** Hardware GPUs (not the software rasterizer), keyed by the LUID used in metric ids. */
+export function gpuLuids(catalog: Catalog | null): string[] {
+  const out = new Set<string>();
+  for (const m of catalog?.metrics ?? []) {
+    const k = m.id.match(/^gpu\.(luid_[0-9a-f_x]+)\.util$/);
+    if (k) out.add(k[1]!);
+  }
+  return [...out];
+}
+
+/** A tiny line of the last minute of one metric. */
+export function Spark(props: { samples: Sample[]; catalog: Catalog | null; id: string; color: string; max?: number; windowMs?: number }) {
+  const i = metricIndex(props.catalog, props.id);
+  const pts = seriesOf(props.samples, i);
+  if (pts.length < 2) return <svg class="spark" aria-hidden="true" />;
+  const end = pts.at(-1)![0];
+  const win = props.windowMs ?? 60_000;
+  const recent = pts.filter(([t]) => t >= end - win);
+  const max = props.max ?? niceMax(Math.max(...recent.map((p) => p[1]), 0) * 1.05);
+  const d = recent.map(([t, v], k) => `${k ? "L" : "M"}${(((t - (end - win)) / win) * 100).toFixed(2)} ${(30 - (Math.min(v, max) / max) * 28).toFixed(2)}`).join(" ");
+  return (
+    <svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+      <path d={d} stroke={props.color} />
+    </svg>
+  );
+}
+
+/** A live readout: label, value with unit, a sub-line and the last minute as a sparkline. */
+export function Tile(props: { label: string; value: number | null; unit: string; digits?: number; sub?: ComponentChildren; spark?: ComponentChildren; title?: string; unavailable?: string }) {
+  return (
+    <div class="tile" title={props.title}>
+      <span class="tile-label">{props.label}</span>
+      {props.unavailable ? (
+        <span class="tile-sub">{props.unavailable}</span>
+      ) : (
+        <span class="tile-value">
+          {props.value === null ? "–" : sig(props.value, props.digits ?? 3)}
+          <small>{props.unit}</small>
+        </span>
+      )}
+      {props.sub && <span class="tile-sub">{props.sub}</span>}
+      {props.spark}
+    </div>
+  );
+}
+
+/** Mean of a metric over [from, to] on the collector clock, or null. */
+export function meanOver(samples: Sample[], index: number, from: number, to: number): number | null {
+  if (index < 0) return null;
+  let s = 0;
+  let n = 0;
+  for (const x of samples) {
+    if (x.tMs < from || x.tMs > to) continue;
+    const v = x.values[index];
+    if (v === null || v === undefined) continue;
+    s += v;
+    n++;
+  }
+  return n ? s / n : null;
+}
+
+export function maxOver(samples: Sample[], index: number, from: number, to: number): number | null {
+  if (index < 0) return null;
+  let m: number | null = null;
+  for (const x of samples) {
+    if (x.tMs < from || x.tMs > to) continue;
+    const v = x.values[index];
+    if (v === null || v === undefined) continue;
+    m = m === null ? v : Math.max(m, v);
+  }
+  return m;
+}
