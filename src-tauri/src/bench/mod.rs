@@ -142,9 +142,10 @@ mod x86 {
     const FMA_ITERS: usize = 16_384;
     /// Passes over the cache-resident rows per step, so each step lasts microseconds.
     const DOT_PASSES: usize = 64;
-    /// Attention benchmark: one head's cached keys and values (head size 128, as in Llama, Qwen and Mistral).
+    /// Attention benchmark: cached keys and values of head size 128 (Llama, Qwen, Mistral), swept in chunks
+    /// of 1024 positions as llama.cpp's split-KV decode path processes them.
     const HEAD_DIM: usize = 128;
-    const ATTN_POSITIONS: usize = 1024;
+    const ATTN_CHUNK: usize = 1024;
 
     #[derive(Clone, Copy)]
     struct Isa {
@@ -206,7 +207,7 @@ mod x86 {
         DotF16 { x: Vec<u16>, y: Vec<u16> },
         DotQ8 { w: Vec<BlockQ8_0>, a: Vec<BlockQ8_0> },
         DotQ4 { w: Vec<BlockQ4_0>, a: Vec<BlockQ8_0> },
-        AttnF16 { q: Vec<u16>, k: Vec<u16>, v: Vec<u16>, mask: Vec<u16>, acc: Vec<u16> },
+        AttnF16 { q: Vec<u16>, k: Vec<u16>, v: Vec<u16>, mask: Vec<u16>, acc: Vec<u16>, pos: usize },
         GemvF32 { x: Vec<f32>, y: Vec<f32>, row: usize },
         GemvQ8 { w: Vec<BlockQ8_0>, a: Vec<BlockQ8_0>, row: usize },
         GemvQ4 { w: Vec<BlockQ4_0>, a: Vec<BlockQ8_0>, row: usize },
@@ -223,8 +224,9 @@ mod x86 {
         DotF16 { rows: usize, len: usize },
         DotQ8 { rows: usize, nb: usize },
         DotQ4 { rows: usize, nb: usize },
-        /// Decode attention of one query head over `positions` cached tokens.
-        AttnF16 { positions: usize },
+        /// Decode attention over about `bytes` of fp16 KV cache per thread, far larger than any cache: at
+        /// long contexts every decoded token streams the whole cache from memory.
+        AttnF16 { bytes: usize },
         /// Matrix-vector over about `bytes` of weights per thread.
         GemvF32 { bytes: usize },
         GemvQ8 { bytes: usize },
@@ -232,6 +234,11 @@ mod x86 {
         GemvQ4x8 { bytes: usize },
         GemmQ4x8 { a: Arc<Vec<BlockQ8_0x4>> },
         Read { bytes: usize },
+    }
+
+    /// Cached positions whose fp16 keys and values fit in `bytes`, in whole chunks.
+    fn attn_positions(bytes: usize) -> usize {
+        (bytes / (2 * HEAD_DIM * 2) / ATTN_CHUNK).max(1) * ATTN_CHUNK
     }
 
     /// Rows of K-wide weights that fit in `bytes`, rounded to whole decode chunks.
@@ -252,9 +259,12 @@ mod x86 {
                 },
                 Spec::DotQ8 { rows, nb } => Work::DotQ8 { w: (0..rows * nb).map(|_| q8_block(&mut rng)).collect(), a: (0..*nb).map(|_| q8_block(&mut rng)).collect() },
                 Spec::DotQ4 { rows, nb } => Work::DotQ4 { w: (0..rows * nb).map(|_| q4_block(&mut rng)).collect(), a: (0..*nb).map(|_| q8_block(&mut rng)).collect() },
-                Spec::AttnF16 { positions } => {
-                    let mut h = |n: usize| (0..n).map(|_| k::f32_to_f16(rng.f32_in(-1.0, 1.0))).collect::<Vec<_>>();
-                    Work::AttnF16 { q: h(HEAD_DIM), k: h(positions * HEAD_DIM), v: h(positions * HEAD_DIM), mask: vec![0; *positions], acc: vec![0; HEAD_DIM] }
+                Spec::AttnF16 { bytes } => {
+                    let positions = attn_positions(*bytes);
+                    let q = (0..HEAD_DIM).map(|_| k::f32_to_f16(rng.f32_in(-1.0, 1.0))).collect();
+                    // Bulk fill: values in [-1, 1) without a random draw per element.
+                    let fill = |seed: usize| (0..positions * HEAD_DIM).map(|i| k::f32_to_f16(((i * 7919 + seed) % 2003) as f32 / 1001.5 - 1.0)).collect::<Vec<_>>();
+                    Work::AttnF16 { q, k: fill(1), v: fill(7), mask: vec![0; ATTN_CHUNK], acc: vec![0; HEAD_DIM], pos: 0 }
                 }
                 Spec::GemvF32 { bytes } => {
                     let rows = rows_for(*bytes, K * 4);
@@ -323,10 +333,12 @@ mod x86 {
                     }
                     2.0 * (w.len() * QK * DOT_PASSES) as f64
                 }
-                Work::AttnF16 { q, k: keys, v, mask, acc } => {
-                    *sink += unsafe { k::attn_decode_f16(q, keys, v, mask, acc, 1.0 / (HEAD_DIM as f32).sqrt()) };
+                Work::AttnF16 { q, k: keys, v, mask, acc, pos } => {
+                    let span = *pos * HEAD_DIM..(*pos + ATTN_CHUNK) * HEAD_DIM;
+                    *sink += unsafe { k::attn_decode_f16(q, &keys[span.clone()], &v[span], mask, acc, 1.0 / (HEAD_DIM as f32).sqrt()) };
+                    *pos = (*pos + ATTN_CHUNK) % (keys.len() / HEAD_DIM);
                     // The model counts 4 · d_h FLOPs per cached position per head (Q·K and the V sum).
-                    (4 * HEAD_DIM * mask.len()) as f64
+                    (4 * HEAD_DIM * ATTN_CHUNK) as f64
                 }
                 Work::GemvF32 { x, y, row } => {
                     let rows = x.len() / K;
@@ -390,6 +402,23 @@ mod x86 {
         Run(Duration),
     }
 
+    /// llama.cpp asks Windows not to throttle each of its threads (ggml_thread_apply_priority), since
+    /// Windows 11 otherwise parks cores and moves a background program's threads onto a few slow ones.
+    /// The benchmark threads make the same request, so they run as Ollama's do even when this window is
+    /// behind others.
+    #[cfg(windows)]
+    fn disable_power_throttling() {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadInformation, ThreadPowerThrottling, THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE,
+        };
+        let state = THREAD_POWER_THROTTLING_STATE { Version: THREAD_POWER_THROTTLING_CURRENT_VERSION, ControlMask: THREAD_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
+        // SAFETY: the pointer and size describe `state`, which outlives the call.
+        let _ = unsafe { SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &state as *const _ as *const std::ffi::c_void, std::mem::size_of::<THREAD_POWER_THROTTLING_STATE>() as u32) };
+    }
+
+    #[cfg(not(windows))]
+    fn disable_power_throttling() {}
+
     /// A persistent pool, like llama.cpp's own threads. In a sample all threads start together at a
     /// barrier and keep working for the same window; each reports the work it did and its time.
     /// Summing the per-thread rates matches how llama.cpp hands out matmul chunks: dynamically
@@ -410,6 +439,7 @@ mod x86 {
                 let (tx, jobs) = mpsc::channel::<Job>();
                 let (b, out) = (barrier.clone(), rtx.clone());
                 handles.push(std::thread::spawn(move || {
+                    disable_power_throttling();
                     let mut work = Work::Empty;
                     let mut sink = 0f32;
                     for job in jobs {
@@ -650,7 +680,7 @@ mod x86 {
                 ("native-dot-q8", "Dot products, 8-bit (q8_0 x q8_0, in cache)", "8-bit dot", Spec::DotQ8 { rows: 16, nb: 32 }),
                 ("native-dot-q4", "Dot products, 4-bit (q4_0 x q8_0, in cache)", "4-bit dot", Spec::DotQ4 { rows: 16, nb: 32 }),
                 ("native-gemm-q4x8", "Repacked 4-bit GEMM (q4_0x8 x q8_0x4, 512-token prefill)", "Repacked 4-bit GEMM", Spec::GemmQ4x8 { a: gemm_a.clone() }),
-                ("native-attn-f16", "Attention decode (llama.cpp flash attention, fp16 KV, in cache)", "Attention decode", Spec::AttnF16 { positions: ATTN_POSITIONS }),
+                ("native-attn-f16", "Attention decode (llama.cpp flash attention, fp16 KV cache in memory)", "Attention decode", Spec::AttnF16 { bytes: share }),
             ];
             for (id, label, check, spec) in computes {
                 if b.cancelled() {
@@ -666,7 +696,7 @@ mod x86 {
                     Spec::GemmQ4x8 { .. } => detail(&[("tokens", UBATCH.into()), ("rowsPerThread", GEMM_ROWS_PER_THREAD.into()), ("k", K.into())]),
                     Spec::DotF32 { rows, len } | Spec::DotF16 { rows, len } => detail(&[("rows", (*rows).into()), ("k", (*len).into())]),
                     Spec::DotQ8 { rows, nb } | Spec::DotQ4 { rows, nb } => detail(&[("rows", (*rows).into()), ("k", (nb * QK).into())]),
-                    Spec::AttnF16 { positions } => detail(&[("positions", (*positions).into()), ("headDim", HEAD_DIM.into())]),
+                    Spec::AttnF16 { bytes } => detail(&[("positionsPerThread", attn_positions(*bytes).into()), ("headDim", HEAD_DIM.into()), ("chunk", ATTN_CHUNK.into())]),
                     _ => BTreeMap::new(),
                 };
                 b.ok(id, "gemm", label, "GFLOP/s", stat, d, None);
