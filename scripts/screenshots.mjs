@@ -42,9 +42,19 @@ for (const size of sizes)
     for (const r of routes) {
       await page.goto(`${url}/#/${r === "home" ? "" : r}`);
       await page.waitForTimeout(wait);
-      const file = join(out, `${r}-${size}-${theme}.png`);
-      await page.screenshot({ path: file, fullPage: true });
-      console.log(file);
+      const scrolls = arg("scrolls", "");
+      if (!scrolls) {
+        const file = join(out, `${r}-${size}-${theme}.png`);
+        await page.screenshot({ path: file, fullPage: true });
+        console.log(file);
+      } else
+        for (const y of scrolls.split(",").map(Number)) {
+          await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), y);
+          await page.waitForTimeout(400);
+          const file = join(out, `${r}-${size}-${theme}-at${y}.png`);
+          await page.screenshot({ path: file });
+          console.log(file);
+        }
     }
     await ctx.close();
   }

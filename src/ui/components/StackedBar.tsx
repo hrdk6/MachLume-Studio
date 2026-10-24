@@ -46,7 +46,7 @@ export function StackedBar(props: { title: string; segments: Segment[]; scaleTo?
               {r}
               {s.value / total > 0.14 && (
                 <text x={labelX + 3} y={50} class="bar-label" style={{ fontSize: "10px" }}>
-                  {s.label.split(" ")[0]} {((s.value / sum) * 100).toFixed(0)}%
+                  {s.label.split(" ")[0]!.replace(/[,:;]+$/, "")} {((s.value / sum) * 100).toFixed(0)}%
                 </text>
               )}
             </g>

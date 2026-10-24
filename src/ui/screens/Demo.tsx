@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { connectionKind } from "../../bench/capabilities";
-import type { DeviceProfile } from "../../bench/types";
+import type { BenchResult, DeviceProfile } from "../../bench/types";
 import type { VerifiedRun } from "../../engine/types";
 import { isModelCached } from "../../engine/webllm";
 import { DEFAULT_VERIFY_MODEL, modelById, verifyQuantFor } from "../../model/catalog";
@@ -12,12 +12,12 @@ import { useCaps } from "../caps";
 import { bytes, dur, pct, sig } from "../format";
 import { href } from "../router";
 import { runMeasurement } from "../measureRun";
-import { profileRoofs } from "../roofs";
+import { liveRoofs, profileRoofs } from "../roofs";
 import { shareCardPng, shareCardSvg, shareOrDownload } from "../shareCard";
 import { explainEngineError, startVerify } from "../verifyRun";
 import { Notice } from "../components/bits";
 import { GpuStateNotice } from "../components/GpuStateNotice";
-import { RooflineChart } from "../components/RooflineChart";
+import { RooflineChart, type ChartPoint } from "../components/RooflineChart";
 import { RunCard } from "../components/RunCard";
 
 type Stage = "idle" | "measure" | "predict" | "confirm" | "verify" | "done" | "error" | "cancelled";
@@ -36,6 +36,7 @@ export function Demo(props: { autostart: boolean }) {
   const [run, setRun] = useState<VerifiedRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const [liveResults, setLiveResults] = useState<BenchResult[]>([]);
   const abort = useRef<AbortController | null>(null);
   const hasF16 = caps?.gpu.kind === "ok" ? caps.gpu.hasF16 : false;
   const model = modelById(DEFAULT_VERIFY_MODEL)!;
@@ -72,6 +73,9 @@ export function Demo(props: { autostart: boolean }) {
     abort.current = new AbortController();
     setError(null);
     setRun(null);
+    setProfile(null);
+    setPrediction(null);
+    setLiveResults([]);
     setStage("measure");
     const m = await runMeasurement(caps, {
       reps: state.settings.benchReps,
@@ -80,6 +84,7 @@ export function Demo(props: { autostart: boolean }) {
       onProgress: (x) => {
         setText(x.label);
         setFraction(x.fraction);
+        if (x.result) setLiveResults((l) => [...l, x.result!]);
       },
     });
     if (m.output?.cancelled) return setStage("cancelled");
@@ -110,6 +115,23 @@ export function Demo(props: { autostart: boolean }) {
   ];
   const order: Stage[] = ["measure", "predict", "confirm", "verify", "done"];
 
+  // Whole-phase operating points: predicted before the run, measured after it, on the same roofline.
+  const points: ChartPoint[] = [];
+  if (profile && prediction) {
+    const P = run?.promptTokens ?? DEMO_P;
+    const pr = run ? predict(model, quant, profile.ceilings, { promptTokens: P, genTokens: DEMO_G, kvContext: P + DEMO_G, batch: 1 }) : prediction;
+    const pre = { x: pr.prefill.flops / pr.prefill.bytes, f: pr.prefill.flops };
+    const dec = { x: pr.decode.flops / pr.decode.bytes, f: pr.decode.flops };
+    points.push({ id: "p-pre", label: "prefill, predicted", kind: "pred", x: pre.x, y: pre.f / pr.ttftS / 1e9 });
+    points.push({ id: "p-dec", label: "decode, predicted", kind: "pred", x: dec.x, y: (dec.f * pr.decodeTps) / 1e9 });
+    if (run) {
+      points.push({ id: "m-pre", label: "prefill, measured", kind: "meas", x: pre.x, y: pre.f / run.ttft.median / 1e9 });
+      points.push({ id: "m-dec", label: "decode, measured", kind: "meas", x: dec.x, y: (dec.f * run.decodeTps.median) / 1e9 });
+    }
+  }
+  const caption =
+    stage === "measure" ? text : stage === "done" ? "Predicted (circles) and measured (diamonds)" : profile ? "Predicted operating points" : "Ready";
+
   return (
     <>
       <div class="page-head">
@@ -121,6 +143,18 @@ export function Demo(props: { autostart: boolean }) {
       </div>
       {caps && <GpuStateNotice caps={caps} />}
 
+      <div class="demo-grid">
+        <div class="demo-screen">
+          <RooflineChart
+            title="Demo roofline"
+            caption={caption}
+            roofs={profile ? profileRoofs(profile) : liveRoofs(liveResults)}
+            points={points}
+            live={stage === "measure"}
+            empty={caps?.gpu.kind === "ok" ? "Press start: the roofline draws itself as each ceiling is measured" : "WebGPU is not available here"}
+          />
+            </div>
+        <div class="demo-steps">
       <ol class="pipeline" aria-label="Demo progress">
         {steps.map(([st, label], i) => {
           const cur = order.indexOf(stage);
@@ -158,6 +192,8 @@ export function Demo(props: { autostart: boolean }) {
           </button>
         </section>
       )}
+        </div>
+      </div>
       {stage === "cancelled" && (
         <Notice kind="warn" title="Demo stopped">
           <p class="small">Nothing from the interrupted step was saved.</p>

@@ -30,7 +30,7 @@ function MeasuredBreakdown(props: { a: RunErrors }) {
   ];
   const measured: Segment[] = [];
   if (d.categories && d.gpuBusyS !== null && d.gpuWaitS !== null && d.cpuS !== null) {
-    for (const c of d.categories) measured.push({ label: `GPU ${c.category}`, value: c.s, kind: "overhead", color: CAT_COLOR[c.category] ?? "var(--grid-strong)" });
+    for (const c of d.categories) measured.push({ label: `GPU ${c.category}`, value: c.s, kind: "overhead", color: CAT_COLOR[c.category] ?? "var(--trace-dim)" });
     measured.push({ label: "Waiting, GPU idle", value: Math.max(0, d.gpuWaitS - d.gpuBusyS), kind: "overhead", color: "var(--bad)" });
     measured.push({ label: "CPU", value: d.cpuS, kind: "overhead", color: "var(--ink-2)" });
   } else if (d.gpuWaitS !== null && d.cpuS !== null) {
@@ -59,7 +59,7 @@ function MeasuredBreakdown(props: { a: RunErrors }) {
               sampling
             </span>
             <span>
-              <span class="sw" style={{ background: "var(--grid-strong)" }} />
+              <span class="sw" style={{ background: "var(--trace-dim)" }} />
               small kernels
             </span>
             <span>

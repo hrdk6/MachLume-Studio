@@ -16,7 +16,7 @@ export function PredVsMeas(props: { runs: VerifiedRun[] }) {
   const lo = 10 ** Math.floor(Math.log10(Math.min(...all)));
   const hi = 10 ** Math.ceil(Math.log10(Math.max(...all)));
   const W = 300;
-  const M = 40;
+  const M = 54;
   const s = (v: number) => M + ((Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo))) * (W - M - 10);
   const ys = (v: number) => W - M - (s(v) - M);
   const decades: number[] = [];
@@ -41,7 +41,7 @@ export function PredVsMeas(props: { runs: VerifiedRun[] }) {
         <text class="axis-title" x={(W + M) / 2} y={W - 6} text-anchor="middle">
           measured
         </text>
-        <text class="axis-title" transform={`translate(10 ${(W - M) / 2}) rotate(-90)`} text-anchor="middle">
+        <text class="axis-title" transform={`translate(9 ${(W - M) / 2}) rotate(-90)`} text-anchor="middle">
           predicted (pure)
         </text>
         {pts.map((p, i) => (
