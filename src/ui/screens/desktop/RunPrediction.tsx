@@ -1,4 +1,6 @@
 import type { Ceilings, Stat } from "../../../bench/types";
+import type { CalibratedPrediction, PhaseFit } from "../../../desktop/calibration";
+import { phaseError } from "../../../desktop/calibration";
 import type { EngineConfig } from "../../../desktop/native";
 import type { RunPrediction } from "../../../desktop/predict";
 import { QUANTS } from "../../../model/quant";
@@ -21,6 +23,63 @@ const signed = (x: number) => `${x >= 0 ? "+" : "−"}${sig(Math.abs(x) * 100, 2
 const ms = (s: number) => (s >= 1 ? `${sig(s, 3)} s` : `${sig(s * 1e3, 3)} ms`);
 const TOLERANCE = 0.15;
 
+/** A calibrated prediction as shown with a run: the fits, and whether it was made before the run. */
+export interface ShownCalibration extends CalibratedPrediction {
+  /** True when saved with the session at recording time (fitted on earlier runs only). */
+  frozen: boolean;
+  /** The run was the first prompt after loading the model; the cold-start penalty, if measured. */
+  coldStart?: { extra: number | null; runs: number } | null;
+}
+
+export function fitText(f: PhaseFit, unit: "s" | "token"): string {
+  const a = `${sig(f.alpha, 3)} × roofline`;
+  return f.tau > 0 ? `${a} + ${unit === "s" ? ms(f.tau) : `${sig(f.tau * 1e3, 2)} ms per token`}` : a;
+}
+
+function Compare(props: { p: RunPrediction; cal: ShownCalibration | null }) {
+  const { p, cal } = props;
+  const cell = (value: string, err: number | null) => (
+    <td>
+      {value}
+      {err !== null && <span class="faint"> {signed(err)}</span>}
+    </td>
+  );
+  return (
+    <div class="table-wrap">
+      <table class="pred-compare">
+        <caption>Predicted before the run's timings were looked at. Errors are against this run.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Phase</th>
+            <th scope="col">Pure roofline</th>
+            <th scope="col">Calibrated</th>
+            <th scope="col">This run</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Prefill ({p.promptTokens} tokens)</th>
+            {cell(ms(p.prefill.predicted), p.prefill.error)}
+            {cal?.prefillS ? cell(ms(cal.prefillS), phaseError("prefill", cal.prefillS, p.prefill.measured)) : <td class="faint">{calMissing(cal, "prefill")}</td>}
+            <td>{ms(p.prefill.measured)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Decode</th>
+            {cell(`${sig(p.decode.predicted, 3)} tok/s`, p.decode.error)}
+            {cal?.decodeTps ? cell(`${sig(cal.decodeTps, 3)} tok/s`, (cal.decodeTps - p.decode.measured) / p.decode.measured) : <td class="faint">{calMissing(cal, "decode")}</td>}
+            <td>{sig(p.decode.measured, 3)} tok/s</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function calMissing(cal: ShownCalibration | null, phase: "prefill" | "decode"): string {
+  const n = cal ? (phase === "prefill" ? cal.prefillRuns : cal.decodeRuns) : 0;
+  return `needs 3 saved ${phase === "prefill" ? "warm " : ""}runs (${n} so far)`;
+}
+
 function agreement(p: RunPrediction): string {
   const off = [
     { name: "Prefill", err: -p.prefill.error },
@@ -33,8 +92,8 @@ function agreement(p: RunPrediction): string {
   );
 }
 
-export function PredictionPanel(props: { p: RunPrediction; source: PredictionSource; frozen: boolean }) {
-  const { p, source } = props;
+export function PredictionPanel(props: { p: RunPrediction; source: PredictionSource; frozen: boolean; cal: ShownCalibration | null }) {
+  const { p, source, cal } = props;
   const bits = QUANTS[p.quant].weightBits === 8 ? 8 : 4;
   const points: ChartPoint[] = [
     { id: "prefill-pred", label: `Prefill, predicted (${p.promptTokens} tokens)`, x: p.prefill.intensity, y: p.prefill.predictedGflops, kind: "pred", bound: "compute" },
@@ -51,15 +110,28 @@ export function PredictionPanel(props: { p: RunPrediction; source: PredictionSou
         Predicted from the model's tensor table, this PC's native CPU ceilings and llama.cpp's configuration. The run's own timings are not used; they
         are only compared at the end.
       </p>
-      <div class="tiles">
-        <Tile label="Prefill, predicted" value={p.prefill.predicted} unit="s" sub={<>measured {sig(p.prefill.measured, 3)} s, {signed(p.prefill.error)}</>} />
-        <Tile label="Decode, predicted" value={p.decode.predicted} unit="tok/s" sub={<>measured {sig(p.decode.measured, 3)} tok/s, {signed(p.decode.error)}</>} />
+      <Compare p={p} cal={cal} />
+      <p class="small" style={{ marginTop: 10 }}>
+        {agreement(p)}
+        {cal && (
+          <>
+            {" "}
+            The calibrated column fits the roofline to {cal.frozen ? "the runs saved before this one" : "your other saved runs"} (prefill{" "}
+            {cal.prefillFit ? fitText(cal.prefillFit, "s") : "not yet"}, decode {cal.decodeFit ? fitText(cal.decodeFit, "token") : "not yet"}).
+          </>
+        )}
+        {cal?.coldStart && (
+          <>
+            {" "}
+            This was the first prompt after loading the model, and calibration covers warm runs
+            {cal.coldStart.extra !== null ? `; on this PC such first prompts took ${signed(cal.coldStart.extra)} longer (median of ${cal.coldStart.runs})` : ""}.
+          </>
+        )}
+      </p>
+      <div class="tiles" style={{ marginTop: 12 }}>
         <Tile label="Read per token" value={p.decode.phase.bytes / 1e9} unit="GB" sub="weights, KV cache and activations" />
         <Tile label="Prefill work" value={p.prefill.phase.flops / 1e9} unit="GFLOP" sub={<>{p.promptTokens} prompt tokens</>} />
       </div>
-      <p class="small" style={{ marginTop: 10 }}>
-        {agreement(p)}
-      </p>
 
       <div class="pred-roof">
         <RooflineChart title={`Roofline of this PC with the run's prefill and decode`} caption={source.label} roofs={cpuRoofs(source.ceilings, bits)} points={points} />

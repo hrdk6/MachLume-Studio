@@ -120,7 +120,8 @@ function NativeCeilings(props: { profile: DeviceProfile; settle?: boolean }) {
       <div class="readouts">
         <Readout settle={settle} kind="comp" label="Prefill GEMM, 4-bit" value={c.gemmQ4x8} unit="GFLOP/s" stat={s.gemmQ4x8} note={c.gemmQ4x8 ? undefined : "not measured"} tip="llama.cpp stores 4-bit weights interleaved eight rows at a time on AVX2 CPUs and multiplies 16 prompt tokens at once: the prefill rate for Q4_0 models." />
         <Readout settle={settle} kind="comp" label="Dot, 8-bit" value={c.dotQ8} unit="GFLOP/s" stat={s.dotQ8} note={c.dotQ8 ? undefined : "not measured"} tip="ggml_vec_dot_q8_0_q8_0 from cache: 8-bit weights are not repacked on x86." />
-        <Readout settle={settle} kind="comp" label="Dot, f16 (attention)" value={c.dotF16} unit="GFLOP/s" stat={s.dotF16} note={c.dotF16 ? undefined : "not measured"} tip="ggml_vec_dot_f16: what llama.cpp's CPU flash attention runs over the fp16 KV cache." />
+        <Readout settle={settle} kind="comp" label="Attention, decode" value={c.attnF16} unit="GFLOP/s" stat={s.attnF16} note={c.attnF16 ? undefined : "not measured"} tip="llama.cpp's CPU flash attention for one new token: per cached position an fp16 dot product, the online softmax and an fp16 accumulation of the value. Long contexts slow decode at this rate." />
+        <Readout settle={settle} kind="comp" label="Dot, f16" value={c.dotF16} unit="GFLOP/s" stat={s.dotF16} note={c.dotF16 ? undefined : "not measured"} tip="ggml_vec_dot_f16 from cache: the rate prefill attention runs at." />
         <Readout settle={settle} kind="comp" label="FMA peak, f32" value={c.peakF32} unit="GFLOP/s" stat={s.peakF32} tip="Register-only AVX2 multiply-adds: the classic roofline peak, which real kernels stay below." />
       </div>
       <h3 class="small muted" style={{ marginTop: 14 }}>

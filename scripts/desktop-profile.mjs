@@ -27,7 +27,7 @@ await page.evaluate(() => (location.hash = "#/profiler"));
 await page.getByRole("heading", { name: "AI profiler" }).waitFor();
 await page.locator("#pmodel").waitFor({ timeout: 20_000 });
 if (model) await page.locator("#pmodel").selectOption(model);
-await page.getByRole("button", { name: `≈${bucket} tokens` }).click();
+await page.getByRole("group", { name: "Prompt length" }).getByRole("button", { name: new RegExp(`^≈${bucket}( tokens)?$`) }).click();
 await page.getByRole("group", { name: "Tokens to generate" }).getByRole("button", { name: gen, exact: true }).click();
 const box = page.getByLabel(/Cold start/);
 if ((await box.isChecked()) !== cold) await box.click();
@@ -42,9 +42,9 @@ if (failed) {
 }
 const tiles = await page.locator("#res-h ~ .tiles .tile").allInnerTexts();
 console.log(tiles.map((t) => t.replace(/\s+/g, " ")).join("\n"));
-const pred = await page.locator("#pred-h ~ .tiles .tile").allInnerTexts();
+const pred = await page.locator("table.pred-compare tbody tr").allInnerTexts();
 if (pred.length) {
-  console.log(`\nprediction:\n${pred.map((t) => "  " + t.replace(/\s+/g, " ")).join("\n")}`);
+  console.log(`\nprediction (phase | pure | calibrated | this run):\n${pred.map((t) => "  " + t.replace(/\t/g, " | ").replace(/\s+\|/g, " |")).join("\n")}`);
   console.log(`  ${(await page.locator("#pred-h ~ p.small").nth(1).innerText()).replace(/\s+/g, " ")}`);
 } else console.log("\nno prediction panel (measure the CPU natively first)");
 const obs = await page.locator("section[aria-labelledby=obs-h] .notice").allInnerTexts();

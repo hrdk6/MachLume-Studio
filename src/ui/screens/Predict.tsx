@@ -4,7 +4,10 @@ import { MODELS, modelById } from "../../model/catalog";
 import { fitCheck, memoryEstimate } from "../../model/memory";
 import { CPU_PREFILL_CHUNK, DEFAULT_OVERHEAD, DEFAULT_PREFILL_CHUNK, predict } from "../../model/predict";
 import { QUANTS, quantIdsFor } from "../../model/quant";
-import { profileBackend } from "../../bench/types";
+import { profileBackend, profileCpuEngine } from "../../bench/types";
+import { calibratedPrediction } from "../../desktop/calibration";
+import { fitText } from "./desktop/RunPrediction";
+import { useOllamaCalibration } from "./desktop/useCalibration";
 import { calibrated, calibrationFor, countedOverhead } from "../../model/runs";
 import type { QuantId } from "../../model/types";
 import { activeProfile, setState, useAppState } from "../../state/store";
@@ -44,6 +47,10 @@ export function Predict() {
   const mem = memoryEstimate(m, quant, kvContext, Math.max(kvContext, m.engine[quant]?.defaultContext ?? 4096), batch);
   const fit = fitCheck(mem, profile?.env.limits ?? {}, state.settings.ramGB, backend);
   const cal = calibrationFor(profile, state.runs);
+  // A native profile is calibrated against the Ollama runs saved in the AI profiler, not against Verify runs.
+  const nativeProfile = profile && profileCpuEngine(profile) === "native" ? profile : undefined;
+  const ollamaCal = useOllamaCalibration(nativeProfile);
+  const nativeCal = ollamaCal && result ? calibratedPrediction(ollamaCal, { prefillS: result.prefill.roofS, decodeS: result.decode.roofS }) : null;
   const build = m.engine[quant];
   const noF16 = profile?.source === "measured" && QUANTS[quant].compute === "f16" && !profile.env.features.includes("shader-f16");
 
@@ -183,7 +190,27 @@ export function Predict() {
                 </p>
               </div>
             )}
-            {!cal && (
+            {nativeProfile && nativeCal && (
+              <div class="inset" style={{ marginTop: 12 }}>
+                <p class="small" style={{ marginBottom: 4 }}>
+                  <SourceTag kind="calibrated" /> From the Ollama runs saved in the AI profiler ({ollamaCal!.models.join(", ")}):{" "}
+                  {nativeCal.prefillS !== null && <b>TTFT {dur(nativeCal.prefillS)}</b>}
+                  {nativeCal.prefillS !== null && nativeCal.decodeTps !== null && ", "}
+                  {nativeCal.decodeTps !== null && <b>decode {sig(nativeCal.decodeTps)} tok/s</b>}.
+                </p>
+                <p class="small faint" style={{ margin: 0 }}>
+                  Prefill {nativeCal.prefillFit ? `${fitText(nativeCal.prefillFit, "s")} (${nativeCal.prefillRuns} warm runs)` : `needs 3 warm runs`}; decode{" "}
+                  {nativeCal.decodeFit ? `${fitText(nativeCal.decodeFit, "token")} (${nativeCal.decodeRuns} runs)` : "needs 3 runs"}. Fitted on other models' runs, so check
+                  the grades in the profiler before leaning on it for this one.
+                </p>
+              </div>
+            )}
+            {nativeProfile && !nativeCal && (
+              <p class="small faint" style={{ marginTop: 10 }}>
+                A calibrated prediction appears after 3 Ollama runs are saved in the <a href={href("profiler")}>AI profiler</a>.
+              </p>
+            )}
+            {!cal && !nativeProfile && (
               <p class="small faint" style={{ marginTop: 10 }}>
                 A calibrated prediction appears after 3 verified runs on this profile (<a href={href("verify")}>Verify</a>).
               </p>

@@ -51,8 +51,14 @@ export interface Ceilings {
   dotQ8?: number;
   /** CPU only: cache-resident q4_0 x q8_0 dot products, the prefill compute roof for 4-bit weights (GFLOP/s). */
   dotQ4?: number;
-  /** Native CPU only: f16 dot products from cache, what llama.cpp's CPU flash attention runs (GFLOP/s). */
+  /** Native CPU only: f16 dot products from cache (GFLOP/s); prefill attention runs at about this rate. */
   dotF16?: number;
+  /**
+   * Native CPU only: llama.cpp's CPU flash attention for one decoded token over an fp16 KV cache (dot
+   * product, online softmax and fp16 value accumulation per cached position), in GFLOP/s at 4 · d_h FLOPs
+   * per position and head.
+   */
+  attnF16?: number;
   /**
    * Native CPU only: llama.cpp's repacked 4-bit kernels (q4_0 interleaved as q4_0x8, which ggml does
    * on every AVX2 CPU): the GEMM at a 512-token prefill shape (GFLOP/s) and the decode GEMV (GB/s).
