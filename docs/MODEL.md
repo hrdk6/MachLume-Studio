@@ -142,9 +142,11 @@ METHODOLOGY.md):
 
 **Overhead term.**
 
-- n_disp = L·10 + 8 per forward pass. This is an assumption (ASSUMPTIONS A-4); Verify replaces it with
+- n_disp = L·10 + 8 per forward pass. This is an assumption (ASSUMPTIONS A-10); Verify replaces it with
   a **counted** number. Prefill multiplies it by the number of chunks.
-- n_sync = 1 per forward, because the sampled token must come back to the CPU.
+- n_sync = 1 per forward, because the sampled token must come back to the CPU. t_sync is the round trip
+  measured inside a Web Worker when available, because the engine runs in one; otherwise the main-thread
+  value is used. On the laptop the two are the same, 3.0 ms.
 - The overhead is **added**, not overlapped. WebLLM's TVM runtime encodes every kernel of a forward
   into one command encoder, submits once, and then waits: encoding, GPU work, and the round trip run
   one after another.

@@ -13,7 +13,7 @@ All kernels are WGSL compute shaders in [`kernels.ts`](../src/bench/kernels.ts).
 | 2 | **Tiled GEMM** 256³ to 2048³ (f32, f16) | Register-blocked matmul: 128×128 output tile per workgroup, 8×8 block per thread in 16 `vec4` accumulators, A/B tiles staged in workgroup memory | 2·n³ FLOP; best size = achievable matmul ceiling |
 | 3 | **Stream read / copy** | `vec4<f32>` grid-stride sum (read) and copy over a 512 MiB (desktop) / 256 MiB (phone) working set | read: buffer bytes; copy: 2× (read + write) |
 | 4 | **GEMV** f32, f16, and **4-bit** | y = W·x with 4096 columns, rows filling the same working set; 4-bit uses the MLC q4 layout (8 nibbles per u32, offset 7, one scale per 32), unpacked in the kernel | matrix bytes + x + y |
-| 5 | **Dispatch overhead** and **readback round trip** | N ∈ {1, 64, 256, 1024} tiny kernels per submit, each in its own compute pass with a new bind group (the same pattern WebLLM's TVM runtime uses); separately, one kernel + copy + `mapAsync` | slope (µs/dispatch) and round-trip time |
+| 5 | **Dispatch overhead** and **readback round trip** | N ∈ {1, 64, 256, 1024} tiny kernels per submit. Each has a small uniform upload (`writeBuffer`), a new bind group and its own compute pass: the pattern WebLLM's TVM runtime uses, confirmed by the Verify call counts (one `writeBuffer` per dispatch). Separately: one kernel + copy + `mapAsync`, measured on the main thread and again inside a Web Worker, where the engine runs | slope (µs/dispatch) and round-trip times |
 
 ### Hygiene rules and how each is implemented
 
@@ -86,7 +86,7 @@ All kernels are WGSL compute shaders in [`kernels.ts`](../src/bench/kernels.ts).
 | GEMV f32 | 69.8 / 70.3 / 71.6 GB/s | 2.2–2.9% | 89.6 GB/s | 78–80% |
 | GEMV f16 | 68.6 / 70.2 / 70.0 GB/s | 0.9–3.7% | 89.6 GB/s | 77–78% |
 | GEMV 4-bit | 71.7 / 73.4 / 73.6 GB/s (packed bytes) | 0.9–2.3% | 89.6 GB/s | 80–82% |
-| Per-dispatch overhead | 3.47 / 2.91 / 3.85 µs | (fit) | – | – |
+| Per-dispatch overhead | 3.47 / 2.91 / 3.85 µs ³ | (fit) | – | – |
 | Readback round trip | 2900 / 3000 / 3000 µs | 8.8–15% | – | – |
 | Thermal drop (FMA start→end) | 2.8% / 3.8% / 2.8% | – | – | below the 10% warning |
 
@@ -97,6 +97,12 @@ runs at twice the FP32 rate. Any matrix engines are not reachable from standard 
 measured.
 
 ² Memory type, speed, and module count were read from Windows (`Win32_PhysicalMemory`: DDR5, 5600 MT/s, 2 × 64-bit).
+
+³ These three runs used the first version of the dispatch benchmark, which did not upload a uniform per dispatch.
+After the Verify call counts showed that WebLLM issues one `writeBuffer` per dispatch, the benchmark was changed to
+match. The current version measures **7.61 µs** per dispatch on the same laptop (the profile in
+[`verify-arc130t-chrome155.json`](evidence/verify-arc130t-chrome155.json)). The same profile measures the readback
+round trip inside a Web Worker at 3.0 ms, identical to the main thread.
 
 ### What these numbers say, and the discrepancies
 
@@ -129,4 +135,145 @@ measured.
 
 ## 3. Verify: trial protocol
 
-Filled in with the Verify milestone (M5).
+The code is in [`src/engine/protocol.ts`](../src/engine/protocol.ts), the worker in
+[`src/engine/worker.ts`](../src/engine/worker.ts).
+
+**Engine.** WebLLM 0.2.86 runs in a dedicated Web Worker. The Verify engine sits behind an `InferenceEngine`
+interface, so it could be swapped. Weights are cached by the engine: the Cache API, or IndexedDB when the
+browser refuses Cache Storage. This happened in a headless test profile, and the app now probes for it.
+The Verify page lists cached models and deletes them on request.
+
+**Before downloading:** the app shows the download size (read from the build's `tensor-cache.json`) and
+the predicted GPU memory. It asks for confirmation when the connection is cellular or unknown. It refuses
+builds that need `shader-f16` on devices without it, and builds whose largest tensor exceeds
+`maxStorageBufferBindingSize`.
+
+**Per prompt length (≈32, ≈128, ≈512 tokens):**
+
+1. **Warm-up.** One generation of G tokens, discarded. It absorbs shader compilation; the first version
+   of the protocol counted this generation and got a negative per-token wait time, which is why it now
+   comes first.
+2. **Prefill alone.** One generation of 1 token. Its WebGPU call counts and wait time are the cost of one
+   prefill plus first-token sampling.
+3. **Measured trials** (default 3). Each trial generates exactly G = 64 tokens with `ignore_eos`:
+   - The decoding is greedy: temperature 0 and top-p 1.
+   - Penalties are neutral, so the sampler does no extra work.
+   - The chat is reset before each trial, so no KV-cache prefix is reused.
+4. **Kernel profile.** A separate G-token generation and a separate 1-token generation with timestamp
+   queries on every compute pass. These are never used as timing trials.
+
+**What is reported:**
+- **TTFT and decode speed:** from the engine's own counters (`usage.extra.time_to_first_token_s` and
+  `decode_tokens_per_s`), as the median of the trials with min–max.
+- **Model load time:** reported separately and never included in TTFT.
+- **Prompt length:** the prompt is fixed text per bucket; the engine's `prompt_tokens`, which includes
+  the chat template, is what is reported and used for the prediction.
+- **Prediction:** the pure-roofline prediction is computed from the active profile's ceilings at that
+  exact token count and frozen into the run record, so later model changes cannot rewrite history.
+
+**Call instrumentation (worker).** Before the engine loads, the worker wraps
+`GPUComputePassEncoder.dispatchWorkgroups`, `GPUQueue.submit`, `GPUQueue.writeBuffer`,
+`GPUBuffer.mapAsync` and `GPUQueue.onSubmittedWorkDone`. The wrappers count calls and sum the time the
+engine spends blocked on the two promise APIs. Per decoded token: (trial − prefill-only) / (G − 1),
+averaged over trials. That splits each token into **waiting for the GPU** and **CPU work**.
+
+**Kernel profiler (worker).** WebLLM's TVM runtime names every compute pipeline after its kernel (the
+entry point is the TVM function name).
+- **How it works.** During a profiled generation the worker adds `timestamp-query` to the engine's device
+  and gives every compute pass `timestampWrites`. It resolves the queries when each command buffer is
+  finished, then sums durations per kernel name.
+- **Per decoded token:** (G-token profile − 1-token profile) / (G − 1).
+- **Categories:** matmul, attention, sampling, norm, RoPE / KV append, elementwise, other. They are
+  assigned by name pattern in [`kernels.ts`](../src/engine/kernels.ts).
+- **Precision.** Chrome quantizes timestamps to 100 µs, so a single short kernel reads as 0 or 100 µs.
+  Summed over thousands of passes, the totals are an unbiased estimate (assumption A-17).
+- **Cost.** The profiler adds timestamp writes and one readback per command buffer, which is why profiled
+  generations are never timing trials.
+
+**Thermal evidence.** A GEMV bandwidth probe (128 MiB, K = 5) runs before the model loads and after it
+is unloaded. The trial-to-trial drift in decode speed is also recorded.
+
+**Tab killed mid-run.** An "in flight" marker is written before loading and cleared after. If it is still
+there on the next page load, the Verify page says the last run never finished and that the cause is
+probably memory.
+
+## 4. Error analysis
+
+For each run ([`src/model/errors.ts`](../src/model/errors.ts)):
+
+- **Error definition:** (predicted − measured) / measured, for TTFT seconds and for decode tokens/s.
+- **Calibrated comparison:** shown once 3 runs exist on the profile. It comes from a two-parameter fit
+  (α, τ) graded leave-one-run-out (MODEL.md §7).
+- **Time split per decoded token:** measured time = GPU kernel time (profiled) + waiting while the GPU
+  is idle + CPU time. This is set against the model's roofline time plus its assumed overhead.
+
+Every candidate cause is a hypothesis with a verdict (supported / not supported / not enough evidence)
+and the evidence that decided it:
+
+| Hypothesis | Evidence used | Supported when |
+|---|---|---|
+| Engine matrix-vector kernels slower than my GEMV benchmark | profiled matmul time vs weight bytes | effective bandwidth < 80% of the ceiling |
+| Decode attention far below the bandwidth roofline | profiled attention time vs KV bytes read | > 2× the model's attention time and > 5% of the token |
+| Fixed cost of many small kernels | profiled norm / RoPE / elementwise time | > 10% of the token |
+| Sampling work (softmax + full-vocabulary argsort) | profiled sampling kernels | > 15% of the token |
+| Round-trip latency with the GPU idle | wait time − GPU busy time | > 15% of the token |
+| CPU work per token | token time − wait time | > 20% of the token |
+| Prefill matmuls below the matmul ceiling | profiled prefill matmul time vs FLOPs | < 50% of the ceiling, prompt compute-bound |
+| Dequantization cost | 4-bit vs f16 GEMV benchmark | 4-bit < 90% of f16 |
+| Cost growing with context | runs of the same model at different lengths | growth > 2× the model's KV-read growth |
+| Thermal throttling | bandwidth probe before/after, trial drift | probe drop > 10% or drift < −15% |
+| Memory pressure | not observable from a web page | always "not enough evidence" |
+
+### Results on the development laptop (Intel Arc 130T, Chrome 155, headless)
+
+Raw data: [`docs/evidence/verify-arc130t-chrome155.json`](evidence/verify-arc130t-chrome155.json).
+These are 9 runs: 3 models × 3 prompt lengths, G = 64, 3 measured trials each, weights already cached.
+"Pred" is the pure roofline prediction made before the trials. Per-token columns are measured.
+
+| Build | Prompt tokens | TTFT meas / pred | Decode meas / pred (tok/s) | Per token | GPU kernels | Matmul | Attention | Sampling | GPU-wait | Dispatches |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SmolLM2-135M q0f16 | 53 | 59 / 10.6 ms | 61.5 / 107.8 | 16.3 ms | 9.25 ms | 6.98 | 0.90 | 0.41 | 14.1 ms | 324 |
+| SmolLM2-135M q0f16 | 129 | 114 / 16.6 ms | 58.9 / 107.5 | 17.0 ms | 9.37 ms | 6.71 | 1.33 | 0.38 | 14.7 ms | 324 |
+| SmolLM2-135M q0f16 | 436 | 343 / 42.6 ms | 50.2 / 106.2 | 19.9 ms | 11.19 ms | 6.62 | 3.24 | 0.37 | 17.1 ms | 324 |
+| Qwen2.5-0.5B q4f16_1 | 41 | 115 / 16.8 ms | 57.0 / 113.7 | 17.5 ms | 10.64 ms | 7.85 | 1.08 | 0.78 | 15.1 ms | 268 |
+| Qwen2.5-0.5B q4f16_1 | 119 | 219 / 36.7 ms | 49.8 / 113.5 | 20.1 ms | 11.52 ms | 7.88 | 1.93 | 0.77 | 17.6 ms | 268 |
+| Qwen2.5-0.5B q4f16_1 | 427 | 684 / 117.8 ms | 38.9 / 112.8 | 25.7 ms | 15.21 ms | 8.14 | 5.35 | 0.77 | 21.8 ms | 268 |
+| SmolLM2-360M q4f16_1 | 53 | 116 / 18.2 ms | 55.8 / 119.1 | 17.9 ms | 10.13 ms | 6.58 | 1.76 | 0.41 | 15.5 ms | 344 |
+| SmolLM2-360M q4f16_1 | 129 | 257 / 35.9 ms | 50.5 / 118.4 | 19.8 ms | 10.95 ms | 6.55 | 2.87 | 0.39 | 17.7 ms | 344 |
+| SmolLM2-360M q4f16_1 | 436 | 686 / 108.6 ms | 35.3 / 115.7 | 28.3 ms | 15.58 ms | 6.49 | 7.50 | 0.38 | 23.3 ms | 344 |
+
+Matmul, attention, and sampling columns are ms per decoded token. Every build made 6 queue submits per
+token and about 15 more `writeBuffer` calls than dispatches.
+
+**What this says:**
+
+1. **The pure model is far too optimistic on this laptop.**
+   - Decode is predicted 1.8–3.3× too fast and TTFT 5.6–8× too fast.
+   - The pure model's dispatch assumption (L × 10 + 8 = 328 for SmolLM2-360M) was close to the counted
+     344. The overhead *structure* is roughly right; the costs inside it are not.
+2. **Decode is not bandwidth-bound in this engine on this GPU.** All three models decode at 55–62 tok/s at
+   short prompts, though their weights differ in size (204–278 MB). Per token:
+   - **GPU kernels: about 9–11 ms.** The roofline time is 3–4 ms.
+   - **Matmuls: 6.5–8 ms.** That is 31–41 GB/s effective, roughly half of the 70 GB/s my GEMV kernel
+     reaches.
+   - **Waiting with the GPU idle: about 5 ms.**
+   - **CPU: about 2–2.5 ms.**
+3. **Attention grows with context far faster than its memory traffic.**
+   - For SmolLM2-360M, attention rises from 1.8 ms to 7.5 ms per token between 53 and 436 prompt tokens,
+     about 15 µs per extra token of context.
+   - Reading the KV cache at the measured bandwidth would cost about 0.6 µs per token.
+   - The paged-KV decode kernel is latency-bound at batch 1: it has only a few KV heads to parallelize over.
+4. **Sampling is not the problem.** The full-vocabulary argsort that the model ignores costs 0.4 ms per
+   token (0.8 ms with Qwen's 151,936-entry vocabulary): about 2–4% of the token.
+5. **Prefill runs far below the matmul ceiling.** TTFT grows about 1.5 ms per prompt token for
+   SmolLM2-360M, and TTFT is almost entirely GPU kernel time (profiled prefill GPU time is 88–99% of
+   TTFT), so prefill is kernel-bound, not overhead-bound. The profiled prefill matmuls reach 216–648
+   GFLOP/s: 7–21% of the 3.1 TFLOP/s my GEMM kernel reaches, rising with prompt length.
+6. **Calibration helps, but two parameters are not enough.**
+   - **Fit:** α = 5.95, with τ clamped to 0.
+   - **Leave-one-out median error:** 35% for TTFT and 22% for decode, against −80% to −90% and +75% to
+     +227% for the pure model.
+   - **What remains:** structured residuals. One efficiency factor cannot describe both the fixed
+     per-token cost and the context-dependent attention cost.
+7. **No throttling.** The bandwidth probe read 63–69 GB/s before each model's runs and 70–72 GB/s after:
+   no drop. No trial-to-trial drift exceeded the threshold.

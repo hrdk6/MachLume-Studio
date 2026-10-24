@@ -22,7 +22,7 @@ export interface OverheadModel {
 
 /**
  * Default dispatch structure, an assumption until a Verify run counts the real number
- * (ASSUMPTIONS.md A-4): ~10 kernels per layer (norm, QKV, RoPE + KV append, attention, O proj +
+ * (ASSUMPTIONS.md A-10): ~10 kernels per layer (norm, QKV, RoPE + KV append, attention, O proj +
  * residual, norm, gate/up, activation, down + residual) plus ~8 outside the layers.
  */
 export const DEFAULT_OVERHEAD: OverheadModel = { dispatchesPerLayer: 10, fixedDispatches: 8, syncsPerForward: 1 };
