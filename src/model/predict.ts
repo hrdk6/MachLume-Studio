@@ -6,6 +6,8 @@ import type { ModelArch, OpCost, OpTiming, PhasePrediction, QuantId, Workload } 
 /**
  * Roofline timing. docs/MODEL.md §5.
  * (R1) t_op = max( F/C + D/(Π/2),  B/β )        C: matmul ceiling, Π: FMA peak, D: dequant instructions, β: bandwidth
+ * (R1s) t_op = F/C + B/β for a loop that cannot overlap its reads with its compute (llama.cpp's CPU
+ *       decode attention, MODEL.md §12)
  * (R2) t_phase = Σ_op t_op + n_dispatch · t_dispatch + n_sync · t_sync
  * The overhead is additive because the engine (TVM/WebGPU) encodes every dispatch of a forward into
  * one command buffer, submits it, then waits: encoding, GPU work and the round trip do not overlap.
@@ -36,6 +38,8 @@ export interface OpCeilings {
   bw: number;
   compute: number;
   dequantRate: number;
+  /** The op's memory and compute do not overlap, so their times add (R1s). */
+  serial?: boolean;
 }
 
 /**
@@ -44,8 +48,12 @@ export interface OpCeilings {
  * The LM head can be stored in another type (Q6_K, Q8_0): 4-bit types use the 4-bit ceilings and
  * everything else the 8-bit ones. Attention and elementwise work run at the f32 dot rate.
  * Native profiles also carry llama.cpp's repacked 4-bit kernels (q4_0x8, used for the layer weights on
- * every AVX2 CPU) and the f16 dot of its CPU flash attention; those apply where they exist. The LM head
- * keeps the plain kernels: ggml repacks it only when it is Q4_0, which Ollama's files rarely use.
+ * every AVX2 CPU) and the compute rate of llama.cpp's per-position decode attention (`attnF16`). That
+ * loop reads a key row, takes a dot product, an expf and then accumulates the value row, each step
+ * waiting on the one before, so its memory time adds to its compute time (R1s) instead of hiding under
+ * it. Prefill attention runs a tiled path, for which the f16 dot rate stands in. Those apply where they
+ * exist. The LM head keeps the plain kernels: ggml repacks it only when it is Q4_0, which Ollama's
+ * files rarely use.
  */
 function cpuCeilingsFor(op: OpCost["op"], phase: "decode" | "prefill", quant: QuantId, c: Ceilings, headType?: string): OpCeilings {
   const weightOp = op === "qkvo" || op === "ffn" || op === "lm_head";
@@ -53,6 +61,7 @@ function cpuCeilingsFor(op: OpCost["op"], phase: "decode" | "prefill", quant: Qu
   const repacked = bits === 4 && op !== "lm_head";
   const dot = bits === 4 ? ((repacked ? c.gemmQ4x8 : undefined) ?? c.dotQ4 ?? c.dotQ8) : (c.dotQ8 ?? c.dotQ4);
   const gemv = bits === 4 ? ((repacked ? c.bwGemvQ4x8 : undefined) ?? c.bwGemvQ4 ?? c.bwGemvQ8) : (c.bwGemvQ8 ?? c.bwGemvQ4);
+  if (op === "attention" && phase === "decode" && c.attnF16) return { compute: c.attnF16, bw: c.bwRead, dequantRate: c.peakF32 / 2, serial: true };
   return {
     compute: weightOp ? (dot ?? c.gemmF32) : op === "attention" ? (c.dotF16 ?? c.gemmF32) : c.gemmF32,
     bw: phase === "decode" && weightOp ? (gemv ?? c.bwGemvF32) : c.bwRead,
@@ -84,7 +93,7 @@ export function timeOp(op: OpCost, ceil: OpCeilings): OpTiming {
     intensity: op.bytes > 0 ? op.flops / op.bytes : Infinity,
     computeS,
     memoryS,
-    timeS: Math.max(computeS, memoryS),
+    timeS: ceil.serial ? computeS + memoryS : Math.max(computeS, memoryS),
     bound: computeS >= memoryS ? "compute" : "memory",
     bwUsed: ceil.bw,
     computeUsed: ceil.compute,

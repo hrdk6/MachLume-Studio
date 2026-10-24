@@ -140,9 +140,7 @@ html {
 body {
   margin: 0;
   background-color: var(--paper);
-  /* the faceplate: a faint brushed-metal grain from two soft linear gradients */
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 320px),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.012) 0 1px, transparent 1px 3px);
+  background-image: none;
   color: var(--ink);
   font-family: var(--font);
   font-size: 16px;
@@ -151,13 +149,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 :root[data-theme="dark"] body {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 320px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.01) 0 1px, transparent 1px 3px);
+  background-image: none;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) body {
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 320px),
-      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.01) 0 1px, transparent 1px 3px);
+    background-image: none;
   }
 }
 
@@ -413,7 +409,7 @@ main {
   font-size: 0.74rem;
   font-weight: 650;
   font-stretch: 92%;
-  border-radius: 14px;
+  border-radius: 0;
   transition:
     background-color 0.2s,
     color 0.2s,
@@ -523,8 +519,7 @@ main {
 }
 
 /* ---------- display screens ---------- */
-/* Recessed glass with a bezel. Inside, the meaning tokens switch to phosphor traces, so every
-   chart drawn in a screen uses glowing colours without knowing about it. */
+/* A flat chart frame keeps the performance traces sharp and readable. */
 .screen {
   --mem: var(--trace-mem);
   --comp: var(--trace-comp);
@@ -541,11 +536,8 @@ main {
   --focus: var(--trace-meas);
   position: relative;
   color: var(--scr-ink);
-  background:
-    radial-gradient(120% 85% at 22% 12%, var(--screen-glow) 0%, transparent 62%),
-    radial-gradient(90% 70% at 100% 100%, rgba(70, 220, 197, 0.06) 0%, transparent 60%),
-    var(--screen);
-  border-radius: 16px;
+  background: var(--screen);
+  border-radius: 0;
   padding: 12px 12px 8px;
   border: 1px solid #000;
   box-shadow:
@@ -557,13 +549,12 @@ main {
   overflow: hidden;
   isolation: isolate;
 }
-/* faint glass reflection */
 .screen::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, transparent 28%);
+  background: none;
   z-index: 2;
 }
 .screen .legend {
@@ -596,7 +587,7 @@ main {
   font-weight: 600;
 }
 
-/* The empty screen: an idle sweep inviting the first measurement. */
+/* The empty screen retains the same flat treatment as populated charts. */
 .screen-empty {
   position: absolute;
   inset: 0;
@@ -609,7 +600,7 @@ main {
 .screen-empty > div {
   max-width: 30ch;
   padding: 16px 20px;
-  border-radius: 14px;
+  border-radius: 0;
   background: rgba(6, 14, 19, 0.72);
   box-shadow: 0 0 0 1px rgba(70, 220, 197, 0.14);
   backdrop-filter: blur(3px);
@@ -629,8 +620,7 @@ main {
   width: 38%;
   left: -40%;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(70, 220, 197, 0.05) 70%, rgba(70, 220, 197, 0.2) 97%, transparent);
-  animation: sweep 2.8s linear infinite;
+  display: none;
   z-index: 1;
 }
 @keyframes sweep {
@@ -700,9 +690,9 @@ main {
   gap: 8px;
   min-height: 50px;
   padding: 0 22px;
-  border-radius: 14px;
+  border-radius: 0;
   border: 1px solid var(--ink);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 88%, white) 0%, var(--ink) 100%);
+  background: var(--meas);
   color: var(--on-ink);
   font: inherit;
   font-weight: 750;
@@ -746,7 +736,7 @@ main {
   min-height: 40px;
   padding: 0 14px;
   font-size: 0.9rem;
-  border-radius: 11px;
+  border-radius: 0;
 }
 .btn.block {
   width: 100%;
@@ -764,7 +754,7 @@ main {
   color: var(--ink);
   min-width: 44px;
   min-height: 44px;
-  border-radius: 12px;
+  border-radius: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -905,7 +895,7 @@ main {
 .readout {
   position: relative;
   padding: 12px 14px 12px;
-  border-radius: 14px;
+  border-radius: 0;
   background: var(--panel-2);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.07);
   overflow: hidden;
@@ -917,7 +907,7 @@ main {
   top: 12px;
   bottom: 12px;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0;
   background: var(--grid-strong);
 }
 .readout .label {
@@ -1057,7 +1047,7 @@ select {
   font-weight: 550;
   min-height: 48px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 0;
   border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--ink);
@@ -1113,7 +1103,7 @@ legend {
   flex-wrap: wrap;
   gap: 3px;
   padding: 3px;
-  border-radius: 13px;
+  border-radius: 0;
   background: var(--panel-2);
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12);
 }
@@ -1127,7 +1117,7 @@ legend {
   font-weight: 650;
   min-height: 40px;
   padding: 0 13px;
-  border-radius: 10px;
+  border-radius: 0;
   cursor: pointer;
   transition:
     background-color 0.2s,
@@ -1259,7 +1249,7 @@ details.why .src {
 .progress {
   position: relative;
   height: 10px;
-  border-radius: 99px;
+  border-radius: 0;
   background: var(--panel-2);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
   overflow: hidden;
@@ -1268,8 +1258,8 @@ details.why .src {
   position: relative;
   display: block;
   height: 100%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, var(--mem), var(--meas));
+  border-radius: 0;
+  background: var(--meas);
   box-shadow: 0 0 12px color-mix(in srgb, var(--meas) 60%, transparent);
   transition: width 0.45s var(--ease-out);
   overflow: hidden;
@@ -1278,7 +1268,7 @@ details.why .src {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  display: none;
   transform: translateX(-100%);
   animation: scan 1.4s ease-in-out infinite;
 }
@@ -1781,5 +1771,518 @@ details.why .src {
   }
   .sweep {
     display: none;
+  }
+}
+
+/* ---------- flat precision workspace ----------
+   Solid surfaces, square geometry and a very small colour vocabulary keep dense performance
+   data legible without decorative effects. */
+:root {
+  --paper: #f8f6f1;
+  --panel: #ffffff;
+  --panel-2: #efede8;
+  --edge: #d8d3ca;
+  --edge-hi: #ffffff;
+  --ink: #1b2430;
+  --ink-2: #59636f;
+  --ink-3: #7d8691;
+  --grid: #e5e1da;
+  --grid-strong: #bdb7ad;
+  --mem: #147d73;
+  --comp: #b65a00;
+  --meas: #2d5bd1;
+  --pred: #1b2430;
+  --bad: #bb3240;
+  --bad-bg: #fce9eb;
+  --warn: #8a5605;
+  --warn-bg: #fff3d8;
+  --ok: #137557;
+  --ok-bg: #e4f6ef;
+  --on-ink: #ffffff;
+  --focus: #2d5bd1;
+  --screen: #111827;
+  --screen-glow: #111827;
+  --scr-grid: #263246;
+  --scr-grid-strong: #3b4c65;
+  --scr-ink: #f4f1eb;
+  --scr-ink-2: #c2c8d1;
+  --scr-ink-3: #919aaa;
+  --trace-mem: #4bd3c1;
+  --trace-comp: #f2b563;
+  --trace-meas: #92b0ff;
+  --trace-bad: #ff9aa4;
+  --trace-dim: #718096;
+  --led-off: #a69f96;
+  --led-ok: #1aa77b;
+  --led-warn: #e9a63d;
+  --led-bad: #d95a69;
+  --led-live: #567ee9;
+  --radius-1: 0px;
+  --radius-2: 0px;
+  --radius-3: 0px;
+}
+
+:root[data-theme="dark"] {
+  --paper: #000000;
+  --panel: #090909;
+  --panel-2: #141414;
+  --edge: #303030;
+  --edge-hi: #1d1d1d;
+  --ink: #f5f5f5;
+  --ink-2: #bbbbbb;
+  --ink-3: #8c8c8c;
+  --grid: #262626;
+  --grid-strong: #3d3d3d;
+  --mem: #48d4bf;
+  --comp: #ffc069;
+  --meas: #94b4ff;
+  --pred: #f5f5f5;
+  --bad: #ff9ca5;
+  --bad-bg: #351c20;
+  --warn: #ffd17d;
+  --warn-bg: #30250e;
+  --ok: #61dca9;
+  --ok-bg: #102d23;
+  --on-ink: #000000;
+  --focus: #94b4ff;
+  --screen: #000000;
+  --screen-glow: #000000;
+  --scr-grid: #242424;
+  --scr-grid-strong: #3a3a3a;
+  --scr-ink: #f5f5f5;
+  --scr-ink-2: #c7c7c7;
+  --scr-ink-3: #929292;
+  --trace-mem: #51dcc8;
+  --trace-comp: #ffca76;
+  --trace-meas: #a8bcff;
+  --trace-bad: #ffa0aa;
+  --trace-dim: #808080;
+  --led-off: #555555;
+  --led-ok: #4ddeaa;
+  --led-warn: #ffc45f;
+  --led-bad: #ff7784;
+  --led-live: #8da6ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0a1020;
+    --panel: #111a31;
+    --panel-2: #17223d;
+    --edge: #293856;
+    --edge-hi: rgba(255, 255, 255, 0.07);
+    --ink: #f3f6ff;
+    --ink-2: #b6c2db;
+    --ink-3: #8d9dbd;
+    --grid: #253451;
+    --grid-strong: #3b4c6d;
+    --mem: #42d1bf;
+    --comp: #ffc166;
+    --meas: #a8b2ff;
+    --pred: #f3f6ff;
+    --bad: #ff98a3;
+    --bad-bg: #3b202d;
+    --warn: #ffd282;
+    --warn-bg: #3b2d14;
+    --ok: #6cddad;
+    --ok-bg: #13352c;
+    --on-ink: #0a1020;
+    --focus: #a8b2ff;
+    --screen: #080e1d;
+    --screen-glow: #172654;
+    --scr-grid: #1d3158;
+    --scr-grid-strong: #304873;
+    --scr-ink: #f3f6ff;
+    --scr-ink-2: #c2cee8;
+    --scr-ink-3: #8e9ec2;
+    --trace-mem: #50dfcf;
+    --trace-comp: #ffca74;
+    --trace-meas: #acb8ff;
+    --trace-bad: #ff9ba7;
+    --trace-dim: #7890ba;
+    --led-off: #52617e;
+    --led-ok: #4de2a5;
+    --led-warn: #ffc45f;
+    --led-bad: #ff7382;
+    --led-live: #8f94ff;
+  }
+}
+
+/* No fades, glass or ambient effects: every surface has one deliberate colour. */
+body {
+  background-color: var(--paper);
+  background-image: none;
+}
+:root[data-theme="dark"] body {
+  background-image: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body {
+    background-image: none;
+  }
+}
+
+.topbar {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-bottom: 12px;
+  background: var(--paper);
+  border-bottom-color: var(--edge);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.brand {
+  gap: 11px;
+  font-size: 1.06rem;
+  letter-spacing: -0.02em;
+}
+.brand svg {
+  width: 34px;
+  height: 34px;
+}
+.status-dot {
+  background: var(--panel);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+.icon-btn {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.nav {
+  background: var(--paper);
+  border-top-color: var(--edge);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.nav a {
+  border: 1px solid transparent;
+}
+.nav a[aria-current="page"] {
+  color: var(--meas);
+  background: var(--panel-2);
+  box-shadow: none;
+  border-color: var(--meas);
+}
+.nav a[aria-current="page"] .step {
+  color: var(--meas);
+}
+@media (min-width: 960px) {
+  .nav {
+    padding: 28px 16px 0;
+  }
+  .nav ul {
+    padding: 7px;
+    border: 1px solid var(--edge);
+    border-radius: 0;
+    background: var(--panel);
+    box-shadow: none;
+  }
+  .nav.many .nav-sep {
+    background: var(--edge);
+    margin: 7px 10px;
+  }
+  .nav a {
+    min-height: 48px;
+    border-radius: 0;
+  }
+}
+
+.panel,
+.tile,
+.last-run {
+  border-color: var(--edge);
+  background: var(--panel);
+  box-shadow: none;
+}
+.panel {
+  padding: 20px;
+}
+.panel.flat {
+  box-shadow: none;
+}
+.tile {
+  border-radius: 0;
+  padding: 14px 15px;
+  transition: transform 0.18s var(--ease-out), border-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+}
+.tile:hover {
+  transform: none;
+  border-color: var(--meas);
+  box-shadow: none;
+}
+.readout {
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--panel-2);
+  box-shadow: none;
+}
+.readout::before {
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+}
+
+.btn {
+  border-color: var(--meas);
+  border-radius: 0;
+  background: var(--meas);
+  box-shadow: none;
+}
+.btn:hover {
+  filter: brightness(0.94);
+}
+.btn.secondary {
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+.btn.secondary:hover {
+  border-color: var(--meas);
+  filter: none;
+}
+.btn:active {
+  box-shadow: none;
+}
+
+.screen {
+  background: var(--screen);
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  box-shadow: 0 0 0 3px var(--panel-2);
+}
+.screen::after {
+  background: none;
+}
+.screen .chart .roof-mem:not(.roof-ghost),
+.screen .chart .roof-comp:not(.roof-ghost) {
+  filter: none;
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  gap: 20px;
+  padding: 24px 20px 16px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--panel);
+  box-shadow: none;
+}
+.hero::before {
+  content: none;
+}
+.hero-text,
+.hero-plot {
+  position: relative;
+  z-index: 1;
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 12px;
+  color: var(--meas);
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-stretch: 108%;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.eyebrow span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mem);
+  box-shadow: none;
+}
+.hero-title {
+  max-width: 12ch;
+  margin-top: 0;
+  font-size: clamp(2.25rem, 5vw, 4.2rem);
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+}
+.hero .lede {
+  color: var(--ink-2);
+  font-size: 1.03rem;
+  line-height: 1.62;
+}
+.hero-plot {
+  align-self: center;
+}
+.hero-plot-label {
+  position: absolute;
+  z-index: 3;
+  right: 18px;
+  top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border: 1px solid rgba(169, 180, 255, 0.2);
+  border-radius: 0;
+  background: var(--screen);
+  color: var(--scr-ink-2);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.hero-plot-label .led {
+  width: 7px;
+  height: 7px;
+}
+.hero-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 14px;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.hero-trust span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-trust span::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--mem);
+}
+.last-run {
+  margin-top: 22px;
+  border-radius: 0;
+}
+
+@media (min-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+    gap: 30px;
+    padding: 34px 32px 28px;
+  }
+  .hero-title {
+    font-size: clamp(2.6rem, 4.4vw, 4.1rem);
+  }
+}
+@media (max-width: 600px) {
+  .topbar-actions .status-dot {
+    display: none;
+  }
+  .hero {
+    padding: 22px 16px 12px;
+    border-radius: 0;
+  }
+  .hero-title {
+    font-size: clamp(2.2rem, 11vw, 3.2rem);
+  }
+  .hero-plot-label {
+    top: 14px;
+    right: 16px;
+  }
+  .panel {
+    padding: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile:hover {
+    transform: none;
+  }
+}
+
+/* Square the components that convey structure; intentionally circular status LEDs stay circular. */
+.skip-link,
+.status-dot,
+.nav ul,
+.nav a,
+.panel,
+.tile,
+.last-run,
+.inset,
+.notice,
+.readout,
+.tag,
+.btn,
+.icon-btn,
+.screen,
+.screen-empty > div,
+.update-bar,
+details.why,
+.tip-text,
+.segmented,
+.segmented button,
+input[type="number"],
+input[type="text"],
+select,
+code,
+.code,
+.hero,
+.hero-plot-label,
+.progress,
+.progress > span {
+  border-radius: 0;
+}
+
+.last-run:hover {
+  transform: none;
+  border-color: var(--meas);
+}
+.progress > span {
+  background: var(--meas);
+  box-shadow: none;
+}
+.progress > span::after,
+.sweep {
+  display: none;
+}
+
+/* System dark mode uses the same true-black palette as the explicit Dark selection. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #000000;
+    --panel: #090909;
+    --panel-2: #141414;
+    --edge: #303030;
+    --edge-hi: #1d1d1d;
+    --ink: #f5f5f5;
+    --ink-2: #bbbbbb;
+    --ink-3: #8c8c8c;
+    --grid: #262626;
+    --grid-strong: #3d3d3d;
+    --mem: #48d4bf;
+    --comp: #ffc069;
+    --meas: #94b4ff;
+    --pred: #f5f5f5;
+    --bad: #ff9ca5;
+    --bad-bg: #351c20;
+    --warn: #ffd17d;
+    --warn-bg: #30250e;
+    --ok: #61dca9;
+    --ok-bg: #102d23;
+    --on-ink: #000000;
+    --focus: #94b4ff;
+    --screen: #000000;
+    --screen-glow: #000000;
+    --scr-grid: #242424;
+    --scr-grid-strong: #3a3a3a;
+    --scr-ink: #f5f5f5;
+    --scr-ink-2: #c7c7c7;
+    --scr-ink-3: #929292;
+    --trace-mem: #51dcc8;
+    --trace-comp: #ffca76;
+    --trace-meas: #a8bcff;
+    --trace-bad: #ffa0aa;
+    --trace-dim: #808080;
+    --led-off: #555555;
+    --led-ok: #4ddeaa;
+    --led-warn: #ffc45f;
+    --led-bad: #ff7784;
+    --led-live: #8da6ff;
   }
 }

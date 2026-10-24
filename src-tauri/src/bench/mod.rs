@@ -142,6 +142,11 @@ mod x86 {
     const FMA_ITERS: usize = 16_384;
     /// Passes over the cache-resident rows per step, so each step lasts microseconds.
     const DOT_PASSES: usize = 64;
+    /// Attention benchmark: 1024 cached positions of head size 128 (Llama, Qwen, Mistral), one chunk of
+    /// llama.cpp's split-KV decode path, held in cache. This is the loop's compute side; its memory side
+    /// is the KV bytes at the streaming rate, and the model adds the two (MODEL.md §12).
+    const HEAD_DIM: usize = 128;
+    const ATTN_CHUNK: usize = 1024;
 
     #[derive(Clone, Copy)]
     struct Isa {
@@ -203,6 +208,7 @@ mod x86 {
         DotF16 { x: Vec<u16>, y: Vec<u16> },
         DotQ8 { w: Vec<BlockQ8_0>, a: Vec<BlockQ8_0> },
         DotQ4 { w: Vec<BlockQ4_0>, a: Vec<BlockQ8_0> },
+        AttnF16 { q: Vec<u16>, k: Vec<u16>, v: Vec<u16>, mask: Vec<u16>, acc: Vec<u16> },
         GemvF32 { x: Vec<f32>, y: Vec<f32>, row: usize },
         GemvQ8 { w: Vec<BlockQ8_0>, a: Vec<BlockQ8_0>, row: usize },
         GemvQ4 { w: Vec<BlockQ4_0>, a: Vec<BlockQ8_0>, row: usize },
@@ -219,6 +225,8 @@ mod x86 {
         DotF16 { rows: usize, len: usize },
         DotQ8 { rows: usize, nb: usize },
         DotQ4 { rows: usize, nb: usize },
+        /// Decode attention of one query head over one chunk of cached positions, from cache.
+        AttnF16,
         /// Matrix-vector over about `bytes` of weights per thread.
         GemvF32 { bytes: usize },
         GemvQ8 { bytes: usize },
@@ -227,6 +235,7 @@ mod x86 {
         GemmQ4x8 { a: Arc<Vec<BlockQ8_0x4>> },
         Read { bytes: usize },
     }
+
 
     /// Rows of K-wide weights that fit in `bytes`, rounded to whole decode chunks.
     fn rows_for(bytes: usize, row_bytes: usize) -> usize {
@@ -246,6 +255,10 @@ mod x86 {
                 },
                 Spec::DotQ8 { rows, nb } => Work::DotQ8 { w: (0..rows * nb).map(|_| q8_block(&mut rng)).collect(), a: (0..*nb).map(|_| q8_block(&mut rng)).collect() },
                 Spec::DotQ4 { rows, nb } => Work::DotQ4 { w: (0..rows * nb).map(|_| q4_block(&mut rng)).collect(), a: (0..*nb).map(|_| q8_block(&mut rng)).collect() },
+                Spec::AttnF16 => {
+                    let mut h = |n: usize| (0..n).map(|_| k::f32_to_f16(rng.f32_in(-1.0, 1.0))).collect::<Vec<_>>();
+                    Work::AttnF16 { q: h(HEAD_DIM), k: h(ATTN_CHUNK * HEAD_DIM), v: h(ATTN_CHUNK * HEAD_DIM), mask: vec![0; ATTN_CHUNK], acc: vec![0; HEAD_DIM] }
+                }
                 Spec::GemvF32 { bytes } => {
                     let rows = rows_for(*bytes, K * 4);
                     Work::GemvF32 { x: (0..rows * K).map(|i| (i % 7) as f32 * 0.1).collect(), y: (0..K).map(|_| rng.f32_in(-1.0, 1.0)).collect(), row: 0 }
@@ -313,6 +326,11 @@ mod x86 {
                     }
                     2.0 * (w.len() * QK * DOT_PASSES) as f64
                 }
+                Work::AttnF16 { q, k: keys, v, mask, acc } => {
+                    *sink += unsafe { k::attn_decode_f16(q, keys, v, mask, acc, 1.0 / (HEAD_DIM as f32).sqrt()) };
+                    // The model counts 4 · d_h FLOPs per cached position per head (Q·K and the V sum).
+                    (4 * HEAD_DIM * ATTN_CHUNK) as f64
+                }
                 Work::GemvF32 { x, y, row } => {
                     let rows = x.len() / K;
                     for r in *row..*row + GEMV_CHUNK_ROWS {
@@ -375,6 +393,23 @@ mod x86 {
         Run(Duration),
     }
 
+    /// llama.cpp asks Windows not to throttle each of its threads (ggml_thread_apply_priority), since
+    /// Windows 11 otherwise parks cores and moves a background program's threads onto a few slow ones.
+    /// The benchmark threads make the same request, so they run as Ollama's do even when this window is
+    /// behind others.
+    #[cfg(windows)]
+    fn disable_power_throttling() {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadInformation, ThreadPowerThrottling, THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE,
+        };
+        let state = THREAD_POWER_THROTTLING_STATE { Version: THREAD_POWER_THROTTLING_CURRENT_VERSION, ControlMask: THREAD_POWER_THROTTLING_EXECUTION_SPEED, StateMask: 0 };
+        // SAFETY: the pointer and size describe `state`, which outlives the call.
+        let _ = unsafe { SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &state as *const _ as *const std::ffi::c_void, std::mem::size_of::<THREAD_POWER_THROTTLING_STATE>() as u32) };
+    }
+
+    #[cfg(not(windows))]
+    fn disable_power_throttling() {}
+
     /// A persistent pool, like llama.cpp's own threads. In a sample all threads start together at a
     /// barrier and keep working for the same window; each reports the work it did and its time.
     /// Summing the per-thread rates matches how llama.cpp hands out matmul chunks: dynamically
@@ -395,6 +430,7 @@ mod x86 {
                 let (tx, jobs) = mpsc::channel::<Job>();
                 let (b, out) = (barrier.clone(), rtx.clone());
                 handles.push(std::thread::spawn(move || {
+                    disable_power_throttling();
                     let mut work = Work::Empty;
                     let mut sink = 0f32;
                     for job in jobs {
@@ -510,6 +546,19 @@ mod x86 {
                 }
             }
             push("Repacked 4-bit GEMM (ggml_gemm_q4_0_8x8_q8_0)", err / scale.max(1e-30));
+
+            // Decode attention, against softmax attention in f64. The accumulator is fp16 as in llama.cpp,
+            // so agreement is to about 1e-3 of the output's scale, not to rounding error.
+            let n = 256;
+            let h = |rng: &mut Rng, n: usize| (0..n).map(|_| k::f32_to_f16(rng.f32_in(-1.0, 1.0))).collect::<Vec<_>>();
+            let (q, keys, vals) = (h(&mut rng, HEAD_DIM), h(&mut rng, n * HEAD_DIM), h(&mut rng, n * HEAD_DIM));
+            let mut acc = vec![0u16; HEAD_DIM];
+            let scale = 1.0 / (HEAD_DIM as f32).sqrt();
+            let total = k::attn_decode_f16(&q, &keys, &vals, &vec![0; n], &mut acc, scale);
+            let want = k::ref_attention(&q, &keys, &vals, n, scale);
+            let peak = want.iter().fold(0f64, |m, x| m.max(x.abs()));
+            let err = acc.iter().zip(&want).fold(0f64, |m, (a, w)| m.max((k::f16_to_f32(*a) as f64 / total as f64 - w).abs()));
+            out.push(Check { name: "Attention decode (ggml flash attention, fp16)".into(), ok: err / peak < 2e-2, max_rel_err: err / peak });
         }
         out
     }
@@ -606,7 +655,7 @@ mod x86 {
         };
 
         let window = Duration::from_millis(req.window_ms.unwrap_or(WINDOW_MS).clamp(20, 5000));
-        let mut b = Bench { pool: Pool::new(threads, isa), window, samples, threads, cancel, emit, results: Vec::new(), step: 0, plan: 12, kernel_path: kernel_path.clone() };
+        let mut b = Bench { pool: Pool::new(threads, isa), window, samples, threads, cancel, emit, results: Vec::new(), step: 0, plan: 13, kernel_path: kernel_path.clone() };
         let mut thermal = None;
         let detail = |pairs: &[(&str, serde_json::Value)]| pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>();
 
@@ -616,12 +665,13 @@ mod x86 {
             b.ok("native-fma-f32", "fma", "FMA peak, f32 (AVX2)", "GFLOP/s", fma_start.clone(), detail(&[("chains", 12.into())]), None);
 
             // Cache-resident compute: the rates prefill reaches once its operands are in cache.
-            let computes: [(&str, &str, &str, Spec); 5] = [
+            let computes: [(&str, &str, &str, Spec); 6] = [
                 ("native-dot-f32", "Dot products, f32 (in cache)", "Dot f32", Spec::DotF32 { rows: 16, len: 512 }),
                 ("native-dot-f16", "Dot products, f16 (in cache): attention", "Dot f16", Spec::DotF16 { rows: 16, len: 1024 }),
                 ("native-dot-q8", "Dot products, 8-bit (q8_0 x q8_0, in cache)", "8-bit dot", Spec::DotQ8 { rows: 16, nb: 32 }),
                 ("native-dot-q4", "Dot products, 4-bit (q4_0 x q8_0, in cache)", "4-bit dot", Spec::DotQ4 { rows: 16, nb: 32 }),
                 ("native-gemm-q4x8", "Repacked 4-bit GEMM (q4_0x8 x q8_0x4, 512-token prefill)", "Repacked 4-bit GEMM", Spec::GemmQ4x8 { a: gemm_a.clone() }),
+                ("native-attn-f16", "Attention decode (llama.cpp flash attention, fp16 KV, in cache)", "Attention decode", Spec::AttnF16),
             ];
             for (id, label, check, spec) in computes {
                 if b.cancelled() {
@@ -637,6 +687,7 @@ mod x86 {
                     Spec::GemmQ4x8 { .. } => detail(&[("tokens", UBATCH.into()), ("rowsPerThread", GEMM_ROWS_PER_THREAD.into()), ("k", K.into())]),
                     Spec::DotF32 { rows, len } | Spec::DotF16 { rows, len } => detail(&[("rows", (*rows).into()), ("k", (*len).into())]),
                     Spec::DotQ8 { rows, nb } | Spec::DotQ4 { rows, nb } => detail(&[("rows", (*rows).into()), ("k", (nb * QK).into())]),
+                    Spec::AttnF16 => detail(&[("positions", ATTN_CHUNK.into()), ("headDim", HEAD_DIM.into())]),
                     _ => BTreeMap::new(),
                 };
                 b.ok(id, "gemm", label, "GFLOP/s", stat, d, None);
@@ -761,7 +812,7 @@ mod x86 {
             assert!(!out.cancelled);
             assert!(out.checks.iter().all(|c| c.ok));
             // Every benchmark produced a positive median (speed is checked on real runs, not in debug tests).
-            assert_eq!(out.results.len(), 12);
+            assert_eq!(out.results.len(), 13);
             for r in &out.results {
                 assert!(r.status == "ok" && r.stat.as_ref().is_some_and(|s| s.median > 0.0), "{} did not run", r.id);
             }

@@ -294,6 +294,86 @@ pub fn dot_f16(x: &[u16], y: &[u16]) -> f32 {
     hsum_ps!(_mm256_add_ps(_mm256_add_ps(s0, s1), _mm256_add_ps(s2, s3)))
 }
 
+/// ggml_vec_mad_f16: y += x · v on fp16 vectors, widened to f32 for the multiply-add and narrowed back
+/// on every store (GGML_F16_STEP 32). Length a multiple of 32.
+#[target_feature(enable = "avx2,fma,f16c")]
+pub fn mad_f16(y: &mut [u16], x: &[u16], v: f32) {
+    let n = y.len().min(x.len()) / 32 * 32;
+    let vx = _mm256_set1_ps(v);
+    let (py, px) = (y.as_mut_ptr(), x.as_ptr());
+    let mut i = 0;
+    while i < n {
+        for j in [0, 8, 16, 24] {
+            // SAFETY: i + j + 8 <= n <= both lengths.
+            unsafe {
+                let ax = _mm256_cvtph_ps(_mm_loadu_si128(px.add(i + j) as *const __m128i));
+                let ay = _mm256_cvtph_ps(_mm_loadu_si128(py.add(i + j) as *const __m128i));
+                _mm_storeu_si128(py.add(i + j) as *mut __m128i, _mm256_cvtps_ph::<0>(_mm256_fmadd_ps(ax, vx, ay)));
+            }
+        }
+        i += 32;
+    }
+}
+
+/// ggml_vec_scale_f16: y *= v on an fp16 vector. Length a multiple of 32.
+#[target_feature(enable = "avx2,fma,f16c")]
+pub fn scale_f16(y: &mut [u16], v: f32) {
+    let n = y.len() / 32 * 32;
+    let vx = _mm256_set1_ps(v);
+    let py = y.as_mut_ptr();
+    let mut i = 0;
+    while i < n {
+        // SAFETY: i + 8 <= n <= y.len().
+        unsafe {
+            let ay = _mm256_cvtph_ps(_mm_loadu_si128(py.add(i) as *const __m128i));
+            _mm_storeu_si128(py.add(i) as *mut __m128i, _mm256_cvtps_ph::<0>(_mm256_mul_ps(ay, vx)));
+        }
+        i += 8;
+    }
+}
+
+/// One query head of llama.cpp's CPU flash attention for a decoded token, with an fp16 KV cache
+/// (ggml_compute_forward_flash_attn_ext_f16_one_chunk, which decode uses): for every cached position an
+/// fp16 dot product with the key, the mask, the online softmax (expf, and a rescale of the accumulator
+/// when a new maximum appears) and the fp16 accumulation of the value. `k` and `v` hold `mask.len()`
+/// rows of `q.len()` values. Returns the softmax denominator; `acc` holds the unnormalised output.
+#[target_feature(enable = "avx2,fma,f16c")]
+pub fn attn_decode_f16(q: &[u16], k: &[u16], v: &[u16], mask: &[u16], acc: &mut [u16], scale: f32) -> f32 {
+    let d = q.len();
+    acc.fill(0);
+    let mut sum = 0f32;
+    let mut max = f32::NEG_INFINITY;
+    for (ic, &m) in mask.iter().enumerate() {
+        let mv = fp16!(m);
+        if mv == f32::NEG_INFINITY {
+            continue;
+        }
+        let s = dot_f16(&k[ic * d..(ic + 1) * d], q) * scale + mv;
+        let (ms, vs) = if s > max {
+            let old = max;
+            max = s;
+            let ms = (old - max).exp();
+            scale_f16(acc, ms);
+            (ms, 1.0)
+        } else {
+            (1.0, (s - max).exp())
+        };
+        mad_f16(acc, &v[ic * d..(ic + 1) * d], vs);
+        sum = sum * ms + vs;
+    }
+    sum
+}
+
+/// Softmax attention of one query over `n` key/value rows, in f64: the reference for `attn_decode_f16`.
+pub fn ref_attention(q: &[u16], k: &[u16], v: &[u16], n: usize, scale: f32) -> Vec<f64> {
+    let d = q.len();
+    let s: Vec<f64> = (0..n).map(|i| ref_dot_f16(&k[i * d..(i + 1) * d], q) * scale as f64).collect();
+    let m = s.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let w: Vec<f64> = s.iter().map(|x| (x - m).exp()).collect();
+    let total: f64 = w.iter().sum();
+    (0..d).map(|j| (0..n).map(|i| w[i] * f16_to_f32(v[i * d + j]) as f64).sum::<f64>() / total).collect()
+}
+
 /// Streaming read: sums a buffer with four vector accumulators (128 bytes per iteration).
 #[target_feature(enable = "avx2")]
 pub fn read_sum(x: &[f32]) -> f32 {

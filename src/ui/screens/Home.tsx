@@ -24,6 +24,10 @@ export function Home() {
     <>
       <section class="hero">
         <div class="hero-text">
+          <div class="eyebrow">
+            <span aria-hidden="true" />
+            Performance intelligence
+          </div>
           <h1 class="hero-title">How fast will an LLM run on this device, and why?</h1>
           <p class="lede">
             Roofline Lab measures your device from inside the browser, predicts LLM speed from those measurements, then runs a real model to check
@@ -42,8 +46,17 @@ export function Home() {
           <p class="small faint">
             About two minutes. Downloads {caps && caps.gpu.kind !== "ok" && caps.env.mobile ? "about 90 MB" : "about 200 MB"} of model weights once.
           </p>
+          <div class="hero-trust" aria-label="Product attributes">
+            <span>Browser-native</span>
+            <span>Private by default</span>
+            <span>Evidence-led</span>
+          </div>
         </div>
         <div class="hero-plot">
+          <div class="hero-plot-label">
+            <span class="led" data-state={profile ? "ok" : "live"} aria-hidden="true" />
+            {profile ? "Device profile ready" : "Ready to profile"}
+          </div>
           <RooflineChart
             title={profile ? `Roofline of ${profile.label}` : "Empty roofline"}
             caption={profile ? profile.label : "No signal"}
