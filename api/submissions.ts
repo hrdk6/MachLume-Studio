@@ -40,7 +40,7 @@ async function create(req: Request): Promise<Response> {
   const { token, hash } = newDeleteToken();
   const inserted = (await sql`
     INSERT INTO submissions (id, schema_version, idempotency_key, delete_token_hash, device_class, payload)
-    VALUES (${id}, ${s.schemaVersion}, ${s.idempotencyKey}, ${hash}, ${deviceClass(s.device)}, ${JSON.stringify(s)}::jsonb)
+    VALUES (${id}, ${s.schemaVersion}, ${s.idempotencyKey}, ${hash}, ${deviceClass(s.device, submissionBackend(s))}, ${JSON.stringify(s)}::jsonb)
     ON CONFLICT (idempotency_key) DO NOTHING
     RETURNING id`) as { id: string }[];
   if (!inserted[0]) {

@@ -12,7 +12,10 @@ export const MAX_BODY_BYTES = 32_768;
 /** Minimum submissions in a group before any aggregate of that group is shown. */
 export const MIN_GROUP_N = 3;
 
-const QUANT_IDS = ["q0f32", "q0f16", "q4f32_1", "q4f16_1"] as const;
+const QUANT_IDS = ["q0f32", "q0f16", "q4f32_1", "q4f16_1", "gguf_q4_0", "gguf_q8_0"] as const;
+/** Measurements are of the GPU (WebGPU) or of the CPU (WebAssembly); absent means WebGPU (older clients). */
+const BACKENDS = ["webgpu", "cpu"] as const;
+export type FleetBackend = (typeof BACKENDS)[number];
 const OS = ["Android", "iOS", "iPadOS", "macOS", "Windows", "ChromeOS", "Linux", "Unknown"] as const;
 const BROWSERS = ["Chrome", "Edge", "Safari", "Firefox", "Samsung Internet", "Opera", "Unknown"] as const;
 
@@ -35,8 +38,13 @@ export const CeilingsSchema = z.strictObject({
   bwGemvF32: pos(1e5),
   bwGemvF16: pos(1e5).optional(),
   bwGemvQ4: pos(1e5).optional(),
+  bwGemvQ8: pos(1e5).optional(),
+  dotQ8: pos(1e6).optional(),
+  dotQ4: pos(1e6).optional(),
+  threads: z.number().int().min(1).max(256).optional(),
   dispatchUs: z.number().finite().min(0).max(1e5),
-  syncUs: pos(1e6),
+  // 0 on the CPU, which has no GPU readback.
+  syncUs: z.number().finite().min(0).max(1e6),
   syncWorkerUs: pos(1e6).optional(),
 });
 
@@ -73,6 +81,7 @@ export const SubmissionSchema = z.strictObject({
   }),
   measure: z
     .strictObject({
+      backend: z.enum(BACKENDS).optional(),
       timing: z.enum(["timestamp-query", "wall-clock"]),
       ceilings: CeilingsSchema,
       stats: z.strictObject({ gemm: stat.optional(), bwGemv: stat.optional(), bwRead: stat.optional() }),
@@ -85,9 +94,17 @@ export const SubmissionSchema = z.strictObject({
 
 export type Submission = z.infer<typeof SubmissionSchema>;
 
-/** Device class used for grouping: vendor / architecture / OS. */
-export function deviceClass(d: Submission["device"]): string {
+/**
+ * Device class used for grouping: vendor / architecture / OS for GPUs. Browsers do not expose a
+ * CPU model, so CPU measurements group by OS only.
+ */
+export function deviceClass(d: Submission["device"], backend: FleetBackend = "webgpu"): string {
+  if (backend === "cpu") return `cpu / ${d.os}`;
   return `${d.gpuVendor || "unknown-vendor"} / ${d.gpuArchitecture || "unknown-arch"} / ${d.os}`;
+}
+
+export function submissionBackend(s: Submission): FleetBackend {
+  return s.measure?.backend ?? "webgpu";
 }
 
 /* ------------------------------------------------------------------ aggregation */
@@ -112,7 +129,21 @@ export function quartiles(xs: number[]): Quartiles | null {
 }
 
 export type CeilingKey = keyof z.infer<typeof CeilingsSchema>;
-export const AGG_KEYS: CeilingKey[] = ["gemmF32", "gemmF16", "peakF32", "bwRead", "bwGemvF32", "bwGemvF16", "bwGemvQ4", "dispatchUs", "syncUs", "syncWorkerUs"];
+export const AGG_KEYS: CeilingKey[] = [
+  "gemmF32",
+  "gemmF16",
+  "peakF32",
+  "bwRead",
+  "bwGemvF32",
+  "bwGemvF16",
+  "bwGemvQ4",
+  "bwGemvQ8",
+  "dotQ8",
+  "dotQ4",
+  "dispatchUs",
+  "syncUs",
+  "syncWorkerUs",
+];
 
 export interface FleetSummary {
   total: number;
@@ -138,7 +169,7 @@ export function summarize(rows: Submission[], minN = MIN_GROUP_N): FleetSummary 
   const byClass = new Map<string, Submission[]>();
   for (const r of rows) {
     if (!r.measure) continue;
-    const k = deviceClass(r.device);
+    const k = deviceClass(r.device, submissionBackend(r));
     byClass.set(k, [...(byClass.get(k) ?? []), r]);
   }
   const classes: FleetSummary["classes"] = [];
@@ -158,7 +189,9 @@ export function summarize(rows: Submission[], minN = MIN_GROUP_N): FleetSummary 
     classes.push({ deviceClass: k, n: rs.length, ceilings });
   }
   const byVendor = new Map<string, Submission[]>();
-  for (const r of rows) if (r.measure) byVendor.set(r.device.gpuVendor || "unknown", [...(byVendor.get(r.device.gpuVendor || "unknown") ?? []), r]);
+  // GPU vendors only: CPU measurements say nothing about the GPU.
+  for (const r of rows)
+    if (r.measure && submissionBackend(r) === "webgpu") byVendor.set(r.device.gpuVendor || "unknown", [...(byVendor.get(r.device.gpuVendor || "unknown") ?? []), r]);
   const vendors = [...byVendor.entries()]
     .filter(([, rs]) => rs.length >= minN)
     .map(([vendor, rs]) => ({

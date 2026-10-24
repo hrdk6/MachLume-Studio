@@ -29,6 +29,8 @@ export const DEFAULT_OVERHEAD: OverheadModel = { dispatchesPerLayer: 10, fixedDi
 
 /** WebLLM's prebuilt WebGPU libraries are compiled with a 1024-token prefill chunk ("cs1k"). */
 export const DEFAULT_PREFILL_CHUNK = 1024;
+/** llama.cpp evaluates a prompt in micro-batches of n_ubatch = 512 tokens (its default). */
+export const CPU_PREFILL_CHUNK = 512;
 
 export interface OpCeilings {
   bw: number;
@@ -36,9 +38,28 @@ export interface OpCeilings {
   dequantRate: number;
 }
 
+/**
+ * CPU (llama.cpp) ceiling selection, MODEL.md §10. Weight matmuls are block dot products: in prefill
+ * they run at the in-cache dot rate of their format, in decode at the DRAM GEMV rate of that format.
+ * The LM head can be stored in another type (Q6_K, Q8_0): 4-bit types use the 4-bit ceilings and
+ * everything else the 8-bit ones. Attention and elementwise work run at the f32 dot rate.
+ */
+function cpuCeilingsFor(op: OpCost["op"], phase: "decode" | "prefill", quant: QuantId, c: Ceilings, headType?: string): OpCeilings {
+  const weightOp = op === "qkvo" || op === "ffn" || op === "lm_head";
+  const bits = op === "lm_head" && headType ? (/^Q4/.test(headType) ? 4 : 8) : QUANTS[quant].weightBits;
+  const dot = bits === 4 ? (c.dotQ4 ?? c.dotQ8) : (c.dotQ8 ?? c.dotQ4);
+  const gemv = bits === 4 ? (c.bwGemvQ4 ?? c.bwGemvQ8) : (c.bwGemvQ8 ?? c.bwGemvQ4);
+  return {
+    compute: weightOp ? (dot ?? c.gemmF32) : c.gemmF32,
+    bw: phase === "decode" && weightOp ? (gemv ?? c.bwGemvF32) : c.bwRead,
+    dequantRate: c.peakF32 / 2,
+  };
+}
+
 /** Which measured ceiling applies to an op in a phase (MODEL.md §5, table "ceiling selection"). */
-export function ceilingsFor(op: OpCost["op"], phase: "decode" | "prefill", quant: QuantId, c: Ceilings): OpCeilings {
+export function ceilingsFor(op: OpCost["op"], phase: "decode" | "prefill", quant: QuantId, c: Ceilings, headType?: string): OpCeilings {
   const q = QUANTS[quant];
+  if (q.backend === "cpu") return cpuCeilingsFor(op, phase, quant, c, headType);
   const f16 = q.compute === "f16";
   const compute = f16 && c.gemmF16 ? c.gemmF16 : c.gemmF32;
   const peak = f16 && c.peakF16 ? c.peakF16 : c.peakF32;
@@ -66,8 +87,8 @@ export function timeOp(op: OpCost, ceil: OpCeilings): OpTiming {
   };
 }
 
-function timePhase(ops: OpCost[], kind: "decode" | "prefill", quant: QuantId, c: Ceilings, dispatches: number, syncs: number): PhasePrediction {
-  const timed = ops.map((o) => timeOp(o, ceilingsFor(o.op, kind, quant, c)));
+function timePhase(ops: OpCost[], kind: "decode" | "prefill", quant: QuantId, c: Ceilings, dispatches: number, syncs: number, headType?: string): PhasePrediction {
+  const timed = ops.map((o) => timeOp(o, ceilingsFor(o.op, kind, quant, c, headType)));
   const roofS = timed.reduce((s, o) => s + o.timeS, 0);
   // The engine runs in a Web Worker, so its round trip is the one measured in a worker when available.
   const overheadS = (dispatches * c.dispatchUs + syncs * (c.syncWorkerUs ?? c.syncUs)) * 1e-6;
@@ -94,7 +115,7 @@ export function meanDecodeContext(P: number, G: number): number {
 /** (R3) Time per decoded token at the mean context; tokens/s = 1 / t. */
 export function predictDecode(m: ModelArch, quant: QuantId, c: Ceilings, w: Workload, oh: OverheadModel = DEFAULT_OVERHEAD): PhasePrediction {
   const ctx = meanDecodeContext(w.promptTokens, w.genTokens);
-  return timePhase(decodeOps(m, quant, ctx, w.batch), "decode", quant, c, dispatchesPerForward(m, oh), oh.syncsPerForward);
+  return timePhase(decodeOps(m, quant, ctx, w.batch), "decode", quant, c, dispatchesPerForward(m, oh), oh.syncsPerForward, m.engine[quant]?.headType);
 }
 
 /** (R4) TTFT = prefill of P tokens (in chunks of the engine's prefill chunk) + first-token sampling. */
@@ -108,7 +129,7 @@ export function predictPrefill(m: ModelArch, quant: QuantId, c: Ceilings, P: num
     const part = prefillOps(m, quant, n, i * chunk, i === chunks - 1);
     ops = i === 0 ? part : ops.map((o, k) => ({ ...o, flops: o.flops + part[k]!.flops, bytes: o.bytes + part[k]!.bytes, dequantOps: o.dequantOps + part[k]!.dequantOps }));
   }
-  return timePhase(ops, "prefill", quant, c, chunks * dispatchesPerForward(m, oh), oh.syncsPerForward);
+  return timePhase(ops, "prefill", quant, c, chunks * dispatchesPerForward(m, oh), oh.syncsPerForward, m.engine[quant]?.headType);
 }
 
 export interface Prediction {
@@ -119,7 +140,8 @@ export interface Prediction {
 }
 
 export function predict(m: ModelArch, quant: QuantId, c: Ceilings, w: Workload, oh: OverheadModel = DEFAULT_OVERHEAD): Prediction {
-  const prefill = predictPrefill(m, quant, c, w.promptTokens, oh);
+  const chunk = QUANTS[quant].backend === "cpu" ? CPU_PREFILL_CHUNK : DEFAULT_PREFILL_CHUNK;
+  const prefill = predictPrefill(m, quant, c, w.promptTokens, oh, chunk);
   const decode = predictDecode(m, quant, c, w, oh);
   return { ttftS: prefill.totalS, decodeTps: 1 / decode.totalS, prefill, decode };
 }

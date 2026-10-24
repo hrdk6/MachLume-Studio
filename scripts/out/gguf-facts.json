@@ -1,0 +1,401 @@
+{
+ "generated": "2026-10-24T03:14:06.824Z",
+ "builds": [
+  {
+   "id": "smollm2-135m",
+   "quant": "gguf_q4_0",
+   "repo": "bartowski/SmolLM2-135M-Instruct-GGUF",
+   "file": "SmolLM2-135M-Instruct-Q4_0.gguf",
+   "url": "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_0.gguf",
+   "fileBytes": 91893088,
+   "ggufVersion": 3,
+   "arch": "llama",
+   "contextLength": 8192,
+   "blockCount": 30,
+   "embeddingLength": 576,
+   "headCount": 9,
+   "headCountKv": 3,
+   "feedForwardLength": 1536,
+   "vocab": 49152,
+   "fileType": 2,
+   "tensorBytes": 90107136,
+   "opBytes": {
+    "attn": 14929920,
+    "ffn": 44955648,
+    "head": 30081024,
+    "embed": 30081024
+   },
+   "byType": {
+    "Q8_0": 30081024,
+    "F32": 140544,
+    "Q4_1": 1658880,
+    "Q4_0": 58226688
+   },
+   "layerTypes": [
+    "Q4_1",
+    "Q4_0"
+   ],
+   "embedType": "Q8_0",
+   "headType": "Q8_0",
+   "headTied": true
+  },
+  {
+   "id": "smollm2-135m",
+   "quant": "gguf_q8_0",
+   "repo": "bartowski/SmolLM2-135M-Instruct-GGUF",
+   "file": "SmolLM2-135M-Instruct-Q8_0.gguf",
+   "url": "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf",
+   "fileBytes": 144811360,
+   "ggufVersion": 3,
+   "arch": "llama",
+   "contextLength": 8192,
+   "blockCount": 30,
+   "embeddingLength": 576,
+   "headCount": 9,
+   "headCountKv": 3,
+   "feedForwardLength": 1536,
+   "vocab": 49152,
+   "fileType": 7,
+   "tensorBytes": 143025408,
+   "opBytes": {
+    "attn": 28200960,
+    "ffn": 84602880,
+    "head": 30081024,
+    "embed": 30081024
+   },
+   "byType": {
+    "Q8_0": 142884864,
+    "F32": 140544
+   },
+   "layerTypes": [
+    "Q8_0"
+   ],
+   "embedType": "Q8_0",
+   "headType": "Q8_0",
+   "headTied": true
+  },
+  {
+   "id": "smollm2-360m",
+   "quant": "gguf_q4_0",
+   "repo": "bartowski/SmolLM2-360M-Instruct-GGUF",
+   "file": "SmolLM2-360M-Instruct-Q4_0.gguf",
+   "url": "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_0.gguf",
+   "fileBytes": 229733280,
+   "ggufVersion": 3,
+   "arch": "llama",
+   "contextLength": 8192,
+   "blockCount": 32,
+   "embeddingLength": 960,
+   "headCount": 15,
+   "headCountKv": 5,
+   "feedForwardLength": 2560,
+   "vocab": 49152,
+   "fileType": 2,
+   "tensorBytes": 227946240,
+   "opBytes": {
+    "attn": 44236800,
+    "ffn": 133324800,
+    "head": 50135040,
+    "embed": 50135040
+   },
+   "byType": {
+    "Q8_0": 50135040,
+    "F32": 249600,
+    "Q4_1": 6144000,
+    "Q4_0": 171417600
+   },
+   "layerTypes": [
+    "Q4_1",
+    "Q4_0"
+   ],
+   "embedType": "Q8_0",
+   "headType": "Q8_0",
+   "headTied": true
+  },
+  {
+   "id": "smollm2-360m",
+   "quant": "gguf_q8_0",
+   "repo": "bartowski/SmolLM2-360M-Instruct-GGUF",
+   "file": "SmolLM2-360M-Instruct-Q8_0.gguf",
+   "url": "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q8_0.gguf",
+   "fileBytes": 386405280,
+   "ggufVersion": 3,
+   "arch": "llama",
+   "contextLength": 8192,
+   "blockCount": 32,
+   "embeddingLength": 960,
+   "headCount": 15,
+   "headCountKv": 5,
+   "feedForwardLength": 2560,
+   "vocab": 49152,
+   "fileType": 7,
+   "tensorBytes": 384618240,
+   "opBytes": {
+    "attn": 83558400,
+    "ffn": 250675200,
+    "head": 50135040,
+    "embed": 50135040
+   },
+   "byType": {
+    "Q8_0": 384368640,
+    "F32": 249600
+   },
+   "layerTypes": [
+    "Q8_0"
+   ],
+   "embedType": "Q8_0",
+   "headType": "Q8_0",
+   "headTied": true
+  },
+  {
+   "id": "qwen2.5-0.5b",
+   "quant": "gguf_q4_0",
+   "repo": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+   "file": "qwen2.5-0.5b-instruct-q4_0.gguf",
+   "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_0.gguf",
+   "fileBytes": 428730208,
+   "ggufVersion": 3,
+   "arch": "qwen2",
+   "contextLength": 32768,
+   "blockCount": 24,
+   "embeddingLength": 896,
+   "headCount": 14,
+   "headCountKv": 2,
+   "feedForwardLength": 4864,
+   "vocab": 151936,
+   "fileType": 2,
+   "tensorBytes": 422782464,
+   "opBytes": {
+    "attn": 24772608,
+    "ffn": 176504832,
+    "head": 144643072,
+    "embed": 76575744
+   },
+   "byType": {
+    "Q8_0": 144643072,
+    "Q4_0": 277853184,
+    "F32": 286208
+   },
+   "layerTypes": [
+    "Q4_0"
+   ],
+   "embedType": "Q4_0",
+   "headType": "Q8_0",
+   "headTied": false
+  },
+  {
+   "id": "qwen2.5-0.5b",
+   "quant": "gguf_q8_0",
+   "repo": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+   "file": "qwen2.5-0.5b-instruct-q8_0.gguf",
+   "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q8_0.gguf",
+   "fileBytes": 675710816,
+   "ggufVersion": 3,
+   "arch": "qwen2",
+   "contextLength": 32768,
+   "blockCount": 24,
+   "embeddingLength": 896,
+   "headCount": 14,
+   "headCountKv": 2,
+   "feedForwardLength": 4864,
+   "vocab": 151936,
+   "fileType": 7,
+   "tensorBytes": 669763072,
+   "opBytes": {
+    "attn": 46792704,
+    "ffn": 333398016,
+    "head": 144643072,
+    "embed": 144643072
+   },
+   "byType": {
+    "Q8_0": 669476864,
+    "F32": 286208
+   },
+   "layerTypes": [
+    "Q8_0"
+   ],
+   "embedType": "Q8_0",
+   "headType": "Q8_0",
+   "headTied": false
+  },
+  {
+   "id": "qwen3-0.6b",
+   "quant": "gguf_q4_0",
+   "repo": "ggml-org/Qwen3-0.6B-GGUF",
+   "file": "Qwen3-0.6B-Q4_0.gguf",
+   "url": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf",
+   "fileBytes": 428970080,
+   "ggufVersion": 3,
+   "arch": "qwen3",
+   "contextLength": 40960,
+   "blockCount": 28,
+   "embeddingLength": 1024,
+   "headCount": 16,
+   "headCountKv": 8,
+   "feedForwardLength": 3072,
+   "vocab": 151936,
+   "fileType": 2,
+   "tensorBytes": 423018496,
+   "opBytes": {
+    "attn": 99090432,
+    "ffn": 148635648,
+    "head": 87515136,
+    "embed": 87515136
+   },
+   "byType": {
+    "Q4_0": 422756352,
+    "F32": 262144
+   },
+   "layerTypes": [
+    "Q4_0"
+   ],
+   "embedType": "Q4_0",
+   "headType": "Q4_0",
+   "headTied": false
+  },
+  {
+   "id": "qwen3-0.6b",
+   "quant": "gguf_q8_0",
+   "repo": "ggml-org/Qwen3-0.6B-GGUF",
+   "file": "Qwen3-0.6B-Q8_0.gguf",
+   "url": "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf",
+   "fileBytes": 804753632,
+   "ggufVersion": 3,
+   "arch": "qwen3",
+   "contextLength": 40960,
+   "blockCount": 28,
+   "embeddingLength": 1024,
+   "headCount": 16,
+   "headCountKv": 8,
+   "feedForwardLength": 3072,
+   "vocab": 151936,
+   "fileType": 7,
+   "tensorBytes": 798801920,
+   "opBytes": {
+    "attn": 187170816,
+    "ffn": 280756224,
+    "head": 165306368,
+    "embed": 165306368
+   },
+   "byType": {
+    "Q8_0": 798539776,
+    "F32": 262144
+   },
+   "layerTypes": [
+    "Q8_0"
+   ],
+   "embedType": "Q8_0",
+   "headType": "Q8_0",
+   "headTied": false
+  },
+  {
+   "id": "llama3.2-1b",
+   "quant": "gguf_q4_0",
+   "repo": "bartowski/Llama-3.2-1B-Instruct-GGUF",
+   "file": "Llama-3.2-1B-Instruct-Q4_0.gguf",
+   "url": "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_0.gguf",
+   "fileBytes": 773025920,
+   "ggufVersion": 3,
+   "arch": "llama",
+   "contextLength": 131072,
+   "blockCount": 16,
+   "embeddingLength": 2048,
+   "headCount": 32,
+   "headCountKv": 8,
+   "feedForwardLength": 8192,
+   "vocab": 128256,
+   "fileType": 2,
+   "tensorBytes": 765194368,
+   "opBytes": {
+    "attn": 94371840,
+    "ffn": 455081984,
+    "head": 215470080,
+    "embed": 215470080
+   },
+   "byType": {
+    "F32": 270464,
+    "Q6_K": 215470080,
+    "Q4_1": 20971520,
+    "Q4_0": 528482304
+   },
+   "layerTypes": [
+    "Q4_1",
+    "Q4_0"
+   ],
+   "embedType": "Q6_K",
+   "headType": "Q6_K",
+   "headTied": true
+  },
+  {
+   "id": "llama3.2-1b",
+   "quant": "gguf_q8_0",
+   "repo": "bartowski/Llama-3.2-1B-Instruct-GGUF",
+   "file": "Llama-3.2-1B-Instruct-Q8_0.gguf",
+   "url": "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q8_0.gguf",
+   "fileBytes": 1321083008,
+   "ggufVersion": 3,
+   "arch": "llama",
+   "contextLength": 131072,
+   "blockCount": 16,
+   "embeddingLength": 2048,
+   "headCount": 32,
+   "headCountKv": 8,
+   "feedForwardLength": 8192,
+   "vocab": 128256,
+   "fileType": 7,
+   "tensorBytes": 1313251456,
+   "opBytes": {
+    "attn": 178257920,
+    "ffn": 855638016,
+    "head": 279085056,
+    "embed": 279085056
+   },
+   "byType": {
+    "F32": 270464,
+    "Q8_0": 1312980992
+   },
+   "layerTypes": [
+    "Q8_0"
+   ],
+   "embedType": "Q8_0",
+   "headType": "Q8_0",
+   "headTied": true
+  },
+  {
+   "id": "qwen2.5-1.5b",
+   "quant": "gguf_q4_0",
+   "repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+   "file": "qwen2.5-1.5b-instruct-q4_0.gguf",
+   "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_0.gguf",
+   "fileBytes": 1066227232,
+   "ggufVersion": 3,
+   "arch": "qwen2",
+   "contextLength": 32768,
+   "blockCount": 28,
+   "embeddingLength": 1536,
+   "headCount": 12,
+   "headCountKv": 2,
+   "feedForwardLength": 8960,
+   "vocab": 151936,
+   "fileType": 2,
+   "tensorBytes": 1060276736,
+   "opBytes": {
+    "attn": 86704128,
+    "ffn": 650280960,
+    "head": 191439360,
+    "embed": 131272704
+   },
+   "byType": {
+    "Q6_K": 191439360,
+    "Q4_0": 868257792,
+    "F32": 579584
+   },
+   "layerTypes": [
+    "Q4_0"
+   ],
+   "embedType": "Q4_0",
+   "headType": "Q6_K",
+   "headTied": false
+  }
+ ]
+}

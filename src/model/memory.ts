@@ -44,7 +44,8 @@ export function memoryEstimate(m: ModelArch, quant: QuantId, ctx: number, maxCtx
     kvStatic,
     kvStaticWaste: kvStatic - ctx * per * batch,
     scratch,
-    total: weights + kvPaged + scratch,
+    // llama.cpp (the CPU engine) allocates the whole context's KV cache up front; WebLLM pages it.
+    total: weights + (QUANTS[quant].backend === "cpu" ? kvStatic : kvPaged) + scratch,
     largestTensor: largestTensorBytes(m, quant),
   };
 }
@@ -55,9 +56,10 @@ export interface FitCheck {
 }
 
 /** Compare a configuration with device limits and the user's RAM budget. */
-export function fitCheck(mem: MemoryEstimate, limits: Record<string, number>, ramGB: number | null): FitCheck {
+export function fitCheck(mem: MemoryEstimate, limits: Record<string, number>, ramGB: number | null, backend: "webgpu" | "cpu" = "webgpu"): FitCheck {
   const reasons: string[] = [];
-  const binding = limits.maxStorageBufferBindingSize;
+  // Only WebGPU has a per-binding size limit; the CPU engine holds tensors in WebAssembly memory.
+  const binding = backend === "webgpu" ? limits.maxStorageBufferBindingSize : undefined;
   if (binding && mem.largestTensor > binding)
     reasons.push(`Largest tensor (${(mem.largestTensor / 2 ** 20).toFixed(0)} MiB) exceeds maxStorageBufferBindingSize (${(binding / 2 ** 20).toFixed(0)} MiB).`);
   if (ramGB && mem.total > ramGB * 1e9) reasons.push(`Needs ${(mem.total / 1e9).toFixed(2)} GB, above the ${ramGB} GB budget.`);

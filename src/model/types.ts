@@ -1,5 +1,10 @@
-/** Quantization schemes offered by the Verify engine (WebLLM / MLC prebuilt builds). */
-export type QuantId = "q0f32" | "q0f16" | "q4f32_1" | "q4f16_1";
+import type { Backend } from "../bench/types";
+
+/**
+ * Weight formats of the two Verify engines: WebLLM / MLC prebuilt builds on the GPU, and llama.cpp
+ * GGUF files (through wllama) on the CPU.
+ */
+export type QuantId = "q0f32" | "q0f16" | "q4f32_1" | "q4f16_1" | "gguf_q4_0" | "gguf_q8_0";
 
 export interface QuantScheme {
   id: QuantId;
@@ -16,6 +21,8 @@ export interface QuantScheme {
   compute: "f32" | "f16";
   /** Whether matmuls must unpack and rescale weights first. */
   dequant: boolean;
+  /** Which engine runs this format: WebLLM on WebGPU, or llama.cpp on the CPU. */
+  backend: Backend;
   source_url: string;
 }
 
@@ -39,6 +46,13 @@ export interface EngineBuild {
   defaultContext: number;
   /** Max tokens per prefill forward pass in this build (prefill_chunk_size). */
   prefillChunk?: number;
+  /** GGUF builds: the file the CPU engine downloads. */
+  url?: string;
+  /** GGUF builds: exact bytes per operation class, summed from the file's tensor table. */
+  opBytes?: { attn: number; ffn: number; head: number; embed: number };
+  /** GGUF builds: ggml tensor types of the layer matrices and of the LM head. */
+  layerTypes?: string[];
+  headType?: string;
 }
 
 export interface ModelArch {

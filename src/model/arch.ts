@@ -80,6 +80,9 @@ export function paramCounts(m: ModelArch): ParamCounts {
 
 /** (A9) Weight memory: quantizable weights at b_w (Q1), vectors at the model dtype. */
 export function weightBytes(m: ModelArch, quant: QuantId): number {
+  // GGUF files mix tensor types: their tensor table gives the exact bytes.
+  const exact = m.engine[quant]?.opBytes ? m.engine[quant]?.paramBytes : undefined;
+  if (exact) return exact;
   const q = QUANTS[quant];
   const c = paramCounts(m);
   return c.quantizable * bytesPerWeight(q) + c.vectors * q.dtypeBytes;
@@ -87,6 +90,8 @@ export function weightBytes(m: ModelArch, quant: QuantId): number {
 
 /** Bytes of the largest single tensor (the embedding/LM head): must fit one storage binding. */
 export function largestTensorBytes(m: ModelArch, quant: QuantId): number {
+  const ob = m.engine[quant]?.opBytes;
+  if (ob) return Math.max(ob.head, ob.embed);
   const q = QUANTS[quant];
   const biggestLayerMatrix = Math.max(m.dModel * qDim(m), m.dModel * (m.moe ? m.moe.expertFfnDim : m.dFfn) * 2);
   return Math.max(embeddingParams(m), biggestLayerMatrix) * bytesPerWeight(q);

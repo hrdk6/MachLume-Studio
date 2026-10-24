@@ -1,5 +1,5 @@
 import { SCHEMA_VERSION, SubmissionSchema, type FleetSummary, type Submission } from "../../shared/fleet";
-import type { DeviceProfile, Stat } from "../bench/types";
+import { profileBackend, type DeviceProfile, type Stat } from "../bench/types";
 import type { VerifiedRun } from "../engine/types";
 
 const BROWSERS = ["Chrome", "Edge", "Safari", "Firefox", "Samsung Internet", "Opera"];
@@ -44,8 +44,12 @@ export function buildPayload(profile: DeviceProfile | null, runs: VerifiedRun[],
     measure:
       profile && profile.source === "measured"
         ? {
+            backend: profileBackend(profile),
             timing: profile.timing ?? "wall-clock",
-            ceilings: Object.fromEntries(Object.entries(profile.ceilings).filter(([, v]) => typeof v === "number" && v > 0)) as NonNullable<Submission["measure"]>["ceilings"],
+            // Overheads may be exactly 0 (the CPU has no dispatch or readback cost); other ceilings must be positive.
+            ceilings: Object.fromEntries(
+              Object.entries(profile.ceilings).filter(([k, v]) => typeof v === "number" && (v > 0 || ((k === "dispatchUs" || k === "syncUs") && v === 0))),
+            ) as NonNullable<Submission["measure"]>["ceilings"],
             stats: { gemm: stat(profile.stats?.gemmF16 ?? profile.stats?.gemmF32), bwGemv: stat(profile.stats?.bwGemvF32), bwRead: stat(profile.stats?.bwRead) },
             thermalDropPct: Math.max(-1, Math.min(1, profile.thermal?.dropPct ?? 0)),
             thermalWarning: profile.thermal?.warning ?? false,

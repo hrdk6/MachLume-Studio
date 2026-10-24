@@ -10,6 +10,17 @@ import type { ModelArch, OpCost, QuantId } from "./types";
 
 const LOGIT_BYTES = 4;
 
+/**
+ * Weight bytes per op class. MLC builds store every matrix in one format, so params x b_w is exact
+ * (checked against each build's ParamBytes). GGUF files mix types (Q4_1 layers, a Q6_K or Q8_0
+ * head), so for those the bytes come straight from the file's tensor table.
+ */
+function weightTraffic(m: ModelArch, quant: QuantId, attnW: number, ffnRead: number, bw: number) {
+  const ob = m.engine[quant]?.opBytes;
+  if (ob && !m.moe) return { attn: ob.attn, ffn: ob.ffn, head: ob.head, embedRow: ob.embed / m.vocab };
+  return { attn: m.layers * attnW * bw, ffn: m.layers * ffnRead * bw, head: m.vocab * m.dModel * bw, embedRow: m.dModel * bw };
+}
+
 /** (O1) Expected distinct experts touched by n tokens when each picks k of E uniformly. */
 export function distinctExperts(m: ModelArch, tokens: number): number {
   if (!m.moe) return 1;
@@ -50,20 +61,21 @@ export function decodeOps(m: ModelArch, quant: QuantId, c: number, b = 1): OpCos
   const ffnRead = m.moe ? distinctExperts(m, b) * ffnParamsPerExpert(m) + d * m.moe.numExperts : ffnParamsActive(m);
   const ffn = m.moe ? m.moe.expertFfnDim : m.dFfn;
   const other = otherPerTokenLayer(m);
+  const w = weightTraffic(m, quant, attnW, ffnRead, bw);
   return [
     {
       op: "qkvo",
       label: "Q/K/V/O projections",
       flops: 2 * b * L * attnW,
       dequantOps: 0,
-      bytes: L * (attnW * bw + attnBiasParams(m) * a) + b * L * (2 * d + 2 * qDim(m) + 2 * kvDim(m)) * a,
+      bytes: w.attn + L * attnBiasParams(m) * a + b * L * (2 * d + 2 * qDim(m) + 2 * kvDim(m)) * a,
     },
     {
       op: "ffn",
       label: m.moe ? "FFN (active experts)" : "FFN (gate, up, down)",
       flops: 2 * b * L * ffnParamsActive(m),
       dequantOps: 0,
-      bytes: L * ffnRead * bw + b * L * (2 * d + 3 * ffn * (m.moe ? m.moe.expertsPerToken : 1)) * a,
+      bytes: w.ffn + b * L * (2 * d + 3 * ffn * (m.moe ? m.moe.expertsPerToken : 1)) * a,
     },
     {
       op: "attention",
@@ -78,14 +90,14 @@ export function decodeOps(m: ModelArch, quant: QuantId, c: number, b = 1): OpCos
       flops: 2 * b * m.vocab * d,
       dequantOps: 0,
       // The head is a V x d matrix whether or not it is tied to the embedding.
-      bytes: m.vocab * d * bw + b * (m.vocab * LOGIT_BYTES + d * a),
+      bytes: w.head + b * (m.vocab * LOGIT_BYTES + d * a),
     },
     {
       op: "other",
       label: "Norms, RoPE, softmax, residuals",
       flops: b * L * (other.flops + 5 * m.heads * c) + b * 5 * m.vocab,
       dequantOps: 0,
-      bytes: b * L * other.elems * a + b * d * bw + b * 2 * m.vocab * LOGIT_BYTES,
+      bytes: b * L * other.elems * a + b * w.embedRow + b * 2 * m.vocab * LOGIT_BYTES,
     },
   ];
 }
@@ -115,20 +127,21 @@ export function prefillOps(m: ModelArch, quant: QuantId, P: number, offset = 0, 
   const unpacks = q.dequant ? Math.ceil(P / PREFILL_TILE_ROWS) * DEQUANT_OPS_PER_WEIGHT : 0;
   const other = otherPerTokenLayer(m);
   const head = m.vocab * d;
+  const w = weightTraffic(m, quant, attnW, ffnRead, bw);
   return [
     {
       op: "qkvo",
       label: "Q/K/V/O projections",
       flops: 2 * P * L * attnW,
       dequantOps: L * attnW * unpacks,
-      bytes: L * (attnW * bw + attnBiasParams(m) * a) + P * L * (2 * d + 2 * qDim(m) + 2 * kvDim(m)) * a,
+      bytes: w.attn + L * attnBiasParams(m) * a + P * L * (2 * d + 2 * qDim(m) + 2 * kvDim(m)) * a,
     },
     {
       op: "ffn",
       label: m.moe ? "FFN (active experts)" : "FFN (gate, up, down)",
       flops: 2 * P * L * ffnParamsActive(m),
       dequantOps: L * ffnRead * unpacks,
-      bytes: L * ffnRead * bw + P * L * (2 * d + 3 * ffn) * a,
+      bytes: w.ffn + P * L * (2 * d + 3 * ffn) * a,
     },
     {
       op: "attention",
@@ -142,14 +155,14 @@ export function prefillOps(m: ModelArch, quant: QuantId, P: number, offset = 0, 
       label: "LM head (last token)",
       flops: includeHead ? 2 * m.vocab * d : 0,
       dequantOps: includeHead && q.dequant ? head * DEQUANT_OPS_PER_WEIGHT : 0,
-      bytes: includeHead ? head * bw + m.vocab * LOGIT_BYTES : 0,
+      bytes: includeHead ? w.head + m.vocab * LOGIT_BYTES : 0,
     },
     {
       op: "other",
       label: "Norms, RoPE, softmax, residuals",
       flops: P * L * other.flops + (L * 5 * m.heads * ((offset + P) * (offset + P + 1) - offset * (offset + 1))) / 2 + (includeHead ? 5 * m.vocab : 0),
       dequantOps: 0,
-      bytes: P * L * other.elems * a + P * d * bw + (includeHead ? 2 * m.vocab * LOGIT_BYTES : 0),
+      bytes: P * L * other.elems * a + P * w.embedRow + (includeHead ? 2 * m.vocab * LOGIT_BYTES : 0),
     },
   ];
 }
