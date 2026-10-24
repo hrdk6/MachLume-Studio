@@ -19,7 +19,9 @@ export interface PredictionSource {
   gemmStat?: Stat;
 }
 
-const signed = (x: number) => `${x >= 0 ? "+" : "−"}${sig(Math.abs(x) * 100, 2)}%`;
+/** A relative error as a percentage: one decimal below 10%, none above. */
+const pctText = (x: number) => { const v = Math.abs(x) * 100; return v >= 10 ? v.toFixed(0) : v.toFixed(1); };
+const signed = (x: number) => `${x >= 0 ? "+" : "−"}${pctText(x)}%`;
 const ms = (s: number) => (s >= 1 ? `${sig(s, 3)} s` : `${sig(s * 1e3, 3)} ms`);
 const TOLERANCE = 0.15;
 
@@ -139,7 +141,7 @@ export function PredictionPanel(props: { p: RunPrediction; source: PredictionSou
 
       <div class="table-wrap">
         <table>
-          <caption>Where the predicted time goes. Each operation takes the longer of its compute time and its memory time.</caption>
+          <caption>Where the predicted time goes. Each operation takes the longer of its compute time and its memory time, except decode attention, whose loop cannot overlap the two and takes their sum.</caption>
           <thead>
             <tr>
               <th scope="col">Operation</th>

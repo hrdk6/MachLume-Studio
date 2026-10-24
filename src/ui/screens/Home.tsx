@@ -11,6 +11,8 @@ export function Home() {
   const caps = useCaps();
   const profile = activeProfile(state);
   const lastRun = state.runs[0];
+  const capability = !caps ? "Checking browser capability" : caps.gpu.kind === "ok" ? "WebGPU available" : "CPU mode available";
+  const capabilityNote = !caps ? "Checking the device for supported compute paths." : caps.gpu.kind === "ok" ? "GPU and CPU measurement paths are ready." : "WebAssembly can measure this device without WebGPU.";
 
   const steps = [
     { n: 1, title: "Measure", text: "Time compute and memory bandwidth on this device's GPU, or on its CPU when there is no WebGPU.", done: profile?.source === "measured", to: "measure" as const },
@@ -73,6 +75,39 @@ export function Home() {
         </div>
       </section>
 
+      <section class="workspace-overview" aria-labelledby="workspace-h">
+        <div class="workspace-heading">
+          <div>
+            <div class="eyebrow">
+              <span aria-hidden="true" />
+              Workspace state
+            </div>
+            <h2 id="workspace-h">Everything you need, at a glance</h2>
+          </div>
+          <span class="workspace-stamp">LOCAL ANALYSIS</span>
+        </div>
+        <div class="workspace-grid">
+          <a class="workspace-item" href={href("measure")}>
+            <span class="workspace-index">01</span>
+            <span class="workspace-label">Device baseline</span>
+            <strong>{profile ? profile.label : "No profile measured"}</strong>
+            <small>{profile ? "Ceilings are ready for modelling." : "Measure once to create a hardware baseline."}</small>
+          </a>
+          <a class="workspace-item" href={href("measure")}>
+            <span class="workspace-index">02</span>
+            <span class="workspace-label">Compute path</span>
+            <strong>{capability}</strong>
+            <small>{capabilityNote}</small>
+          </a>
+          <a class="workspace-item" href={href(lastRun ? "verify" : "predict")}>
+            <span class="workspace-index">03</span>
+            <span class="workspace-label">Validation</span>
+            <strong>{lastRun ? `${sig(lastRun.decodeTps.median)} tok/s observed` : "No validation run"}</strong>
+            <small>{lastRun ? "Compare this result with the roofline estimate." : "Predict first, then verify with a real model."}</small>
+          </a>
+        </div>
+      </section>
+
       {lastRun && (
         <a class="last-run" href={href("verify")}>
           <span class="led" data-state="ok" aria-hidden="true" />
@@ -83,22 +118,34 @@ export function Home() {
         </a>
       )}
 
-      <ol class="pipeline" aria-label="The four steps">
-        {steps.map((s) => (
-          <li class={s.done ? "done" : ""} aria-current={s.n === next ? "step" : undefined}>
-            <span class="n" aria-hidden="true">
-              {s.n}
-            </span>
-            <div>
-              <a href={href(s.to)}>
-                <b>{s.title}</b>
-              </a>
-              {s.done && <span class="sr-only"> (done)</span>}
-              <div class="muted small">{s.text}</div>
+      <section class="home-workflow" aria-labelledby="workflow-h">
+        <div class="workflow-heading">
+          <div>
+            <div class="eyebrow">
+              <span aria-hidden="true" />
+              Decision workflow
             </div>
-          </li>
-        ))}
-      </ol>
+            <h2 id="workflow-h">From device signal to a confident model choice</h2>
+          </div>
+          <p class="small muted">Each step preserves the measurements and assumptions behind the result.</p>
+        </div>
+        <ol class="pipeline" aria-label="The four steps">
+          {steps.map((s) => (
+            <li class={s.done ? "done" : ""} aria-current={s.n === next ? "step" : undefined}>
+              <span class="n" aria-hidden="true">
+                {s.n}
+              </span>
+              <div>
+                <a href={href(s.to)}>
+                  <b>{s.title}</b>
+                </a>
+                {s.done && <span class="sr-only"> (done)</span>}
+                <div class="muted small">{s.text}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
       <p class="small muted">
         Everything stays on this device unless you choose to share results with the fleet. <a href={href("about")}>Methodology and privacy</a>.
       </p>

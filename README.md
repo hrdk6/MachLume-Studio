@@ -47,6 +47,8 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   - llama.cpp's configuration, read from Ollama's log.
 
   It then plots both phases on the roofline next to what happened.
+- **Calibration from your own runs.** Saved runs fit the gap between roofline and reality, per phase.
+  Every run is graded by a fit that never saw it, and the app says when calibration does not help.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
 
@@ -59,10 +61,15 @@ telemetry. It watches what the hardware does while a local model runs and lines 
 Measured on the development laptop (Core Ultra 5 225H):
 - **Llama 3 8B in Ollama ran 100% on the CPU** at 12.5 tok/s. That is 54.5 GB/s of weight reads, the same
   as the measured memory bandwidth.
-- **Predicted from the roofline:**
-  - decode within 3.2% at prompts of 44, 119 and 427 tokens;
-  - prefill 18%, 11% and 6% optimistic, a fixed cost per prefill that calibration will take up
-    ([MODEL.md §11](docs/MODEL.md)).
+- **Predicted from the roofline:** 16 runs from 42 to 1,652 prompt tokens, against the median error of
+  the pure prediction.
+  - Prefill: calibrated 2.4% (pure 4.8%). llama.cpp reaches about 94% of the measured GEMM ceiling.
+  - Decode: calibrated 3.8% (pure 9.6%). The pure figure is high because the profile was measured with
+    the PC in a faster state than during the runs.
+  - Long-context slowdown: predicted 13.7%, measured 11.4%. This comes from a benchmark of llama.cpp's
+    own attention loop ([MODEL.md §11–12](docs/MODEL.md)).
+
+![Calibration from saved runs, every run graded leave-one-out](docs/screenshots/desktop/profiler-calibration.png)
 - **Energy:** package power doubled to 44 W, which is 3.5 J per token.
 - **Memory:** hard page faults rose 17-fold during decode, because the laptop had only 2 GB of RAM free.
 
