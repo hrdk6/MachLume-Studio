@@ -40,17 +40,21 @@ export interface OpCeilings {
 
 /**
  * CPU (llama.cpp) ceiling selection, MODEL.md §10. Weight matmuls are block dot products: in prefill
- * they run at the in-cache dot rate of their format, in decode at the DRAM GEMV rate of that format.
+ * they run at the in-cache rate of their format, in decode at the DRAM GEMV rate of that format.
  * The LM head can be stored in another type (Q6_K, Q8_0): 4-bit types use the 4-bit ceilings and
  * everything else the 8-bit ones. Attention and elementwise work run at the f32 dot rate.
+ * Native profiles also carry llama.cpp's repacked 4-bit kernels (q4_0x8, used for the layer weights on
+ * every AVX2 CPU) and the f16 dot of its CPU flash attention; those apply where they exist. The LM head
+ * keeps the plain kernels: ggml repacks it only when it is Q4_0, which Ollama's files rarely use.
  */
 function cpuCeilingsFor(op: OpCost["op"], phase: "decode" | "prefill", quant: QuantId, c: Ceilings, headType?: string): OpCeilings {
   const weightOp = op === "qkvo" || op === "ffn" || op === "lm_head";
   const bits = op === "lm_head" && headType ? (headType.startsWith("Q4") ? 4 : 8) : QUANTS[quant].weightBits;
-  const dot = bits === 4 ? (c.dotQ4 ?? c.dotQ8) : (c.dotQ8 ?? c.dotQ4);
-  const gemv = bits === 4 ? (c.bwGemvQ4 ?? c.bwGemvQ8) : (c.bwGemvQ8 ?? c.bwGemvQ4);
+  const repacked = bits === 4 && op !== "lm_head";
+  const dot = bits === 4 ? ((repacked ? c.gemmQ4x8 : undefined) ?? c.dotQ4 ?? c.dotQ8) : (c.dotQ8 ?? c.dotQ4);
+  const gemv = bits === 4 ? ((repacked ? c.bwGemvQ4x8 : undefined) ?? c.bwGemvQ4 ?? c.bwGemvQ8) : (c.bwGemvQ8 ?? c.bwGemvQ4);
   return {
-    compute: weightOp ? (dot ?? c.gemmF32) : c.gemmF32,
+    compute: weightOp ? (dot ?? c.gemmF32) : op === "attention" ? (c.dotF16 ?? c.gemmF32) : c.gemmF32,
     bw: phase === "decode" && weightOp ? (gemv ?? c.bwGemvF32) : c.bwRead,
     dequantRate: c.peakF32 / 2,
   };

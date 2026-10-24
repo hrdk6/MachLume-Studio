@@ -1,12 +1,14 @@
 //! Roofline Lab Desktop: the native side. The UI (the same TypeScript app as the website) calls these
 //! commands; every command is listed in capabilities/default.json, and nothing else is reachable.
 
+pub mod bench;
 pub mod hardware;
 pub mod session;
 pub mod telemetry;
 pub mod workload;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
@@ -15,6 +17,9 @@ pub struct AppState {
     pub hardware: hardware::HardwareInfo,
     pub telemetry: telemetry::Shared,
     pub sessions_dir: std::path::PathBuf,
+    /// Set to stop a running benchmark; cleared when the next one starts.
+    pub bench_cancel: Arc<AtomicBool>,
+    pub bench_busy: AtomicBool,
 }
 
 #[tauri::command]
@@ -82,6 +87,28 @@ async fn profile_ollama(
     .map_err(|e| e.to_string())?
 }
 
+/// Runs the native CPU benchmarks on a background thread, streaming progress and each result.
+#[tauri::command]
+async fn bench_cpu(state: State<'_, Arc<AppState>>, request: bench::BenchRequest, on_event: Channel<bench::BenchEvent>) -> Result<bench::BenchOutput, String> {
+    if state.bench_busy.swap(true, Ordering::SeqCst) {
+        return Err("A benchmark is already running.".into());
+    }
+    state.bench_cancel.store(false, Ordering::SeqCst);
+    let cancel = state.bench_cancel.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || bench::run(&request, &cancel, |e| {
+        let _ = on_event.send(e);
+    }))
+    .await
+    .map_err(|e| e.to_string());
+    state.bench_busy.store(false, Ordering::SeqCst);
+    out?
+}
+
+#[tauri::command]
+fn bench_cancel(state: State<'_, Arc<AppState>>) {
+    state.bench_cancel.store(true, Ordering::SeqCst);
+}
+
 #[tauri::command]
 fn session_save(state: State<'_, Arc<AppState>>, session: serde_json::Value) -> Result<session::SessionMeta, String> {
     session::save(&state.sessions_dir, session)
@@ -111,7 +138,7 @@ pub fn run() {
         .setup(move |app| {
             // Sessions live in the app's own data folder (%APPDATA%/app.rooflinelab.desktop/sessions on Windows).
             let sessions_dir = app.path().app_data_dir()?.join("sessions");
-            app.manage(Arc::new(AppState { hardware: hw, telemetry: shared, sessions_dir }));
+            app.manage(Arc::new(AppState { hardware: hw, telemetry: shared, sessions_dir, bench_cancel: Arc::new(AtomicBool::new(false)), bench_busy: AtomicBool::new(false) }));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -124,6 +151,8 @@ pub fn run() {
             ollama_status,
             ollama_model,
             profile_ollama,
+            bench_cpu,
+            bench_cancel,
             session_save,
             sessions_list,
             session_load,

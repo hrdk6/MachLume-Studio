@@ -4,6 +4,7 @@
  * On the website none of this exists, and `isDesktop()` is false.
  */
 import type { Channel } from "@tauri-apps/api/core";
+import type { BenchResult, Stat } from "../bench/types";
 
 export function isDesktop(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -119,12 +120,43 @@ export interface ModelFacts {
   vocab: number;
   maxContext: number;
   opBytes: { attn: number; ffn: number; head: number; embed: number };
+  /** Weight counts per op class and summed attention widths, from the tensor table (absent in older sessions). */
+  opParams?: { attn: number; ffn: number; head: number; embed: number };
+  attnDims?: { q: number; kv: number };
   tensorBytes: number;
   bytesByType: Record<string, number>;
   headType: string;
   headTied: boolean;
   layerTypes: string[];
   unknownTypes: string[];
+  qkvBias: boolean;
+  qkNorm: boolean;
+  normsPerLayer: number;
+  /** Mixture of experts (0 when the model is dense). */
+  experts: number;
+  expertsUsed: number;
+  expertFfn: number;
+  /** sha256 of the GGUF blob, to match Ollama's log. */
+  blob: string | null;
+}
+
+/** llama.cpp's configuration for the latest model load, from Ollama's server log. */
+export interface EngineConfig {
+  fromThisRun: boolean;
+  modelBlob: string | null;
+  cpuBackend: string | null;
+  threads: number | null;
+  threadsBatch: number | null;
+  hardwareThreads: number | null;
+  features: string[];
+  repackMib: number | null;
+  cpuBufferMib: number | null;
+  gpuLayers: string | null;
+  nCtx: number | null;
+  nBatch: number | null;
+  nUbatch: number | null;
+  flashAttn: string | null;
+  igpuDropped: string | null;
 }
 
 export interface ProfileRequest {
@@ -173,6 +205,29 @@ export interface ProfileResult {
   outputChars: number;
   catalog: Catalog;
   samples: Sample[];
+  /** Absent in sessions recorded before Ollama's log was read. */
+  engineConfig?: EngineConfig | null;
+}
+
+export interface NativeBenchRequest {
+  threads?: number;
+  reps?: number;
+  streamMib?: number;
+  windowMs?: number;
+}
+
+export type NativeBenchEvent = { kind: "progress"; fraction: number; label: string } | { kind: "result"; result: BenchResult };
+
+export interface NativeBenchOutput {
+  results: (BenchResult & { stat?: Stat })[];
+  checks: { name: string; ok: boolean; maxRelErr: number }[];
+  thermal: { start: number; end: number; dropPct: number; warning: boolean } | null;
+  threads: number;
+  kernelPath: string;
+  isa: string[];
+  streamBytes: number;
+  totalMs: number;
+  cancelled: boolean;
 }
 
 export interface SessionMeta {
@@ -217,4 +272,11 @@ export const native = {
     ch.onmessage = onEvent;
     return invoke<ProfileResult>("profile_ollama", { request, onEvent: ch });
   },
+  async benchCpu(request: NativeBenchRequest, onEvent: (e: NativeBenchEvent) => void): Promise<NativeBenchOutput> {
+    const { Channel, invoke } = await core();
+    const ch = new Channel<NativeBenchEvent>();
+    ch.onmessage = onEvent;
+    return invoke<NativeBenchOutput>("bench_cpu", { request, onEvent: ch });
+  },
+  benchCancel: () => call<void>("bench_cancel"),
 };

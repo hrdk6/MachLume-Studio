@@ -15,10 +15,10 @@ shown as unavailable, never filled in.
 | 2 | Hardware discovery | Hardware screen shows CPU, memory, GPU adapters and a telemetry availability matrix from live discovery | **Done.** CPUID gives brand and instruction sets; Windows topology gives the cores, including 4 performance + 10 efficiency here, and the caches; DXGI gives the adapters, integrated vs software. The matrix lists 43 metrics with their sources, plus 3 unavailable ones with the reason |
 | 3 | Live monitoring | Native PDH collector; live charts with freshness; collector overhead shown; IGCL GPU telemetry if it verifies | **Mostly done.** Covered: CPU (total, per logical processor, effective clock), memory and hard faults, RAPL package/core/iGPU power, the platform meter, ACPI thermal state and throttle flags, GPU engines and memory, disk, network. Shown as charts and tiles with stale-reading detection; the collector measures its own time (about 3 ms per sample in a debug build). **Open:** IGCL GPU clock, temperature and power |
 | 4 | Workload correlation | Record an Ollama generation with phases on the collector's clock; session saved and replayable | **Done.** Verified on Llama 3 8B, cold and warm (docs/evidence/desktop-ollama-llama3-*.json). Load, prefill and decode come from Ollama's own timers and are placed on the collector's clock. Observations carry their verdicts. Sessions are saved, listed, re-opened (re-analysed) and deleted |
-| 5 | Roofline and prediction | Native CPU ceilings (Rust); exact model facts from Ollama `/api/show`; prediction for the recorded workload | **Started.** Model facts from the tensor table work (Llama 3: 291 tensors, 4.36 GB read per token). Still to do: native CPU ceilings and the prediction |
-| 6 | LLM verification | Predicted vs measured for Ollama runs at several prompt lengths; calibration; evidence files | Planned |
-| 7 | Diagnostics and recommendations | Correlation engine verdicts per session; recommendations over the user's own models | **Started.** Seven evidence-labelled observations per run. Still to do: verdicts against the prediction, and recommendations |
-| 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Started.** NSIS installer build; capability allow-list (13 commands); CI runs the Rust tests on Windows |
+| 5 | Roofline and prediction | Native CPU ceilings (Rust); exact model facts from Ollama `/api/show`; prediction for the recorded workload | **Done.** llama.cpp's x86 kernels ported to Rust (repacked 4-bit GEMM and GEMV, block dot products, f16/f32 dots), self-checked, timed on all threads at once. Tensor-table bytes, weight counts and attention widths. llama.cpp's configuration read from Ollama's log. Every run predicted and saved with its session; Llama 3 8B decode within 3.2% (MODEL.md §11) |
+| 6 | LLM verification | Predicted vs measured for Ollama runs at several prompt lengths; calibration; evidence files | **Started.** Evidence at 44, 119 and 427 prompt tokens (docs/evidence/desktop-ollama-llama3-p*.json): prefill 18%, 11% and 6% optimistic, a fixed cost per prefill. Still to do: fit and grade the calibration |
+| 7 | Diagnostics and recommendations | Correlation engine verdicts per session; recommendations over the user's own models | **Started.** Nine evidence-labelled observations per run, including llama.cpp's thread count against the per-core load and Ollama's unused integrated GPU. The run is compared with its prediction. Still to do: recommendations |
+| 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Started.** Preview installer published (GitHub release desktop-v0.1.0, unsigned). Capability allow-list of 15 commands. CI runs the Rust tests and clippy on Windows |
 
 ## Highest-risk question, answered
 
@@ -40,9 +40,10 @@ without disturbing it?* Yes, on the development PC:
 
 ## Next, in order
 
-1. Native CPU ceilings in Rust: multithreaded stream bandwidth, and AVX2 / AVX-VNNI int8 dot products as
-   llama.cpp uses them. Then the pure prediction for Ollama runs from model facts and those ceilings.
-2. Predicted vs measured across prompt lengths, with calibration (milestone 6).
+1. Calibration for Ollama runs (milestone 6): fit a fixed prefill cost and a scale from the saved
+   sessions, graded leave-one-out as on the website, and show calibrated next to pure predictions.
+2. Recommendations over the user's own Ollama models: which fit in RAM, predicted speeds, and whether
+   the integrated GPU (`OLLAMA_IGPU_ENABLE=1`) would help.
 3. IGCL adapter for Intel GPU clock, temperature and power; label NVML and AMD SMI adapters as unverified
    until they run on such hardware.
 4. llama.cpp `llama-server` with a Vulkan or SYCL backend, so the Intel GPU can run native inference.
@@ -52,3 +53,13 @@ without disturbing it?* Yes, on the development PC:
 
 - 2026-10-24: audit, telemetry probe and Ollama prototype done; architecture written; Rust toolchain and
   MSVC build tools installed with the owner's consent. Milestones 1, 2 and 4 done, 3 mostly done.
+- 2026-10-24 (later): desktop preview 0.1.0 published as a GitHub pre-release. Milestone 5 done.
+  - **The kernels.** Ollama's log showed llama.cpp repacking Q4_0 weights for its interleaved AVX2
+    kernels on 7 of 14 threads, so those are the kernels ported and measured.
+  - **The timing.** Timing equal static shares by the slowest thread understated the hybrid CPU (CVs up
+    to 19%). All threads now run together and their rates are summed, as llama.cpp's dynamic chunking
+    keeps them busy.
+  - **A stale worker.** A service worker left by an early development build kept serving the old UI
+    inside the app. WebView2 does not route a worker's own requests to the app's files, so it never saw
+    an update. The app now removes any worker it finds, and the worker removes itself on
+    `tauri.localhost`.

@@ -51,6 +51,14 @@ export interface Ceilings {
   dotQ8?: number;
   /** CPU only: cache-resident q4_0 x q8_0 dot products, the prefill compute roof for 4-bit weights (GFLOP/s). */
   dotQ4?: number;
+  /** Native CPU only: f16 dot products from cache, what llama.cpp's CPU flash attention runs (GFLOP/s). */
+  dotF16?: number;
+  /**
+   * Native CPU only: llama.cpp's repacked 4-bit kernels (q4_0 interleaved as q4_0x8, which ggml does
+   * on every AVX2 CPU): the GEMM at a 512-token prefill shape (GFLOP/s) and the decode GEMV (GB/s).
+   */
+  gemmQ4x8?: number;
+  bwGemvQ4x8?: number;
   /** CPU only: threads the benchmarks ran on, the same number the CPU engine uses. */
   threads?: number;
   /** Marginal cost of one extra compute dispatch inside a submitted command buffer (µs). */
@@ -98,11 +106,23 @@ export function profileBackend(p: { backend?: Backend }): Backend {
   return p.backend ?? "webgpu";
 }
 
+/**
+ * How a CPU profile was measured: in the browser through WebAssembly (what the in-browser engine
+ * runs), or natively by the desktop app with llama.cpp's own x86 kernels (what Ollama runs).
+ */
+export type CpuEngine = "wasm" | "native";
+
+export function profileCpuEngine(p: { backend?: Backend; cpuEngine?: CpuEngine }): CpuEngine | null {
+  return profileBackend(p) === "cpu" ? (p.cpuEngine ?? "wasm") : null;
+}
+
 export interface DeviceProfile {
   id: string;
   createdAt: string;
   source: ProfileSource;
   backend?: Backend;
+  /** CPU profiles: "native" when measured by the desktop app; absent (WebAssembly) otherwise. */
+  cpuEngine?: CpuEngine;
   label: string;
   env: EnvSummary;
   ceilings: Ceilings;

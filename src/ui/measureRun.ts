@@ -3,7 +3,12 @@ import { BenchError } from "../bench/gpu";
 import { runSuite, type SuiteOptions, type SuiteOutput } from "../bench/suite";
 import type { Backend, CeilingKey, DeviceProfile, EnvSummary, Stat } from "../bench/types";
 import { cpuSimdSupported, cpuThreads, runCpuSuite } from "../cpu/suite";
+import { isDesktop } from "../desktop/native";
+import { NATIVE_STATS, runNativeSuite } from "../desktop/nativeBench";
 import { newId, saveProfile } from "../state/store";
+
+/** What the Measure screen can measure: the GPU, the CPU through WebAssembly, or (desktop app) the CPU natively. */
+export type MeasureTarget = Backend | "native";
 
 export function profileLabel(env: EnvSummary, backend: Backend = "webgpu", threads?: number): string {
   const where = `${env.os}, ${env.browser}${env.browserMajor ? ` ${env.browserMajor}` : ""}`;
@@ -40,8 +45,8 @@ export function cpuStreamMiBFor(env: EnvSummary): number {
 }
 
 /** Which backend a device can measure: WebGPU when an adapter exists, otherwise the CPU. */
-export function availableBackends(caps: Capabilities): { webgpu: boolean; cpu: boolean } {
-  return { webgpu: caps.gpu.kind === "ok", cpu: cpuSimdSupported() };
+export function availableBackends(caps: Capabilities): { webgpu: boolean; cpu: boolean; native: boolean } {
+  return { webgpu: caps.gpu.kind === "ok", cpu: cpuSimdSupported(), native: isDesktop() };
 }
 
 const GPU_STATS: Record<string, CeilingKey> = {
@@ -68,7 +73,45 @@ const CPU_STATS: Record<string, CeilingKey> = {
   "cpu-gemv-q4": "bwGemvQ4",
 };
 
-export async function runMeasurement(caps: Capabilities, opts: Omit<SuiteOptions, "streamMiB">, backend: Backend = "webgpu"): Promise<MeasureOutcome> {
+/** The desktop app's native CPU suite, saved as a CPU profile marked as native. */
+async function runNative(caps: Capabilities, opts: Omit<SuiteOptions, "streamMiB">, threads: number | undefined, cpuName: string): Promise<MeasureOutcome> {
+  try {
+    const output = await runNativeSuite({ reps: opts.reps, threads, signal: opts.signal, onProgress: opts.onProgress });
+    let profile: DeviceProfile | null = null;
+    if (output.ceilings) {
+      const stats: DeviceProfile["stats"] = {};
+      for (const r of output.results) if (r.status === "ok" && r.stat && NATIVE_STATS[r.id]) stats[NATIVE_STATS[r.id]!] = r.stat;
+      profile = {
+        id: newId(),
+        createdAt: new Date().toISOString(),
+        source: "measured",
+        backend: "cpu",
+        cpuEngine: "native",
+        label: `CPU native, ${output.threads} threads (${cpuName || "this PC"}, ${output.kernelPath})`,
+        env: caps.env,
+        ceilings: output.ceilings,
+        stats,
+        results: output.results,
+        timing: "wall-clock",
+        thermal: output.thermal ?? undefined,
+        totalMs: output.totalMs,
+      };
+      saveProfile(profile);
+    }
+    return { output, profile, error: null };
+  } catch (e) {
+    return { output: null, profile: null, error: { kind: "internal", message: String((e as Error)?.message ?? e) } };
+  }
+}
+
+export async function runMeasurement(
+  caps: Capabilities,
+  opts: Omit<SuiteOptions, "streamMiB">,
+  target: MeasureTarget = "webgpu",
+  native?: { threads?: number; cpuName: string },
+): Promise<MeasureOutcome> {
+  if (target === "native") return runNative(caps, opts, native?.threads, native?.cpuName ?? "");
+  const backend: Backend = target;
   if (backend === "webgpu" && caps.gpu.kind !== "ok") return { output: null, profile: null, error: { kind: "unsupported", message: caps.gpu.reason } };
   if (backend === "cpu" && !cpuSimdSupported())
     return { output: null, profile: null, error: { kind: "unsupported", message: "This browser does not support WebAssembly SIMD, which the CPU benchmarks need." } };

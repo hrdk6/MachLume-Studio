@@ -281,3 +281,75 @@ KV_static(n_ctx) + scratch, with n_ctx = 2048 for the catalog's CPU builds.
 
 **Threads.** The ceilings are measured on the same number of threads the engine uses (⌊cores / 2⌋ when
 the page is cross-origin isolated, else 1), so threads are inside C and β rather than a separate term.
+
+## 11. Native llama.cpp in Ollama (desktop app)
+
+The desktop app predicts runs of Ollama's llama.cpp with the same equations. Three inputs differ from §10,
+and none of them comes from the run being predicted. Code: [`src/desktop/predict.ts`](../src/desktop/predict.ts),
+the kernels in [`src-tauri/src/bench`](../src-tauri/src/bench).
+
+**Native ceilings.** The WebAssembly ceilings describe the browser's build of llama.cpp, which reaches about
+a fifth of what native code does. So the desktop app measures llama.cpp's own x86 loops instead, ported to
+Rust from `ggml-cpu/arch/x86` (AVX2, with AVX-VNNI where the CPU has it: Ollama's "alderlake" and
+"haswell" builds of ggml). Before timing, each kernel is checked against a scalar reference.
+
+| Ceiling | Kernel | Use |
+|---|---|---|
+| `gemmQ4x8` | `ggml_gemm_q4_0_8x8_q8_0`: 4-bit weights interleaved 8 rows at a time, 16 prompt tokens per tile, 512-token micro-batch | prefill of 4-bit layer weights |
+| `bwGemvQ4x8` | `ggml_gemv_q4_0_8x8_q8_0` over a buffer far larger than any cache | decode of 4-bit layer weights |
+| `dotQ8`, `bwGemvQ8` | `ggml_vec_dot_q8_0_q8_0` (8-bit weights are not repacked on x86) | 8-bit weights, and the LM head (often Q6_K) |
+| `dotQ4`, `bwGemvQ4` | `ggml_vec_dot_q4_0_q8_0` | 4-bit weights when repacking is off |
+| `dotF16` | `ggml_vec_dot_f16` | attention (llama.cpp's CPU flash attention over the fp16 KV cache) |
+| `gemmF32`, `peakF32`, `bwRead` | f32 dot, FMA chains, streaming read | other ops; the roofline's reference lines |
+
+ggml repacks Q4_0 (and Q4_K) layer weights into this interleaved layout on every AVX2 CPU unless told
+not to; Ollama's log confirms it (`CPU_REPACK model buffer size = 3744.00 MiB` for Llama 3 8B).
+
+**Threads.** llama.cpp hands out matmul chunks dynamically (`ggml_threadpool_chunk_add`), so every thread
+stays busy until an operation ends, on fast and slow cores alike. The benchmark therefore runs all
+threads together for a fixed window and sums their rates. Timing the slowest of equal static shares
+would understate a hybrid CPU: P-cores would sit idle waiting for E-cores. The default thread count is
+llama.cpp's own: half the logical processors when there are more than four (`common.cpp`), which is
+what Ollama runs with unless `num_thread` is set. Windows decides which cores run which thread. On the
+development PC the 4-bit GEMM at 7 of 14 threads measured between 480 and 800 GFLOP/s from one run to
+the next. Windows of 250 ms keep the spread inside a run to a few percent (CV); the spread between runs
+stays, and it bounds how closely prefill can be predicted.
+
+**Engine configuration.** llama.cpp writes its setup to Ollama's server log when it loads a model. The
+app reads these fields from the newest load: thread count, ggml CPU build, enabled instruction sets,
+repacked bytes, layers on the GPU, context, micro-batch and flash attention. A log block counts only if
+its GGUF blob matches the profiled model's (`sha256` in both). Without one, llama.cpp's defaults apply
+and the prediction says so.
+
+**Exact model facts.** Ollama's `/api/show` (verbose) returns the tensor table. From it come:
+- the bytes per op class, as in §10;
+- the weight counts per op class, so the FLOPs need no assumption about layer shapes;
+- the query and key widths summed over the layers, so attention work and KV bytes are exact even when
+  layers differ.
+
+The last two matter for models whose layers differ. Gemma 4 12B's global-attention layers are wider than
+its sliding-window ones. Its metadata reports only the global head size, which would put the attention
+projections at 6.0 B parameters; the tensor table holds 2.4 B.
+
+**Weight types.** Q4_0 and Q8_0 use their own kernels. Q4_1, Q4_K, IQ4_NL, IQ4_XS and MXFP4 are timed
+with the 4-bit kernels; Q5 and Q6 with the 8-bit ones. Every matrix's bytes stay exact, so memory-bound
+decode is unaffected, but the K-quant kernels unpack more per block, and the prediction states this
+approximation. Runs with layers on the GPU are not predicted yet.
+
+**Results on the development PC** (Llama 3 8B Q4_0, 64 generated tokens, ceilings measured in the app:
+`gemmQ4x8` 796 GFLOP/s, `bwGemvQ4x8` 56.8 GB/s, evidence in docs/evidence/desktop-ollama-llama3-p*.json):
+
+| Prompt | Prefill predicted | measured | error | Decode predicted | measured | error |
+|---|---|---|---|---|---|---|
+| 44 tokens (cold start) | 0.785 s | 0.961 s | −18% | 12.7 tok/s | 13.1 tok/s | −3.2% |
+| 119 tokens | 2.12 s | 2.37 s | −11% | 12.7 tok/s | 13.0 tok/s | −2.4% |
+| 427 tokens | 7.73 s | 8.21 s | −5.9% | 12.6 tok/s | 12.7 tok/s | −0.8% |
+
+Decode, which is memory-bound, is within 3.2% at every length. The prefill shortfall shrinks as the
+prompt grows. A straight line through the three points, measured ≈ 1.04 × predicted + 0.14 s, suggests a
+fixed cost per prefill that the roofline leaves out:
+- thread synchronisation across the few hundred operations of a forward pass;
+- ggml's slower 4-row path for prompt rows that do not fill a 16-row tile.
+
+Fitting that cost is the calibration step (§7, PLAN.md milestone 6). The 44-token run also had the PC
+paging (0.2 GB of RAM free, 5,260 hard faults/s).

@@ -25,12 +25,16 @@ export function ceilingRoofs(c: Ceilings, precision: "f16" | "f32" = c.gemmF16 ?
  */
 export function cpuRoofs(c: Ceilings, bits: 4 | 8 = 4): Roof[] {
   const roofs: Roof[] = [];
-  const dot = bits === 8 ? (c.dotQ8 ?? c.dotQ4) : (c.dotQ4 ?? c.dotQ8);
-  roofs.push({ id: "gemm", label: dot ? `Dot ${dot === c.dotQ8 ? "8-bit" : "4-bit"}` : "Dot f32", kind: "compute", value: dot ?? c.gemmF32 });
+  // Native profiles measured llama.cpp's repacked 4-bit GEMM, the roof its 4-bit prefill runs under.
+  if (bits === 4 && c.gemmQ4x8) roofs.push({ id: "gemm", label: "GEMM 4-bit (repacked)", kind: "compute", value: c.gemmQ4x8 });
+  else {
+    const dot = bits === 8 ? (c.dotQ8 ?? c.dotQ4) : (c.dotQ4 ?? c.dotQ8);
+    roofs.push({ id: "gemm", label: dot ? `Dot ${dot === c.dotQ8 ? "8-bit" : "4-bit"}` : "Dot f32", kind: "compute", value: dot ?? c.gemmF32 });
+  }
   if (c.peakF32) roofs.push({ id: "peak", label: "SIMD peak f32", kind: "compute", value: c.peakF32, ghost: true });
   roofs.push({ id: "read", label: "Stream read", kind: "memory", value: c.bwRead });
-  const gemv = bits === 8 ? (c.bwGemvQ8 ?? c.bwGemvQ4) : (c.bwGemvQ4 ?? c.bwGemvQ8);
-  if (gemv) roofs.push({ id: "gemv", label: `GEMV ${gemv === c.bwGemvQ8 ? "8-bit" : "4-bit"}`, kind: "memory", value: gemv, ghost: true });
+  const gemv = bits === 8 ? (c.bwGemvQ8 ?? c.bwGemvQ4) : (c.bwGemvQ4x8 ?? c.bwGemvQ4 ?? c.bwGemvQ8);
+  if (gemv) roofs.push({ id: "gemv", label: `GEMV ${gemv === c.bwGemvQ8 ? "8-bit" : gemv === c.bwGemvQ4x8 ? "4-bit (repacked)" : "4-bit"}`, kind: "memory", value: gemv, ghost: true });
   return roofs;
 }
 
@@ -58,12 +62,14 @@ export function liveRoofs(results: BenchResult[]): Roof[] {
     return v.length ? Math.max(...v) : undefined;
   };
   const roofs: Roof[] = [];
-  const gemm = best("gemm-f16-") ?? best("gemm-f32-") ?? val("cpu-dot-q4") ?? val("cpu-dot-q8") ?? val("cpu-dot-f32");
-  const peak = val("fma-f16") ?? val("fma-f32") ?? val("cpu-fma-f32");
-  if (gemm) roofs.push({ id: "gemm", label: ok.some((r) => r.id.startsWith("cpu-")) ? "Dot" : "GEMM", kind: "compute", value: gemm });
+  const gemm =
+    best("gemm-f16-") ?? best("gemm-f32-") ?? val("native-gemm-q4x8") ?? val("cpu-dot-q4") ?? val("cpu-dot-q8") ?? val("cpu-dot-f32") ?? val("native-dot-q8") ?? val("native-dot-f32");
+  const peak = val("fma-f16") ?? val("fma-f32") ?? val("cpu-fma-f32") ?? val("native-fma-f32");
+  const dotLabel = val("native-gemm-q4x8") ? "GEMM 4-bit" : "Dot";
+  if (gemm) roofs.push({ id: "gemm", label: ok.some((r) => r.id.startsWith("cpu-") || r.id.startsWith("native-")) ? dotLabel : "GEMM", kind: "compute", value: gemm });
   if (peak) roofs.push({ id: "peak", label: "FMA peak", kind: "compute", value: peak, ghost: Boolean(gemm) });
-  const read = val("read") ?? val("cpu-read");
-  const gemv = val("gemv-f16") ?? val("gemv-f32") ?? val("cpu-gemv-q4") ?? val("cpu-gemv-f32");
+  const read = val("read") ?? val("cpu-read") ?? val("native-read");
+  const gemv = val("gemv-f16") ?? val("gemv-f32") ?? val("cpu-gemv-q4") ?? val("cpu-gemv-f32") ?? val("native-gemv-q4x8") ?? val("native-gemv-f32");
   if (read) roofs.push({ id: "read", label: "Stream read", kind: "memory", value: read });
   if (gemv) roofs.push({ id: "gemv", label: "GEMV", kind: "memory", value: gemv, ghost: Boolean(read) });
   return roofs;

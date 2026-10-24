@@ -10,6 +10,8 @@ const COMMANDS: &[&str] = &[
     "ollama_status",
     "ollama_model",
     "profile_ollama",
+    "bench_cpu",
+    "bench_cancel",
     "session_save",
     "sessions_list",
     "session_load",

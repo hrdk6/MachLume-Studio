@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may read hardware information and telemetry, profile local Ollama runs, and store recorded sessions in the app data folder. Nothing else on the native side is reachable.",
+  "description": "The main window may read hardware information and telemetry, profile local Ollama runs, run the native CPU benchmarks, and store recorded sessions in the app data folder. Nothing else on the native side is reachable.",
   "windows": [
     "main"
   ],
@@ -16,6 +16,8 @@
     "allow-ollama-status",
     "allow-ollama-model",
     "allow-profile-ollama",
+    "allow-bench-cpu",
+    "allow-bench-cancel",
     "allow-session-save",
     "allow-sessions-list",
     "allow-session-load",

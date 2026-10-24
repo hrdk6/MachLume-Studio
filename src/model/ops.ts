@@ -21,6 +21,23 @@ function weightTraffic(m: ModelArch, quant: QuantId, attnW: number, ffnRead: num
   return { attn: m.layers * attnW * bw, ffn: m.layers * ffnRead * bw, head: m.vocab * m.dModel * bw, embedRow: m.dModel * bw };
 }
 
+/**
+ * Per-layer matmul weights and attention widths. A tensor table gives them exactly (layers may differ:
+ * Gemma's sliding-window and global layers have different head sizes); otherwise they follow from the
+ * shape in the model card (§1).
+ */
+function layerDims(m: ModelArch, quant: QuantId) {
+  const b = m.engine[quant];
+  const L = m.layers;
+  const exact = !m.moe ? b?.opParams : undefined;
+  return {
+    attnW: exact ? exact.attn / L : attnMatrixParams(m),
+    ffnW: exact ? exact.ffn / L : ffnParamsActive(m),
+    q: b?.attnDims?.q ? b.attnDims.q / L : qDim(m),
+    kv: b?.attnDims?.kv ? b.attnDims.kv / L : kvDim(m),
+  };
+}
+
 /** (O1) Expected distinct experts touched by n tokens when each picks k of E uniformly. */
 export function distinctExperts(m: ModelArch, tokens: number): number {
   if (!m.moe) return 1;
@@ -29,14 +46,14 @@ export function distinctExperts(m: ModelArch, tokens: number): number {
 }
 
 /** Lumped "other" work per token per layer: RMSNorms, RoPE, residual adds, gated activation. */
-function otherPerTokenLayer(m: ModelArch): { flops: number; elems: number } {
+function otherPerTokenLayer(m: ModelArch, dims: { q: number; kv: number }): { flops: number; elems: number } {
   const d = m.dModel;
   const ff = m.moe ? m.moe.expertFfnDim * m.moe.expertsPerToken : m.dFfn;
   return {
     // 2 norms (~4 FLOP/elem), RoPE on q and k (~3 FLOP/elem), 2 residual adds, SiLU*up (~4 FLOP/elem)
-    flops: m.normsPerLayer * 4 * d + 3 * (qDim(m) + kvDim(m)) + 2 * d + 4 * ff,
+    flops: m.normsPerLayer * 4 * d + 3 * (dims.q + dims.kv) + 2 * d + 4 * ff,
     // elementwise reads + writes of those vectors
-    elems: m.normsPerLayer * 2 * d + 2 * (qDim(m) + kvDim(m)) + 4 * d + 3 * ff,
+    elems: m.normsPerLayer * 2 * d + 2 * (dims.q + dims.kv) + 4 * d + 3 * ff,
   };
 }
 
@@ -60,29 +77,30 @@ export function decodeOps(m: ModelArch, quant: QuantId, c: number, b = 1): OpCos
   const attnW = attnMatrixParams(m);
   const ffnRead = m.moe ? distinctExperts(m, b) * ffnParamsPerExpert(m) + d * m.moe.numExperts : ffnParamsActive(m);
   const ffn = m.moe ? m.moe.expertFfnDim : m.dFfn;
-  const other = otherPerTokenLayer(m);
+  const dims = layerDims(m, quant);
+  const other = otherPerTokenLayer(m, dims);
   const w = weightTraffic(m, quant, attnW, ffnRead, bw);
   return [
     {
       op: "qkvo",
       label: "Q/K/V/O projections",
-      flops: 2 * b * L * attnW,
+      flops: 2 * b * L * dims.attnW,
       dequantOps: 0,
-      bytes: w.attn + L * attnBiasParams(m) * a + b * L * (2 * d + 2 * qDim(m) + 2 * kvDim(m)) * a,
+      bytes: w.attn + L * attnBiasParams(m) * a + b * L * (2 * d + 2 * dims.q + 2 * dims.kv) * a,
     },
     {
       op: "ffn",
       label: m.moe ? "FFN (active experts)" : "FFN (gate, up, down)",
-      flops: 2 * b * L * ffnParamsActive(m),
+      flops: 2 * b * L * dims.ffnW,
       dequantOps: 0,
       bytes: w.ffn + b * L * (2 * d + 3 * ffn * (m.moe ? m.moe.expertsPerToken : 1)) * a,
     },
     {
       op: "attention",
       label: "Attention over KV cache",
-      flops: 4 * b * L * m.heads * m.headDim * c,
+      flops: 4 * b * L * dims.q * c,
       dequantOps: 0,
-      bytes: 2 * b * L * kvDim(m) * c * a + b * L * (2 * qDim(m) + 2 * kvDim(m)) * a,
+      bytes: 2 * b * L * dims.kv * c * a + b * L * (2 * dims.q + 2 * dims.kv) * a,
     },
     {
       op: "lm_head",
@@ -125,30 +143,31 @@ export function prefillOps(m: ModelArch, quant: QuantId, P: number, offset = 0, 
   const ffnRead = m.moe ? distinctExperts(m, P) * ffnParamsPerExpert(m) + d * m.moe.numExperts : ffnParamsActive(m);
   const ffn = m.moe ? m.moe.expertFfnDim * m.moe.expertsPerToken : m.dFfn;
   const unpacks = q.dequant ? Math.ceil(P / PREFILL_TILE_ROWS) * DEQUANT_OPS_PER_WEIGHT : 0;
-  const other = otherPerTokenLayer(m);
+  const dims = layerDims(m, quant);
+  const other = otherPerTokenLayer(m, dims);
   const head = m.vocab * d;
   const w = weightTraffic(m, quant, attnW, ffnRead, bw);
   return [
     {
       op: "qkvo",
       label: "Q/K/V/O projections",
-      flops: 2 * P * L * attnW,
+      flops: 2 * P * L * dims.attnW,
       dequantOps: L * attnW * unpacks,
-      bytes: w.attn + L * attnBiasParams(m) * a + P * L * (2 * d + 2 * qDim(m) + 2 * kvDim(m)) * a,
+      bytes: w.attn + L * attnBiasParams(m) * a + P * L * (2 * d + 2 * dims.q + 2 * dims.kv) * a,
     },
     {
       op: "ffn",
       label: m.moe ? "FFN (active experts)" : "FFN (gate, up, down)",
-      flops: 2 * P * L * ffnParamsActive(m),
+      flops: 2 * P * L * dims.ffnW,
       dequantOps: L * ffnRead * unpacks,
       bytes: w.ffn + P * L * (2 * d + 3 * ffn) * a,
     },
     {
       op: "attention",
       label: "Causal attention",
-      flops: 2 * L * m.heads * m.headDim * ((offset + P) * (offset + P + 1) - offset * (offset + 1)),
+      flops: 2 * L * dims.q * ((offset + P) * (offset + P + 1) - offset * (offset + 1)),
       dequantOps: 0,
-      bytes: L * P * (2 * qDim(m) + 4 * kvDim(m)) * a + 2 * L * kvDim(m) * offset * a,
+      bytes: L * P * (2 * dims.q + 4 * dims.kv) * a + 2 * L * dims.kv * offset * a,
     },
     {
       op: "lm_head",
@@ -167,7 +186,7 @@ export function prefillOps(m: ModelArch, quant: QuantId, P: number, offset = 0, 
   ];
 }
 
-/** KV-cache bytes per token: (K1) 2 L h_kv d_h a. */
+/** KV-cache bytes per token: (K1) 2 L h_kv d_h a (or the exact key widths summed over the layers). */
 export function kvBytesPerToken(m: ModelArch, quant: QuantId): number {
-  return 2 * m.layers * kvDim(m) * QUANTS[quant].dtypeBytes;
+  return 2 * m.layers * layerDims(m, quant).kv * QUANTS[quant].dtypeBytes;
 }

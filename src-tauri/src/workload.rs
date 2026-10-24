@@ -137,6 +137,11 @@ pub struct ModelFacts {
     pub max_context: u64,
     /// Exact weight bytes per operation class, summed from the tensor table (as for the catalogue's GGUF files).
     pub op_bytes: OpBytes,
+    /// Exact weight counts (elements) per operation class, so FLOPs need no assumption about the layer shapes.
+    pub op_params: OpBytes,
+    /// Query and key widths summed over all layers (from attn_q / attn_k shapes): exact attention work and
+    /// KV-cache size even when layers differ (Gemma's sliding-window and global layers).
+    pub attn_dims: AttnDims,
     pub tensor_bytes: u64,
     pub bytes_by_type: BTreeMap<String, u64>,
     pub head_type: String,
@@ -144,6 +149,25 @@ pub struct ModelFacts {
     pub layer_types: Vec<String>,
     /// Tensors whose type this app does not know, so their bytes are missing from the totals.
     pub unknown_types: Vec<String>,
+    /// Q/K/V projections carry bias vectors (Qwen2), from the tensor table.
+    pub qkv_bias: bool,
+    /// Per-head RMSNorm on q and k (Qwen3, Gemma 3), from the tensor table.
+    pub qk_norm: bool,
+    /// d-sized norm weight vectors per layer (2 for pre-norm blocks, 4 for Gemma 2/3).
+    pub norms_per_layer: u64,
+    /// Mixture of experts: expert count, experts used per token and expert FFN width (0 when dense).
+    pub experts: u64,
+    pub experts_used: u64,
+    pub expert_ffn: u64,
+    /// sha256 of the model's GGUF blob (from the Modelfile's FROM line), to match Ollama's log.
+    pub blob: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AttnDims {
+    pub q: u64,
+    pub kv: u64,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -183,6 +207,10 @@ pub fn facts_from_show(name: &str, show: &Value) -> Result<ModelFacts, String> {
         d_ffn: n("feed_forward_length"),
         vocab,
         max_context: n("context_length"),
+        experts: n("expert_count"),
+        experts_used: n("expert_used_count"),
+        expert_ffn: n("expert_feed_forward_length"),
+        blob: show["modelfile"].as_str().and_then(|m| m.lines().find(|l| l.starts_with("FROM ") && l.contains("sha256-"))).and_then(|l| l.split("sha256-").nth(1)).map(|h| h.chars().take_while(char::is_ascii_hexdigit).collect()),
         ..Default::default()
     };
     let mut layer_types = std::collections::BTreeSet::new();
@@ -191,7 +219,10 @@ pub fn facts_from_show(name: &str, show: &Value) -> Result<ModelFacts, String> {
     for t in tensors {
         let tname = t["name"].as_str().unwrap_or_default();
         let ttype = t["type"].as_str().unwrap_or_default().to_string();
-        let elems: u64 = t["shape"].as_array().map(|s| s.iter().filter_map(Value::as_u64).product()).unwrap_or(0);
+        let shape: Vec<u64> = t["shape"].as_array().map(|s| s.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+        let elems: u64 = shape.iter().product();
+        // GGUF shapes list the input width first: [d, outputs].
+        let outputs = shape.get(1).copied().unwrap_or(0);
         let Some((blk, bytes)) = ggml_type(&ttype) else {
             f.unknown_types.push(format!("{tname} ({ttype})"));
             continue;
@@ -200,24 +231,43 @@ pub fn facts_from_show(name: &str, show: &Value) -> Result<ModelFacts, String> {
         f.tensor_bytes += b;
         *f.bytes_by_type.entry(ttype.clone()).or_default() += b;
         let is_layer = tname.starts_with("blk.") && tname.ends_with(".weight");
-        if is_layer && ["attn_q.", "attn_k.", "attn_v.", "attn_output."].iter().any(|p| tname.contains(p)) {
+        if tname.starts_with("blk.0.") {
+            if tname.ends_with("attn_q.bias") {
+                f.qkv_bias = true;
+            } else if tname.ends_with("attn_q_norm.weight") {
+                f.qk_norm = true;
+            } else if tname.ends_with("norm.weight") && t["shape"].as_array().is_some_and(|s| s.len() == 1 && s[0].as_u64() == Some(d_model)) {
+                f.norms_per_layer += 1;
+            }
+        }
+        if is_layer && ["attn_q.", "attn_k.", "attn_v.", "attn_qkv.", "attn_output."].iter().any(|p| tname.contains(p)) {
             f.op_bytes.attn += b;
+            f.op_params.attn += elems;
             layer_types.insert(ttype.clone());
-        } else if is_layer && ["ffn_gate.", "ffn_up.", "ffn_down."].iter().any(|p| tname.contains(p)) {
+            if tname.ends_with("attn_q.weight") {
+                f.attn_dims.q += outputs;
+            } else if tname.ends_with("attn_k.weight") {
+                f.attn_dims.kv += outputs;
+            }
+        } else if is_layer && ["ffn_gate", "ffn_up", "ffn_down"].iter().any(|p| tname.contains(p)) {
             f.op_bytes.ffn += b;
+            f.op_params.ffn += elems;
             layer_types.insert(ttype.clone());
         } else if tname == "output.weight" {
             f.op_bytes.head = b;
+            f.op_params.head = elems;
             f.head_type = ttype.clone();
             has_output = true;
         } else if tname == "token_embd.weight" {
             f.op_bytes.embed = b;
+            f.op_params.embed = elems;
             embed_type = ttype.clone();
         }
     }
     if !has_output {
         f.head_tied = true;
         f.op_bytes.head = f.op_bytes.embed;
+        f.op_params.head = f.op_params.embed;
         f.head_type = embed_type;
     }
     f.layer_types = layer_types.into_iter().collect();
@@ -240,6 +290,102 @@ pub fn model_facts(name: &str) -> Result<ModelFacts, String> {
 /// Ask Ollama to unload a model now (keep_alive 0); errors are ignored, the model may not be loaded.
 pub fn unload(model: &str) {
     let _ = agent(Duration::from_secs(30)).post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": model, "keep_alive": 0 }));
+}
+
+/* ------------------------------------------------------------------ engine configuration */
+
+/// How llama.cpp inside Ollama was configured for the latest model load, read from Ollama's own log
+/// (llama.cpp prints these lines when it loads a model). Only the fields below are extracted.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineConfig {
+    /// The lines were written during this run (a cold start); otherwise they describe an earlier load.
+    pub from_this_run: bool,
+    /// sha256 of the loaded GGUF blob, to match against the profiled model.
+    pub model_blob: Option<String>,
+    /// ggml CPU build that was loaded, e.g. "alderlake" (AVX2 + AVX-VNNI) or "haswell" (AVX2).
+    pub cpu_backend: Option<String>,
+    pub threads: Option<u32>,
+    pub threads_batch: Option<u32>,
+    pub hardware_threads: Option<u32>,
+    /// Instruction sets and options llama.cpp reports as enabled ("AVX_VNNI", "REPACK", ...).
+    pub features: Vec<String>,
+    /// Weights moved into the CPU_REPACK buffer (interleaved for the 8x8 kernels), MiB.
+    pub repack_mib: Option<f64>,
+    pub cpu_buffer_mib: Option<f64>,
+    /// "offloaded N/M layers to GPU".
+    pub gpu_layers: Option<String>,
+    pub n_ctx: Option<u32>,
+    pub n_batch: Option<u32>,
+    pub n_ubatch: Option<u32>,
+    pub flash_attn: Option<String>,
+    /// Ollama skipped an integrated GPU at start-up (its message names the setting that enables it).
+    pub igpu_dropped: Option<String>,
+}
+
+pub fn ollama_log_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("Ollama").join("server.log"))
+}
+
+pub fn log_len() -> u64 {
+    ollama_log_path().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()).unwrap_or(0)
+}
+
+fn num_after<T: std::str::FromStr>(line: &str, key: &str) -> Option<T> {
+    let rest = &line[line.find(key)? + key.len()..];
+    let rest = rest.trim_start_matches([' ', '=', ':']);
+    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(rest.len());
+    rest[..end].parse().ok()
+}
+
+/// Parses the last model load in an Ollama server log. `since` is the log length before the run.
+pub fn parse_engine_config(text: &str, since: usize) -> Option<EngineConfig> {
+    let anchor = text.rfind("load_backend: loaded CPU backend").or_else(|| text.rfind("system_info:"))?;
+    let block = &text[anchor..];
+    let mut c = EngineConfig { from_this_run: anchor >= since, ..Default::default() };
+    for line in block.lines() {
+        if let Some(i) = line.find("ggml-cpu-") {
+            let name = &line[i + 9..];
+            c.cpu_backend = c.cpu_backend.or_else(|| name.split('.').next().map(str::to_string));
+        } else if line.contains("system_info:") && c.threads.is_none() {
+            c.threads = num_after(line, "n_threads =");
+            c.threads_batch = num_after(line, "n_threads_batch =");
+            c.hardware_threads = line.split(") /").nth(1).and_then(|r| num_after(r, ""));
+            c.features = line.split('|').filter_map(|f| f.trim().strip_suffix("= 1").map(|n| n.trim().rsplit(':').next().unwrap_or("").trim().to_string())).filter(|n| !n.is_empty()).collect();
+        } else if line.contains("loaded meta data") {
+            c.model_blob = line.split("sha256-").nth(1).map(|s| s.chars().take_while(char::is_ascii_hexdigit).collect());
+        } else if line.contains("CPU_REPACK model buffer size") {
+            c.repack_mib = num_after(line, "size =");
+        } else if line.contains("CPU model buffer size") {
+            c.cpu_buffer_mib = num_after(line, "size =");
+        } else if let Some(i) = line.find("offloaded ") {
+            c.gpu_layers = line[i + 10..].split_whitespace().next().map(str::to_string);
+        } else if line.contains("llama_context:") {
+            let field = |k: &str| line.split_once(k).filter(|(_, r)| r.trim_start().starts_with('=')).map(|(_, r)| r.trim_start_matches([' ', '=']).trim().to_string());
+            if let Some(v) = field("n_ctx ") {
+                c.n_ctx = c.n_ctx.or(v.parse().ok());
+            } else if let Some(v) = field("n_batch ") {
+                c.n_batch = c.n_batch.or(v.parse().ok());
+            } else if let Some(v) = field("n_ubatch ") {
+                c.n_ubatch = c.n_ubatch.or(v.parse().ok());
+            } else if let Some(v) = field("flash_attn ") {
+                c.flash_attn = c.flash_attn.or(Some(v));
+            }
+        }
+    }
+    c.igpu_dropped = text.lines().rev().find(|l| l.contains("dropping integrated GPU")).map(|l| {
+        let desc = l.split("description=\"").nth(1).and_then(|d| d.split('"').next()).unwrap_or("integrated GPU");
+        format!("{desc} (Ollama: set OLLAMA_IGPU_ENABLE=1 to use it)")
+    });
+    Some(c)
+}
+
+pub fn engine_config(since: u64) -> Option<EngineConfig> {
+    let bytes = std::fs::read(ollama_log_path()?).ok()?;
+    // The current server.log covers this Ollama session only; keep at most its last 8 MiB.
+    let skip = bytes.len().saturating_sub(8 << 20);
+    let text = String::from_utf8_lossy(&bytes[skip..]);
+    parse_engine_config(&text, (since as usize).saturating_sub(skip))
 }
 
 /* ------------------------------------------------------------------ profiling */
@@ -309,6 +455,8 @@ pub struct ProfileResult {
     pub output_chars: usize,
     pub catalog: telemetry::Catalog,
     pub samples: Vec<Sample>,
+    /// llama.cpp's configuration from Ollama's log, when the log is readable.
+    pub engine_config: Option<EngineConfig>,
 }
 
 pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent)) -> Result<ProfileResult, String> {
@@ -322,6 +470,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent))
         std::thread::sleep(Duration::from_millis(1500));
     }
     let now = || state.lock().unwrap().now_ms();
+    let log_before = log_len();
     let baseline = req.baseline_s.unwrap_or(5.0).clamp(0.0, 60.0);
     let t_request = now();
     emit(ProfileEvent::Started { t_ms: t_request });
@@ -427,6 +576,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent))
         output_chars: chars,
         catalog,
         samples,
+        engine_config: engine_config(log_before),
     })
 }
 
@@ -459,21 +609,65 @@ mod tests {
             "tensors": [
                 { "name": "token_embd.weight", "type": "Q4_0", "shape": [64, 100] },
                 { "name": "blk.0.attn_q.weight", "type": "Q4_0", "shape": [64, 64] },
+                { "name": "blk.0.attn_k.weight", "type": "Q4_0", "shape": [64, 32] },
                 { "name": "blk.0.ffn_up.weight", "type": "Q4_0", "shape": [64, 128] },
                 { "name": "blk.0.attn_norm.weight", "type": "F32", "shape": [64] },
+                { "name": "blk.0.ffn_norm.weight", "type": "F32", "shape": [64] },
+                { "name": "blk.0.attn_q_norm.weight", "type": "F32", "shape": [16] },
                 { "name": "output.weight", "type": "Q6_K", "shape": [64, 4096] }
-            ]
+            ],
+            "modelfile": "# FROM m:latest\n\nFROM C:\\Users\\x\\.ollama\\models\\blobs\\sha256-6a0746a1ec\nTEMPLATE x"
         });
         let f = facts_from_show("m", &show).unwrap();
         assert_eq!(f.layers, 2);
         assert_eq!(f.head_dim, 16);
         assert_eq!(f.kv_heads, 2);
-        assert_eq!(f.op_bytes.attn, 64 * 64 / 32 * 18);
+        assert_eq!(f.op_bytes.attn, (64 * 64 + 64 * 32) / 32 * 18);
+        assert_eq!(f.op_params.attn, 64 * 64 + 64 * 32);
+        assert_eq!((f.attn_dims.q, f.attn_dims.kv), (64, 32));
+        assert_eq!(f.op_params.head, 64 * 4096);
         assert_eq!(f.op_bytes.ffn, 64 * 128 / 32 * 18);
         assert_eq!(f.op_bytes.embed, 64 * 100 / 32 * 18);
         assert_eq!(f.op_bytes.head, 64 * 4096 / 256 * 210);
         assert_eq!(f.head_type, "Q6_K");
         assert!(!f.head_tied);
-        assert_eq!(f.tensor_bytes, f.op_bytes.attn + f.op_bytes.ffn + f.op_bytes.embed + f.op_bytes.head + 64 * 4);
+        assert_eq!(f.tensor_bytes, f.op_bytes.attn + f.op_bytes.ffn + f.op_bytes.embed + f.op_bytes.head + 64 * 4 * 2 + 16 * 4);
+        assert_eq!(f.norms_per_layer, 2);
+        assert!(f.qk_norm && !f.qkv_bias);
+        assert_eq!(f.blob.as_deref(), Some("6a0746a1ec"));
+    }
+
+    /// Lines as Ollama 0.13's llama.cpp runner writes them (from the development PC's server log).
+    const LOG: &str = r#"time=2026-10-24T11:58:52.911+05:30 level=INFO source=runner.go:405 msg="dropping integrated GPU; to enable, set OLLAMA_IGPU_ENABLE=1" id=0 library=Vulkan compute=0.0 name=Vulkan0 description="Intel(R) Graphics" libdirs=ollama,vulkan
+load_backend: loaded CPU backend from C:\Users\x\AppData\Local\Programs\Ollama\lib\ollama\ggml-cpu-alderlake.dll
+cmn  common_param: system_info: n_threads = 7 (n_threads_batch = 7) / 14 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX_VNNI = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+llama_model_loader: loaded meta data with 22 key-value pairs and 291 tensors from C:\Users\x\.ollama\models\blobs\sha256-6a0746a1ec1a (version GGUF V3 (latest))
+load_tensors: offloaded 0/33 layers to GPU
+load_tensors:          CPU model buffer size =   693.80 MiB
+load_tensors:   CPU_REPACK model buffer size =  3744.00 MiB
+llama_context: n_ctx                 = 4096
+llama_context: n_ctx_seq             = 4096
+llama_context: n_batch               = 512
+llama_context: n_ubatch              = 512
+llama_context: flash_attn            = auto
+"#;
+
+    #[test]
+    fn engine_config_from_the_log() {
+        let c = parse_engine_config(LOG, 0).unwrap();
+        assert!(c.from_this_run);
+        assert_eq!(c.cpu_backend.as_deref(), Some("alderlake"));
+        assert_eq!((c.threads, c.threads_batch, c.hardware_threads), (Some(7), Some(7), Some(14)));
+        assert!(c.features.iter().any(|f| f == "AVX_VNNI") && c.features.iter().any(|f| f == "REPACK") && c.features.iter().any(|f| f == "SSE3"));
+        assert_eq!(c.model_blob.as_deref(), Some("6a0746a1ec1a"));
+        assert_eq!(c.repack_mib, Some(3744.0));
+        assert_eq!(c.cpu_buffer_mib, Some(693.8));
+        assert_eq!(c.gpu_layers.as_deref(), Some("0/33"));
+        assert_eq!((c.n_ctx, c.n_batch, c.n_ubatch), (Some(4096), Some(512), Some(512)));
+        assert_eq!(c.flash_attn.as_deref(), Some("auto"));
+        assert!(c.igpu_dropped.unwrap().starts_with("Intel(R) Graphics"));
+        // A log that ended before this run's offset describes an earlier load.
+        assert!(!parse_engine_config(LOG, LOG.len()).unwrap().from_this_run);
+        assert_eq!(parse_engine_config("nothing here", 0), None);
     }
 }

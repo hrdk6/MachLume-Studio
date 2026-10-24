@@ -19,7 +19,10 @@ automated tests. Real phones have not been tested yet; see [Browser support](#br
 |---|---|
 | ![Predict](docs/screenshots/predict-roofline.png) | ![Verify breakdown](docs/screenshots/verify-breakdown-phone.png) |
 
-## Desktop app (Windows, in development)
+## Desktop app (Windows, preview)
+
+**Download:** [Roofline Lab Desktop 0.1.0 (preview)](https://github.com/hrdk6/RooflineLab/releases/tag/desktop-v0.1.0)
+is an unsigned installer, so Windows SmartScreen asks once.
 
 The desktop app is the same UI in a native Tauri 2 shell, with a Rust core that reads the PC's own
 telemetry. It watches what the hardware does while a local model runs and lines the two up:
@@ -34,6 +37,16 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   prefill and decode using Ollama's own timers, on the same clock as the samples.
 - **Observations with their strength stated:** where the model ran, weight-streaming rate, energy per
   token, clock changes, whether loading read from disk, memory pressure and throttling.
+- **Native CPU benchmarks.** These are llama.cpp's own x86 kernels: the repacked 4-bit GEMM and GEMV,
+  the block dot products and f16 attention. They are ported to Rust, checked against a scalar reference,
+  and timed on the threads Ollama uses.
+- **A prediction for every run.** Before looking at the run's timings, the app predicts its prefill time
+  and decode speed from three things:
+  - the model's tensor table;
+  - those ceilings;
+  - llama.cpp's configuration, read from Ollama's log.
+
+  It then plots both phases on the roofline next to what happened.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
 
@@ -41,21 +54,30 @@ telemetry. It watches what the hardware does while a local model runs and lines 
 |---|---|
 | ![Profiler timeline](docs/screenshots/desktop/profiler-timeline.png) | ![Observations](docs/screenshots/desktop/profiler-observations.png) |
 
-Measured on the development laptop:
+![Prediction vs a 427-token Llama 3 run, on this PC's roofline](docs/screenshots/desktop/profiler-prediction.png)
+
+Measured on the development laptop (Core Ultra 5 225H):
 - **Llama 3 8B in Ollama ran 100% on the CPU** at 12.5 tok/s. That is 54.5 GB/s of weight reads, the same
   as the measured memory bandwidth.
+- **Predicted from the roofline:**
+  - decode within 3.2% at prompts of 44, 119 and 427 tokens;
+  - prefill 18%, 11% and 6% optimistic, a fixed cost per prefill that calibration will take up
+    ([MODEL.md §11](docs/MODEL.md)).
 - **Energy:** package power doubled to 44 W, which is 3.5 J per token.
 - **Memory:** hard page faults rose 17-fold during decode, because the laptop had only 2 GB of RAM free.
 
 Architecture, telemetry matrix and permissions: [DESKTOP_ARCHITECTURE.md](DESKTOP_ARCHITECTURE.md).
 Milestones and status: [PLAN.md](PLAN.md).
 
-**Run it.** It needs Rust (stable, MSVC), the Visual Studio C++ build tools and Node 22.12 or newer;
+**Build it from source.** It needs Rust (stable, MSVC), the Visual Studio C++ build tools and Node 22.12 or newer;
 WebView2 ships with Windows 11. [Ollama](https://ollama.com) is optional and enables the AI profiler.
 
 ```bash
 npx tauri dev
 ```
+
+`tauri dev` compiles the Rust side without optimisation, so the native benchmarks run slowly there.
+Measure with a release build:
 
 ```bash
 npx tauri build

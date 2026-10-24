@@ -5,8 +5,15 @@
 const PRECACHE = self.__PRECACHE__;
 const VERSION = self.__VERSION__;
 const CACHE = `roofline-shell-${VERSION}`;
+/* The desktop app (Tauri) serves its files itself and never registers this worker; one left by an
+ * earlier development build removes itself and its cache, then reloads its pages. */
+const DESKTOP = self.location.hostname === "tauri.localhost";
 
 self.addEventListener("install", (event) => {
+  if (DESKTOP) {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   event.waitUntil(
     caches
       .open(CACHE)
@@ -16,6 +23,17 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  if (DESKTOP) {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith("roofline-shell-")).map((k) => caches.delete(k))))
+        .then(() => self.registration.unregister())
+        .then(() => self.clients.matchAll({ type: "window" }))
+        .then((clients) => Promise.all(clients.map((c) => c.navigate(c.url)))),
+    );
+    return;
+  }
   event.waitUntil(
     caches
       .keys()
@@ -26,7 +44,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
+  if (DESKTOP || req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 

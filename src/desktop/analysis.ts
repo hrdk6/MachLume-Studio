@@ -90,6 +90,30 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
   } else
     out.push({ id: "placement", title: "Where the model ran", verdict: "unknown", evidence: "Ollama did not list the model as loaded after the run." });
 
+  /* How llama.cpp ran: Ollama's log, cross-checked with the per-processor load */
+  const cfg = r.engineConfig;
+  if (cfg?.threads) {
+    const cores = r.catalog.metrics.filter((m) => m.group === "core");
+    const busy = cores.filter((m) => (stat(r, m.id, "decode").mean ?? 0) > 50).length;
+    const isa = ["AVX512F", "AVX_VNNI", "AVX2"].filter((f) => cfg.features.includes(f)).join(", ");
+    out.push({
+      id: "threads",
+      title: `llama.cpp ran on ${cfg.threads} threads`,
+      verdict: "measured",
+      evidence:
+        `Ollama's log${cfg.fromThisRun ? "" : " (from an earlier load of this model)"}: ${cfg.threads} threads of ${cfg.hardwareThreads ?? "?"} logical processors, ggml's "${cfg.cpuBackend ?? "?"}" CPU build${isa ? ` (${isa})` : ""}` +
+        `${cfg.repackMib ? `, with ${fmt(cfg.repackMib / 1024)} GiB of weights repacked for its interleaved kernels` : ""}.` +
+        (cores.length ? ` During decode ${busy} of ${cores.length} logical processors averaged more than half busy.` : ""),
+    });
+  }
+  if (cfg?.igpuDropped)
+    out.push({
+      id: "igpu",
+      title: "Ollama left the integrated GPU unused",
+      verdict: "measured",
+      evidence: `Its log at start-up: it set aside ${cfg.igpuDropped}. An integrated GPU shares the same memory as the CPU, so decode would gain only if the GPU reaches more of that bandwidth than the CPU does.`,
+    });
+
   /* Decode: weights streamed per second */
   if (facts && e.decodeTps > 0) {
     const perTok = weightBytesPerToken(facts);

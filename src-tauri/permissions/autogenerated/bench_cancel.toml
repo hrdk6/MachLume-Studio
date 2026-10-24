@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-bench-cancel"
+description = "Enables the bench_cancel command without any pre-configured scope."
+commands.allow = ["bench_cancel"]
+
+[[permission]]
+identifier = "deny-bench-cancel"
+description = "Denies the bench_cancel command without any pre-configured scope."
+commands.deny = ["bench_cancel"]

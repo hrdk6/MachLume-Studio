@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { FleetSummary, Quartiles } from "../../../shared/fleet";
 import { deviceClass } from "../../bench/capabilities";
-import type { Ceilings, DeviceProfile } from "../../bench/types";
+import { profileCpuEngine, type Ceilings, type DeviceProfile } from "../../bench/types";
 import { buildPayload, deleteSubmission, fetchFleet, FleetError, submit, validatePayload } from "../../fleet/client";
 import { modelById } from "../../model/catalog";
 import { activeProfile, newId, saveProfile, setState, useAppState } from "../../state/store";
@@ -32,7 +32,9 @@ export function Fleet() {
   };
   useEffect(load, []);
 
-  const measured = profile?.source === "measured" ? profile : null;
+  // The fleet compares browser measurements; the desktop app's native ceilings stay on this PC.
+  const nativeProfile = profile ? profileCpuEngine(profile) === "native" : false;
+  const measured = profile?.source === "measured" && !nativeProfile ? profile : null;
   const runs = includeRuns && profile ? state.runs.filter((r) => r.profileId === profile.id) : [];
   const [idemKey] = useState(() => newId());
   const payload = buildPayload(measured, runs, idemKey, __APP_VERSION__);
@@ -110,7 +112,12 @@ export function Fleet() {
 
       <section class="panel" aria-labelledby="share-h">
         <h2 id="share-h">Share your results</h2>
-        {!measured && runs.length === 0 ? (
+        {nativeProfile ? (
+          <p class="small">
+            The active profile was measured natively by the desktop app. The fleet compares measurements made in the browser, so native ceilings are not
+            shared and stay on this PC. To contribute, <a href={href("measure")}>measure</a> the GPU or the CPU through WebAssembly.
+          </p>
+        ) : !measured && runs.length === 0 ? (
           <p class="small">
             Nothing to share yet. <a href={href("measure")}>Measure this device</a> first.
           </p>

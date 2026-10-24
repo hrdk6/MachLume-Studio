@@ -50,6 +50,10 @@ export interface EngineBuild {
   url?: string;
   /** GGUF builds: exact bytes per operation class, summed from the file's tensor table. */
   opBytes?: { attn: number; ffn: number; head: number; embed: number };
+  /** Exact weight counts per operation class from the tensor table (FLOPs without shape assumptions). */
+  opParams?: { attn: number; ffn: number; head: number; embed: number };
+  /** Query and key widths summed over all layers, from the attn_q / attn_k shapes (layers can differ). */
+  attnDims?: { q: number; kv: number };
   /** GGUF builds: ggml tensor types of the layer matrices and of the LM head. */
   layerTypes?: string[];
   headType?: string;

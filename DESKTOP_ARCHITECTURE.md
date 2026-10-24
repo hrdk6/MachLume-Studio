@@ -53,6 +53,7 @@ flowchart TB
     TEL["Telemetry collector<br/>provider adapters, sampler thread,<br/>ring buffer, metric catalogue"]
     DISC["Hardware discovery<br/>CPU topology, adapters (DXGI), memory"]
     WL["Workload profiler<br/>Ollama HTTP (localhost), timestamps<br/>on the collector's clock"]
+    BEN["Native CPU benchmarks<br/>llama.cpp's x86 kernels in Rust,<br/>self-checked, all threads at once"]
     STORE[("Sessions<br/>local JSON lines")]
   end
   subgraph OS["Windows and drivers (read-only)"]
@@ -63,7 +64,7 @@ flowchart TB
   end
   OLL["Ollama (local, user-installed)"]
   UI <--> CMD
-  CMD --> TEL & DISC & WL & STORE
+  CMD --> TEL & DISC & WL & BEN & STORE
   TEL --> PDH & IGCL & NVML
   DISC --> DXGI
   WL --> OLL
@@ -104,8 +105,24 @@ screens are shown only when the Tauri runtime is present, so the web app is unaf
 ### C. GPU and CPU benchmarking
 The existing WebGPU and WebAssembly suites run unchanged inside WebView2. Native runtimes such as Ollama
 use the CPU's native SIMD (AVX2, AVX-VNNI), not WebAssembly. So the desktop app adds a native CPU suite in
-Rust (multithreaded stream bandwidth, and int8 and f32 dot products with the instructions llama.cpp uses
-on x86). Its ceilings belong with native runtimes, as the WebAssembly ceilings belong with the browser
+Rust (`src-tauri/src/bench`). Its kernels are ports of the loops llama.cpp runs on x86, line for line,
+in two builds as Ollama ships them: AVX2 + AVX-VNNI ("alderlake") and AVX2 ("haswell"). They are:
+- the repacked 4-bit GEMM and GEMV (`q4_0x8`);
+- the 4-bit and 8-bit block dot products;
+- f16 and f32 dot products;
+- FMA chains and a streaming read.
+
+How it runs:
+- **Checks.** Every kernel is compared with a scalar reference before it is timed, and a failed check
+  marks the result failed instead of timing it.
+- **Threads.** A persistent pool runs on llama.cpp's default thread count, which can be changed. All
+  threads run together for 250 ms windows: a warm-up window, then K samples. Each sample sums the
+  per-thread rates, since llama.cpp keeps all its threads busy (MODEL.md §11).
+- **Cost.** About 25 s. It can be cancelled between samples.
+
+The results become a CPU profile marked `native`. Predict and Recommend use it like any profile. Verify
+does not, because it runs the WebAssembly engine, and Fleet does not either, because it compares browser
+measurements. Its ceilings belong with native runtimes, as the WebAssembly ceilings belong with the browser
 engines. Benchmarks are always active load with a start and an end, and are never shown as background
 behaviour.
 
@@ -117,6 +134,10 @@ behaviour.
   - `/api/show` returns each model's GGUF metadata and tensor table. That gives the roofline model the
     exact bytes of any model the user has, not only the catalogue's.
   - `/api/ps` reports where the model is loaded, CPU or GPU.
+  - Ollama's server log (`%LOCALAPPDATA%\Ollama\server.log`) holds llama.cpp's own record of each model
+    load: threads, ggml CPU build, repacked bytes, context, micro-batch, layers on the GPU. After a run
+    the app extracts those fields from the newest load and nothing else, and matches the load to the
+    model by the GGUF blob's sha256.
 - **Clock alignment.** The Rust core sends the request and stamps request start, the first streamed
   token and the last token on the collector's clock. The workload's phases (load, prefill, decode) are
   intervals on the same timeline as every hardware sample.
@@ -129,7 +150,11 @@ The existing model, unchanged in principle:
 - a calibrated prediction only after enough runs;
 - every formula documented in docs/MODEL.md.
 
-The desktop app gives it two new inputs: native CPU ceilings, and exact model facts read from Ollama.
+The desktop app gives it three new inputs: native CPU ceilings, exact model facts from Ollama's tensor
+table (bytes, weight counts and attention widths per op class), and llama.cpp's configuration from
+Ollama's log. Every profiled run gets a pure prediction of its prefill time and decode speed, made from
+those alone and saved with the session, then set against Ollama's timings with both phases plotted on
+the roofline. The equations and the results are in docs/MODEL.md §11.
 
 ### F. Correlation and diagnosis
 For a recorded session the engine computes:
@@ -191,6 +216,21 @@ second, which is why the collector is native PDH in Rust.
 - **Warm run.** Loading took 0.03 s, prefill ran at 50 tok/s and decode at 12.8 tok/s.
 - Evidence: docs/evidence/desktop-ollama-llama3-cold.json and -warm.json.
 
+**Native CPU ceilings and predictions (milestone 5).** Measured in the app at llama.cpp's default 7 of
+14 threads (docs/evidence/desktop-native-cpu.json):
+- repacked 4-bit GEMM: 796 GFLOP/s;
+- repacked 4-bit GEMV: 56.8 GB/s;
+- streaming read: 65.7 GB/s.
+
+The 4-bit dot products of the plain path reach 30 GB/s from memory, so the repacking that llama.cpp does
+is worth about 1.9× in decode on this CPU. Llama 3 8B runs predicted from those ceilings and the tensor
+table:
+- **decode:** within 3.2% at prompts of 44, 119 and 427 tokens;
+- **prefill:** 18%, 11% and 6% optimistic. That is a fixed cost per prefill, which calibration will fit
+  (MODEL.md §11).
+
+Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENABLE=1` enables it).
+
 ## 5. Inference runtimes considered
 
 | Runtime | Use | Why |
@@ -210,7 +250,8 @@ second, which is why the collector is native PDH in Rust.
   access from Rust is limited to `127.0.0.1` (Ollama). Version 1 spawns no subprocesses. Any later
   subprocess, such as `llama-server`, is a fixed binary with validated arguments.
 - **What is read:** hardware counters and the names of processes using the GPU, the same as Task Manager.
-  No file contents, no documents, no credentials. Process names stay local.
+  One file is read: Ollama's own server log, for the fields listed in §3 D. No documents, no
+  credentials. Everything stays local.
 - **Local by default.** Sessions are stored in the app's data folder. Nothing is uploaded, and sharing to
   the fleet stays an explicit, previewed action. Collection can be paused, and sessions deleted or
   exported.

@@ -1,12 +1,13 @@
-import { useRef, useState } from "preact/hooks";
-import { profileBackend, type Backend, type BenchResult, type DeviceProfile } from "../../bench/types";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { profileBackend, profileCpuEngine, type BenchResult, type DeviceProfile } from "../../bench/types";
+import { native, type HardwareInfo } from "../../desktop/native";
 import { HIDDEN_MESSAGE } from "../../bench/visibility";
 import { activeProfile, setState, useAppState } from "../../state/store";
 import { useCaps } from "../caps";
 import { sig } from "../format";
 import { href } from "../router";
 import { liveRoofs, profileRoofs } from "../roofs";
-import { availableBackends, runMeasurement, type MeasureOutcome } from "../measureRun";
+import { availableBackends, runMeasurement, type MeasureOutcome, type MeasureTarget } from "../measureRun";
 import { Field, Notice, NumberInput, Readout, Segmented, Why } from "../components/bits";
 import { GpuStateNotice } from "../components/GpuStateNotice";
 import { ManualCeilings } from "../components/ManualCeilings";
@@ -99,12 +100,48 @@ function CpuCeilings(props: { profile: DeviceProfile; settle?: boolean }) {
   );
 }
 
+/**
+ * Native CPU ceilings: llama.cpp's own x86 kernels (ported to Rust, checked against a scalar
+ * reference) on the engine's thread count, so they describe what Ollama can reach on this PC.
+ */
+function NativeCeilings(props: { profile: DeviceProfile; settle?: boolean }) {
+  const { profile: p, settle } = props;
+  const c = p.ceilings;
+  const s = p.stats ?? {};
+  const kernels = p.results?.find((r) => r.detail?.kernels)?.detail?.kernels;
+  return (
+    <section class="panel" aria-labelledby="ceil-h">
+      <h2 id="ceil-h">CPU ceilings measured natively</h2>
+      <p class="small muted">
+        llama.cpp's own CPU kernels{kernels ? ` (${kernels})` : ""} on {c.threads ?? "?"} threads, all working at once as llama.cpp's threads do. These are
+        the rates Ollama can reach on this PC.
+      </p>
+      <h3 class="small muted">Compute</h3>
+      <div class="readouts">
+        <Readout settle={settle} kind="comp" label="Prefill GEMM, 4-bit" value={c.gemmQ4x8} unit="GFLOP/s" stat={s.gemmQ4x8} note={c.gemmQ4x8 ? undefined : "not measured"} tip="llama.cpp stores 4-bit weights interleaved eight rows at a time on AVX2 CPUs and multiplies 16 prompt tokens at once: the prefill rate for Q4_0 models." />
+        <Readout settle={settle} kind="comp" label="Dot, 8-bit" value={c.dotQ8} unit="GFLOP/s" stat={s.dotQ8} note={c.dotQ8 ? undefined : "not measured"} tip="ggml_vec_dot_q8_0_q8_0 from cache: 8-bit weights are not repacked on x86." />
+        <Readout settle={settle} kind="comp" label="Dot, f16 (attention)" value={c.dotF16} unit="GFLOP/s" stat={s.dotF16} note={c.dotF16 ? undefined : "not measured"} tip="ggml_vec_dot_f16: what llama.cpp's CPU flash attention runs over the fp16 KV cache." />
+        <Readout settle={settle} kind="comp" label="FMA peak, f32" value={c.peakF32} unit="GFLOP/s" stat={s.peakF32} tip="Register-only AVX2 multiply-adds: the classic roofline peak, which real kernels stay below." />
+      </div>
+      <h3 class="small muted" style={{ marginTop: 14 }}>
+        Memory
+      </h3>
+      <div class="readouts">
+        <Readout settle={settle} kind="mem" label="Decode GEMV, 4-bit" value={c.bwGemvQ4x8} unit="GB/s" stat={s.bwGemvQ4x8} note={c.bwGemvQ4x8 ? undefined : "not measured"} tip="The repacked 4-bit GEMV streaming weights from RAM: what sets decode speed for Q4_0 models." />
+        <Readout settle={settle} kind="mem" label="Stream read" value={c.bwRead} unit="GB/s" stat={s.bwRead} tip="Reading buffers far larger than any cache: the slope of the roofline." />
+        <Readout settle={settle} kind="mem" label="GEMV 8-bit" value={c.bwGemvQ8} unit="GB/s" stat={s.bwGemvQ8} note={c.bwGemvQ8 ? undefined : "not measured"} />
+        <Readout settle={settle} kind="mem" label="GEMV 4-bit, not repacked" value={c.bwGemvQ4} unit="GB/s" stat={s.bwGemvQ4} note={c.bwGemvQ4 ? undefined : "not measured"} tip="ggml_vec_dot_q4_0_q8_0 per row, the path llama.cpp takes when repacking is off." />
+      </div>
+    </section>
+  );
+}
+
 export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean }) {
   const { profile: p } = props;
   const c = p.ceilings;
   const s = p.stats ?? {};
   const cpu = profileBackend(p) === "cpu";
-  const ridgeGemm = (cpu ? (c.dotQ4 ?? c.gemmF32) : (c.gemmF16 ?? c.gemmF32)) / c.bwRead;
+  const ridgeGemm = (cpu ? (c.gemmQ4x8 ?? c.dotQ4 ?? c.gemmF32) : (c.gemmF16 ?? c.gemmF32)) / c.bwRead;
   return (
     <>
       {p.thermal?.warning && (
@@ -130,7 +167,9 @@ export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean
           </p>
         </Why>
       </section>
-      {cpu ? (
+      {profileCpuEngine(p) === "native" ? (
+        <NativeCeilings profile={p} settle={props.settle} />
+      ) : cpu ? (
         <CpuCeilings profile={p} settle={props.settle} />
       ) : (
       <section class="panel" aria-labelledby="ceil-h">
@@ -165,6 +204,23 @@ export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean
   );
 }
 
+/**
+ * Thread counts worth measuring at, llama.cpp's default first: on Windows it uses half the logical
+ * processors when there are more than four (common.cpp), which is what Ollama runs with by default.
+ */
+export function nativeThreadOptions(hw: HardwareInfo): { value: number; label: string }[] {
+  const logical = hw.cpu.logicalProcessors || 1;
+  const def = logical <= 4 ? logical : Math.floor(logical / 2);
+  const perf = hw.cpu.coreClasses.length > 1 ? hw.cpu.coreClasses[0]!.cores : 0;
+  const opts = [
+    { value: def, label: `${def} (llama.cpp's default, as Ollama uses)` },
+    { value: hw.cpu.physicalCores, label: `${hw.cpu.physicalCores} (one per core)` },
+    { value: logical, label: `${logical} (every logical processor)` },
+    ...(perf ? [{ value: perf, label: `${perf} (performance cores only)` }] : []),
+  ];
+  return opts.filter((o, i) => o.value > 0 && opts.findIndex((x) => x.value === o.value) === i);
+}
+
 export function Measure() {
   const caps = useCaps();
   const state = useAppState();
@@ -177,11 +233,19 @@ export function Measure() {
   const profile = activeProfile(state);
   const { benchReps, benchBudgetS } = state.settings;
   const backends = caps ? availableBackends(caps) : null;
-  const [picked, setPicked] = useState<Backend | null>(null);
-  // WebGPU when this device has it; otherwise the CPU, so every device gets a measurement.
-  const backend: Backend = picked ?? (backends && !backends.webgpu ? "cpu" : "webgpu");
+  const [picked, setPicked] = useState<MeasureTarget | null>(null);
+  // The desktop app measures the CPU natively by default (what Ollama runs); a browser uses WebGPU when
+  // it has it, otherwise the CPU, so every device gets a measurement.
+  const backend: MeasureTarget = picked ?? (backends?.native ? "native" : backends && !backends.webgpu ? "cpu" : "webgpu");
   const canRun = Boolean(backends?.[backend]);
-  const unit = backend === "cpu" ? "CPU" : "GPU";
+  const unit = backend === "webgpu" ? "GPU" : "CPU";
+  const [hw, setHw] = useState<HardwareInfo | null>(null);
+  const [threads, setThreads] = useState<number | null>(null);
+  useEffect(() => {
+    if (backends?.native) void native.hardwareInfo().then(setHw).catch(() => setHw(null));
+  }, [backends?.native]);
+  const threadOptions = hw ? nativeThreadOptions(hw) : [];
+  const sameTarget = (p: DeviceProfile) => (backend === "native" ? profileCpuEngine(p) === "native" : profileBackend(p) === backend && profileCpuEngine(p) !== "native");
 
   const start = async () => {
     if (!caps) return;
@@ -203,6 +267,7 @@ export function Measure() {
         },
       },
       backend,
+      { threads: threads ?? threadOptions[0]?.value, cpuName: hw?.cpu.brand ?? "" },
     );
     setOutcome(res);
     setRunning(false);
@@ -216,8 +281,9 @@ export function Measure() {
       <div class="page-head">
         <h1>Measure this device</h1>
         <p>
-          Times how fast this device can do arithmetic and move memory, from inside the browser: the GPU through WebGPU, or the CPU through
-          WebAssembly. These achievable ceilings become the roofline that every prediction uses.
+          {backends?.native
+            ? "Times how fast this PC can do arithmetic and move memory: the CPU natively, with the kernels llama.cpp runs in Ollama, or from inside the app's browser engine through WebGPU and WebAssembly. These achievable ceilings become the roofline that every prediction uses."
+            : "Times how fast this device can do arithmetic and move memory, from inside the browser: the GPU through WebGPU, or the CPU through WebAssembly. These achievable ceilings become the roofline that every prediction uses."}
         </p>
       </div>
       {caps && <GpuStateNotice caps={caps} />}
@@ -234,30 +300,48 @@ export function Measure() {
         <section class="panel" aria-labelledby="run-h">
           <h2 id="run-h">Run the benchmarks</h2>
           <div style={{ marginBottom: 12 }}>
-            <Segmented<Backend>
+            <Segmented<MeasureTarget>
               label="What to measure"
               value={backend}
               onChange={setPicked}
               options={[
+                ...(backends?.native ? [{ value: "native" as const, label: "CPU (native)" }] : []),
                 { value: "webgpu", label: "GPU (WebGPU)", disabled: !backends?.webgpu },
                 { value: "cpu", label: "CPU (WebAssembly)", disabled: !backends?.cpu },
               ]}
             />
           </div>
-          <p class="small">
-            Takes up to about {benchBudgetS} s with the {unit} at full load. Phones get warm and use battery: plug in if you can, keep the screen on and
-            this tab in front. You can cancel at any time.
-          </p>
+          {backend === "native" ? (
+            <p class="small">
+              Runs llama.cpp's own CPU kernels (4-bit and 8-bit matmuls, f16 attention, memory streams) on every chosen thread at once, about 30 s at full
+              load. Close heavy programs and leave Ollama idle: anything else running lowers the numbers. You can cancel at any time.
+            </p>
+          ) : (
+            <p class="small">
+              Takes up to about {benchBudgetS} s with the {unit} at full load. Phones get warm and use battery: plug in if you can, keep the screen on and
+              this tab in front. You can cancel at any time.
+            </p>
+          )}
           <div class="fields" style={{ marginBottom: 12 }}>
             <Field label="Repetitions per benchmark (K)" id="reps" hint="Median, min, max and CV are reported over K runs after warm-up.">
               <NumberInput id="reps" value={benchReps} min={3} max={21} step={1} onChange={(v) => setState((s) => ({ ...s, settings: { ...s.settings, benchReps: Math.round(v) } }))} />
             </Field>
-            <Field label="Time budget (s)" id="budget" hint="Optional benchmarks are skipped once exceeded.">
-              <NumberInput id="budget" value={benchBudgetS} min={15} max={180} step={5} onChange={(v) => setState((s) => ({ ...s, settings: { ...s.settings, benchBudgetS: Math.round(v) } }))} />
-            </Field>
+            {backend === "native" ? (
+              <Field label="Threads" id="nthreads" hint="The ceilings hold for this many threads. Ollama uses llama.cpp's default unless you set num_thread.">
+                <select id="nthreads" value={String(threads ?? threadOptions[0]?.value ?? "")} onChange={(e) => setThreads(Number((e.target as HTMLSelectElement).value))}>
+                  {threadOptions.map((o) => (
+                    <option value={String(o.value)}>{o.label}</option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
+              <Field label="Time budget (s)" id="budget" hint="Optional benchmarks are skipped once exceeded.">
+                <NumberInput id="budget" value={benchBudgetS} min={15} max={180} step={5} onChange={(v) => setState((s) => ({ ...s, settings: { ...s.settings, benchBudgetS: Math.round(v) } }))} />
+              </Field>
+            )}
           </div>
           <button class="btn" type="button" onClick={start}>
-            {profile?.source === "measured" && profileBackend(profile) === backend ? `Measure the ${unit} again` : `Measure the ${unit}`}
+            {profile?.source === "measured" && sameTarget(profile) ? `Measure the ${unit} again` : `Measure the ${unit}`}
           </button>
         </section>
       )}

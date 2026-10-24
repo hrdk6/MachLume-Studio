@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { connectionKind } from "../../bench/capabilities";
 import { wllamaNeedsCompat } from "../../engine/wllama";
-import { profileBackend, type Backend } from "../../bench/types";
+import { profileBackend, profileCpuEngine, type Backend } from "../../bench/types";
 import { cpuSimdSupported, cpuThreads } from "../../cpu/suite";
 import { PROMPT_BUCKETS } from "../../engine/prompts";
 import { defaultVerifyModel, MODELS, modelById, verifiableModels, verifyQuantFor } from "../../model/catalog";
@@ -129,8 +129,9 @@ export function Verify() {
   const worst = summarizeErrors(runs.filter((r) => r.profileId === profile?.id));
   const usable = buckets.filter((b) => b + G + 64 <= ctx);
 
+  const nativeProfile = profile ? profileCpuEngine(profile) === "native" : false;
   const go = async () => {
-    if (!profile || !build) return;
+    if (!profile || !build || nativeProfile) return;
     if (!cached && connectionKind() !== "wifi-or-wired" && !confirmDownload) {
       setConfirmDownload(true);
       return;
@@ -164,6 +165,15 @@ export function Verify() {
         </p>
       </div>
       {caps && <GpuStateNotice caps={caps} />}
+      {profile && profileCpuEngine(profile) === "native" && (
+        <Notice kind="warn" title="The active profile was measured natively">
+          <p class="small">
+            Native ceilings describe llama.cpp as Ollama runs it, not the WebAssembly build this screen uses, so this comparison would mix the two. Check
+            native predictions against real Ollama runs in the <a href={href("profiler")}>AI profiler</a>, or measure the CPU through WebAssembly on the{" "}
+            <a href={href("measure")}>Measure</a> screen to verify here.
+          </p>
+        </Notice>
+      )}
       {state.inFlightRun && !running && (
         <Notice kind="warn" title="The last run did not finish">
           <p class="small">
@@ -300,7 +310,7 @@ export function Verify() {
             </Notice>
           )}
           {!running && !confirmDownload && (
-            <button class="btn" type="button" style={{ marginTop: 12 }} disabled={!build || (needsF16 && !hasF16) || tooBig || usable.length === 0} onClick={go}>
+            <button class="btn" type="button" style={{ marginTop: 12 }} disabled={!build || nativeProfile || (needsF16 && !hasF16) || tooBig || usable.length === 0} onClick={go}>
               Run {usable.length} prompt length{usable.length === 1 ? "" : "s"}
             </button>
           )}

@@ -3,13 +3,15 @@ import { observe, phaseOf, stat, weightBytesPerToken, type Observation } from ".
 import { native, type ModelFacts, type OllamaStatus, type ProfileEvent, type ProfileResult, type SessionMeta } from "../../../desktop/native";
 import { metricIndex, seriesOf, useTelemetry } from "../../../desktop/telemetry";
 import { promptFor } from "../../../engine/prompts";
-import { profileBackend } from "../../../bench/types";
+import { profileBackend, profileCpuEngine, type DeviceProfile } from "../../../bench/types";
+import { predictRun, type RunPrediction } from "../../../desktop/predict";
 import { useAppState } from "../../../state/store";
 import { bytes, dur, sig } from "../../format";
 import { href } from "../../router";
 import { Field, Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
 import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
+import { EngineConfigPanel, PredictionPanel, type PredictionSource } from "./RunPrediction";
 
 const LENGTHS = [
   { value: "32", label: "≈32 tokens" },
@@ -31,6 +33,25 @@ interface Session {
   facts: ModelFacts | null;
   observations: Observation[];
   prompt: { bucket: number; genTokens: number; coldStart: boolean };
+  /** The roofline prediction made when the run was recorded, and the native profile it used. */
+  prediction?: RunPrediction | null;
+  predictedWith?: PredictionSource | null;
+  /** Why no prediction was made (unsupported weights, GPU placement, ...). */
+  predictionError?: string | null;
+}
+
+/** The newest natively measured CPU profile: the ceilings Ollama's llama.cpp runs under. */
+function nativeProfileOf(profiles: DeviceProfile[]): DeviceProfile | undefined {
+  return profiles.filter((p) => profileCpuEngine(p) === "native" && p.source === "measured").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+}
+
+/** Prediction for a run with a native profile, frozen with the profile's identity and ceilings. */
+function predictionFor(r: ProfileResult, facts: ModelFacts | null, profile: DeviceProfile | undefined): Pick<Session, "prediction" | "predictedWith" | "predictionError"> {
+  if (!profile) return { prediction: null, predictedWith: null, predictionError: null };
+  if (!facts) return { prediction: null, predictedWith: null, predictionError: "Ollama did not return this model's tensor table, which the prediction needs." };
+  const p = predictRun(r, facts, profile.ceilings);
+  if ("error" in p) return { prediction: null, predictedWith: null, predictionError: p.error };
+  return { prediction: p, predictedWith: { id: profile.id, label: profile.label, createdAt: profile.createdAt, ceilings: profile.ceilings, gemmStat: profile.stats?.gemmQ4x8 }, predictionError: null };
 }
 
 /** Bands for the workload's phases on the collector clock. */
@@ -124,8 +145,9 @@ function PhaseTable(props: { r: ProfileResult }) {
   );
 }
 
-function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | null }) {
+function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | null; frozen: boolean; hasNative: boolean }) {
   const { result: r, facts, observations } = props.s;
+  const s = props.s;
   const e = r.engine;
   const placement = r.loaded.find((m) => m.name === r.model);
   const load = phaseOf(r, "load");
@@ -155,6 +177,23 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
         </p>
       </section>
 
+      {s.prediction && s.predictedWith ? (
+        <PredictionPanel p={s.prediction} source={s.predictedWith} frozen={props.frozen} />
+      ) : s.predictionError ? (
+        <Notice kind="info" title="No roofline prediction for this run">
+          <p class="small">{s.predictionError}</p>
+        </Notice>
+      ) : (
+        !props.hasNative && (
+          <Notice kind="info" title="Measure the CPU natively to predict runs">
+            <p class="small">
+              With this PC's native CPU ceilings (about 30 s on the <a href={href("measure")}>Measure</a> screen), the profiler predicts every run's prefill
+              and decode speed from the roofline and shows how close the run came.
+            </p>
+          </Notice>
+        )
+      )}
+
       <section class="panel" aria-labelledby="obs-h">
         <h2 id="obs-h">What the measurements show</h2>
         {observations.map((o) => (
@@ -162,11 +201,10 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
             <p class="small">{o.evidence}</p>
           </Notice>
         ))}
-        <p class="small faint">
-          "Consistent" means the readings fit the explanation; they line up in time, which does not prove cause. Bottleneck diagnosis against the roofline
-          prediction comes with the next milestones (PLAN.md).
-        </p>
+        <p class="small faint">"Consistent" means the readings fit the explanation; they line up in time, which does not prove cause.</p>
       </section>
+
+      {r.engineConfig && <EngineConfigPanel cfg={r.engineConfig} matches={!r.engineConfig.modelBlob || !facts?.blob || r.engineConfig.modelBlob === facts.blob} />}
 
       <section class="panel" aria-labelledby="tl-h">
         <h2 id="tl-h">Hardware during the run</h2>
@@ -232,8 +270,10 @@ export function Profiler() {
     void refresh();
   }, []);
 
-  // The CPU's streaming bandwidth, from the newest CPU measurement on the Measure screen.
-  const cpuProfile = app.profiles.find((p) => profileBackend(p) === "cpu" && p.source === "measured");
+  // The CPU's streaming bandwidth: native ceilings when measured, else the newest WebAssembly CPU measurement.
+  const nativeProfile = nativeProfileOf(app.profiles);
+  const cpuProfile = nativeProfile ?? app.profiles.find((p) => profileBackend(p) === "cpu" && p.source === "measured");
+  const [frozen, setFrozen] = useState(true);
 
   const run = async () => {
     setRunning(true);
@@ -248,7 +288,15 @@ export function Profiler() {
       ]);
       const file = status?.models.find((m) => m.name === model)?.sizeBytes ?? null;
       const observations = observe(result, facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
-      setSession({ label: `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}`, result, facts, observations, prompt: { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold } });
+      setFrozen(true);
+      setSession({
+        label: `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}`,
+        result,
+        facts,
+        observations,
+        prompt: { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold },
+        ...predictionFor(result, facts, nativeProfile),
+      });
       await refresh();
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
@@ -365,6 +413,8 @@ export function Profiler() {
         <Result
           s={session}
           saved={saved}
+          frozen={frozen}
+          hasNative={Boolean(nativeProfile)}
           onSave={async () => {
             try {
               setSaved(await native.sessionSave(session));
@@ -376,11 +426,7 @@ export function Profiler() {
         />
       )}
 
-      {!cpuProfile && session && (
-        <p class="small muted">
-          To compare decode with this PC's memory bandwidth, <a href={href("measure")}>measure the CPU</a> once.
-        </p>
-      )}
+
 
       <section class="panel" aria-labelledby="sess-h">
         <h2 id="sess-h">Saved sessions</h2>
@@ -399,9 +445,12 @@ export function Profiler() {
                     type="button"
                     onClick={async () => {
                       const s = await native.sessionLoad<Session>(m.id);
-                      // Re-run the analysis on the recorded data, so older sessions get the current analysis.
+                      // Re-run the analysis on the recorded data, so older sessions get the current analysis. A saved
+                      // prediction is kept as it was made; sessions from before predictions get one from the current profile.
                       const file = status?.models.find((x) => x.name === s.result.model)?.sizeBytes ?? null;
-                      setSession({ ...s, observations: observe(s.result, s.facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file }) });
+                      const observations = observe(s.result, s.facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
+                      setFrozen(Boolean(s.prediction));
+                      setSession(s.prediction ? { ...s, observations } : { ...s, observations, ...predictionFor(s.result, s.facts, nativeProfile) });
                       setSaved(m);
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}

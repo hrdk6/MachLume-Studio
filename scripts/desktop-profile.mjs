@@ -42,6 +42,11 @@ if (failed) {
 }
 const tiles = await page.locator("#res-h ~ .tiles .tile").allInnerTexts();
 console.log(tiles.map((t) => t.replace(/\s+/g, " ")).join("\n"));
+const pred = await page.locator("#pred-h ~ .tiles .tile").allInnerTexts();
+if (pred.length) {
+  console.log(`\nprediction:\n${pred.map((t) => "  " + t.replace(/\s+/g, " ")).join("\n")}`);
+  console.log(`  ${(await page.locator("#pred-h ~ p.small").nth(1).innerText()).replace(/\s+/g, " ")}`);
+} else console.log("\nno prediction panel (measure the CPU natively first)");
 const obs = await page.locator("section[aria-labelledby=obs-h] .notice").allInnerTexts();
 console.log(`\nobservations:\n${obs.map((o) => "- " + o.replace(/\s+/g, " ")).join("\n")}`);
 if (shots) {
@@ -49,6 +54,10 @@ if (shots) {
   await page.screenshot({ path: `${shots}/profiler-result.png` });
   await page.locator("#tl-h").scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${shots}/profiler-timeline.png` });
+  if (pred.length) {
+    await page.locator("#pred-h").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/profiler-prediction.png` });
+  }
 }
 await page.getByRole("button", { name: "Save this session" }).click();
 await page.getByText(/Stored on this PC as/).waitFor();
