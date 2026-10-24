@@ -182,11 +182,11 @@ export function NumberInput(props: {
   );
 }
 
-export function Segmented<T extends string>(props: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>(props: { label: string; value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void }) {
   return (
     <div class="segmented" role="group" aria-label={props.label}>
       {props.options.map((o) => (
-        <button type="button" aria-pressed={o.value === props.value} onClick={() => props.onChange(o.value)}>
+        <button type="button" aria-pressed={o.value === props.value} disabled={o.disabled} onClick={() => props.onChange(o.value)}>
           {o.label}
         </button>
       ))}

@@ -21,6 +21,7 @@ import {
 import { BenchError, createBenchDevice, createBufferChecked, createPipelineChecked, Timer, u32x4, uniformBuffer, type EncodeFn } from "./gpu";
 import { linearFit, median, summarize } from "./stats";
 import type { BenchResult, Ceilings, Stat, ThermalCheck, TimingSource } from "./types";
+import { HIDDEN_MESSAGE, visibilityGuard } from "./visibility";
 
 export interface SuiteOptions {
   /** Measured repetitions per benchmark after warm-up (default 7). */
@@ -114,6 +115,7 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
   const STORAGE = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
   const t0 = performance.now();
   const bd = await createBenchDevice(adapter);
+  const guard = opts.probeOnly ? null : visibilityGuard();
   const { device } = bd;
   const timer = new Timer(bd);
   const results: BenchResult[] = [];
@@ -150,6 +152,7 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
   const assertLive = () => {
     if (opts.signal.aborted) throw new BenchError("Benchmark cancelled.", "cancelled");
     if (bd.isLost()) throw new BenchError("The GPU device was lost.", "device-lost");
+    if (guard?.wasHidden()) throw new BenchError(HIDDEN_MESSAGE, "hidden");
   };
   const push = (r: BenchResult) => {
     results.push(r);
@@ -732,11 +735,13 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
     else {
       timer.destroy();
       device.destroy();
+      guard?.dispose();
       throw e instanceof BenchError ? e : new BenchError(String((e as Error)?.message ?? e), "internal");
     }
   }
   timer.destroy();
   device.destroy();
+  guard?.dispose();
   return {
     results,
     ceilings: cancelled ? null : ceilingsFrom(results),

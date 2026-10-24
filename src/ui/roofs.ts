@@ -1,4 +1,6 @@
-import type { BenchResult, Ceilings, DeviceProfile } from "../bench/types";
+import { profileBackend, type BenchResult, type Ceilings, type DeviceProfile } from "../bench/types";
+import { QUANTS } from "../model/quant";
+import type { QuantId } from "../model/types";
 import type { Roof } from "./components/RooflineChart";
 
 /**
@@ -17,8 +19,30 @@ export function ceilingRoofs(c: Ceilings, precision: "f16" | "f32" = c.gemmF16 ?
   return roofs;
 }
 
+/**
+ * CPU roofs: llama.cpp's matmuls are block dot products, so the compute roof is the in-cache dot
+ * rate for the weight format (4-bit by default), with the SIMD FMA peak as the dashed reference.
+ */
+export function cpuRoofs(c: Ceilings, bits: 4 | 8 = 4): Roof[] {
+  const roofs: Roof[] = [];
+  const dot = bits === 8 ? (c.dotQ8 ?? c.dotQ4) : (c.dotQ4 ?? c.dotQ8);
+  roofs.push({ id: "gemm", label: dot ? `Dot ${dot === c.dotQ8 ? "8-bit" : "4-bit"}` : "Dot f32", kind: "compute", value: dot ?? c.gemmF32 });
+  if (c.peakF32) roofs.push({ id: "peak", label: "SIMD peak f32", kind: "compute", value: c.peakF32, ghost: true });
+  roofs.push({ id: "read", label: "Stream read", kind: "memory", value: c.bwRead });
+  const gemv = bits === 8 ? (c.bwGemvQ8 ?? c.bwGemvQ4) : (c.bwGemvQ4 ?? c.bwGemvQ8);
+  if (gemv) roofs.push({ id: "gemv", label: `GEMV ${gemv === c.bwGemvQ8 ? "8-bit" : "4-bit"}`, kind: "memory", value: gemv, ghost: true });
+  return roofs;
+}
+
 export function profileRoofs(p: DeviceProfile): Roof[] {
-  return ceilingRoofs(p.ceilings);
+  return profileBackend(p) === "cpu" ? cpuRoofs(p.ceilings) : ceilingRoofs(p.ceilings);
+}
+
+/** Roofs that match the weight format being predicted. */
+export function roofsFor(p: DeviceProfile, quant: QuantId): Roof[] {
+  const q = QUANTS[quant];
+  if (profileBackend(p) === "cpu") return cpuRoofs(p.ceilings, q.weightBits === 8 ? 8 : 4);
+  return ceilingRoofs(p.ceilings, q.compute);
 }
 
 /**
@@ -34,12 +58,12 @@ export function liveRoofs(results: BenchResult[]): Roof[] {
     return v.length ? Math.max(...v) : undefined;
   };
   const roofs: Roof[] = [];
-  const gemm = best("gemm-f16-") ?? best("gemm-f32-");
-  const peak = val("fma-f16") ?? val("fma-f32");
-  if (gemm) roofs.push({ id: "gemm", label: "GEMM", kind: "compute", value: gemm });
+  const gemm = best("gemm-f16-") ?? best("gemm-f32-") ?? val("cpu-dot-q4") ?? val("cpu-dot-q8") ?? val("cpu-dot-f32");
+  const peak = val("fma-f16") ?? val("fma-f32") ?? val("cpu-fma-f32");
+  if (gemm) roofs.push({ id: "gemm", label: ok.some((r) => r.id.startsWith("cpu-")) ? "Dot" : "GEMM", kind: "compute", value: gemm });
   if (peak) roofs.push({ id: "peak", label: "FMA peak", kind: "compute", value: peak, ghost: Boolean(gemm) });
-  const read = val("read");
-  const gemv = val("gemv-f16") ?? val("gemv-f32");
+  const read = val("read") ?? val("cpu-read");
+  const gemv = val("gemv-f16") ?? val("gemv-f32") ?? val("cpu-gemv-q4") ?? val("cpu-gemv-f32");
   if (read) roofs.push({ id: "read", label: "Stream read", kind: "memory", value: read });
   if (gemv) roofs.push({ id: "gemv", label: "GEMV", kind: "memory", value: gemv, ghost: Boolean(read) });
   return roofs;

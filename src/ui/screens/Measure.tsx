@@ -1,12 +1,13 @@
 import { useRef, useState } from "preact/hooks";
-import type { BenchResult, DeviceProfile } from "../../bench/types";
+import { profileBackend, type Backend, type BenchResult, type DeviceProfile } from "../../bench/types";
+import { HIDDEN_MESSAGE } from "../../bench/visibility";
 import { activeProfile, setState, useAppState } from "../../state/store";
 import { useCaps } from "../caps";
 import { sig } from "../format";
 import { href } from "../router";
 import { liveRoofs, profileRoofs } from "../roofs";
-import { runMeasurement, type MeasureOutcome } from "../measureRun";
-import { Field, Notice, NumberInput, Readout, Why } from "../components/bits";
+import { availableBackends, runMeasurement, type MeasureOutcome } from "../measureRun";
+import { Field, Notice, NumberInput, Readout, Segmented, Why } from "../components/bits";
 import { GpuStateNotice } from "../components/GpuStateNotice";
 import { ManualCeilings } from "../components/ManualCeilings";
 import { RooflineChart } from "../components/RooflineChart";
@@ -16,7 +17,8 @@ const ERROR_TEXT: Record<string, string> = {
   oom: "The GPU ran out of memory for the bandwidth buffers. Close other tabs or apps and try again.",
   validation: "The browser rejected one of the benchmark shaders. This is a bug or an unsupported GPU; the message below has details.",
   internal: "The benchmark failed unexpectedly.",
-  unsupported: "WebGPU is not available, so nothing can be measured here.",
+  unsupported: "This backend is not available in this browser.",
+  hidden: HIDDEN_MESSAGE,
 };
 
 export function BenchTable(props: { results: BenchResult[] }) {
@@ -66,11 +68,43 @@ export function BenchTable(props: { results: BenchResult[] }) {
   );
 }
 
+/** CPU ceilings: block dot products and SIMD bandwidth, the numbers llama.cpp's WebAssembly build runs at. */
+function CpuCeilings(props: { profile: DeviceProfile; settle?: boolean }) {
+  const { profile: p, settle } = props;
+  const c = p.ceilings;
+  const s = p.stats ?? {};
+  return (
+    <section class="panel" aria-labelledby="ceil-h">
+      <h2 id="ceil-h">CPU ceilings {p.source === "measured" ? "measured on this device" : p.source === "manual" ? "(manual)" : "(fleet median)"}</h2>
+      <p class="small muted">
+        WebAssembly SIMD on {c.threads ?? 1} thread{c.threads === 1 ? "" : "s"}, the same number the CPU engine uses.
+      </p>
+      <h3 class="small muted">Compute</h3>
+      <div class="readouts">
+        <Readout settle={settle} kind="comp" label="Dot, 4-bit" value={c.dotQ4} unit="GFLOP/s" stat={s.dotQ4} note={c.dotQ4 ? undefined : "not measured"} tip="4-bit weights times 8-bit activations, data in cache: the rate llama.cpp's 4-bit matmuls reach in prefill." />
+        <Readout settle={settle} kind="comp" label="Dot, 8-bit" value={c.dotQ8} unit="GFLOP/s" stat={s.dotQ8} note={c.dotQ8 ? undefined : "not measured"} tip="8-bit weights times 8-bit activations, data in cache." />
+        <Readout settle={settle} kind="comp" label="Dot, f32" value={c.gemmF32} unit="GFLOP/s" stat={s.gemmF32} tip="f32 dot products from cache: llama.cpp's f32 matmul (used by attention) is one dot product per output." />
+        <Readout settle={settle} kind="comp" label="SIMD peak, f32" value={c.peakF32} unit="GFLOP/s" stat={s.peakF32} tip="Register-only multiply-adds, no memory traffic: the classic roofline peak." />
+      </div>
+      <h3 class="small muted" style={{ marginTop: 14 }}>
+        Memory
+      </h3>
+      <div class="readouts">
+        <Readout settle={settle} kind="mem" label="Stream read" value={c.bwRead} unit="GB/s" stat={s.bwRead} tip="Reading a buffer much larger than any cache: the slope of the roofline." />
+        <Readout settle={settle} kind="mem" label="GEMV f32" value={c.bwGemvF32} unit="GB/s" stat={s.bwGemvF32} />
+        <Readout settle={settle} kind="mem" label="GEMV 8-bit" value={c.bwGemvQ8} unit="GB/s" stat={s.bwGemvQ8} note={c.bwGemvQ8 ? undefined : "not measured"} />
+        <Readout settle={settle} kind="mem" label="GEMV 4-bit" value={c.bwGemvQ4} unit="GB/s" stat={s.bwGemvQ4} note={c.bwGemvQ4 ? undefined : "not measured"} tip="The shape of every decode step with 4-bit weights. This sets CPU decode speed." />
+      </div>
+    </section>
+  );
+}
+
 export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean }) {
   const { profile: p } = props;
   const c = p.ceilings;
   const s = p.stats ?? {};
-  const ridgeGemm = (c.gemmF16 ?? c.gemmF32) / c.bwRead;
+  const cpu = profileBackend(p) === "cpu";
+  const ridgeGemm = (cpu ? (c.dotQ4 ?? c.gemmF32) : (c.gemmF16 ?? c.gemmF32)) / c.bwRead;
   return (
     <>
       {p.thermal?.warning && (
@@ -96,6 +130,9 @@ export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean
           </p>
         </Why>
       </section>
+      {cpu ? (
+        <CpuCeilings profile={p} settle={props.settle} />
+      ) : (
       <section class="panel" aria-labelledby="ceil-h">
         <h2 id="ceil-h">Ceilings {p.source === "measured" ? "measured on this device" : p.source === "manual" ? "(manual)" : "(fleet median)"}</h2>
         <h3 class="small muted">Compute</h3>
@@ -123,6 +160,7 @@ export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean
           <Readout settle={props.settle} label="Readback round trip" value={c.syncUs} unit="µs" stat={s.syncUs} tip="Submit, wait for the GPU, map the result: paid once per token when logits come back to the CPU." />
         </div>
       </section>
+      )}
     </>
   );
 }
@@ -138,6 +176,12 @@ export function Measure() {
   const abort = useRef<AbortController | null>(null);
   const profile = activeProfile(state);
   const { benchReps, benchBudgetS } = state.settings;
+  const backends = caps ? availableBackends(caps) : null;
+  const [picked, setPicked] = useState<Backend | null>(null);
+  // WebGPU when this device has it; otherwise the CPU, so every device gets a measurement.
+  const backend: Backend = picked ?? (backends && !backends.webgpu ? "cpu" : "webgpu");
+  const canRun = Boolean(backends?.[backend]);
+  const unit = backend === "cpu" ? "CPU" : "GPU";
 
   const start = async () => {
     if (!caps) return;
@@ -146,16 +190,20 @@ export function Measure() {
     setOutcome(null);
     setLive([]);
     setFraction(0);
-    const res = await runMeasurement(caps, {
-      reps: benchReps,
-      budgetS: benchBudgetS,
-      signal: abort.current.signal,
-      onProgress: (p) => {
-        setFraction(p.fraction);
-        setLabel(p.label);
-        if (p.result) setLive((l) => [...l, p.result!]);
+    const res = await runMeasurement(
+      caps,
+      {
+        reps: benchReps,
+        budgetS: benchBudgetS,
+        signal: abort.current.signal,
+        onProgress: (p) => {
+          setFraction(p.fraction);
+          setLabel(p.label);
+          if (p.result) setLive((l) => [...l, p.result!]);
+        },
       },
-    });
+      backend,
+    );
     setOutcome(res);
     setRunning(false);
   };
@@ -166,19 +214,38 @@ export function Measure() {
   return (
     <>
       <div class="page-head">
-        <h1>Measure this GPU</h1>
+        <h1>Measure this device</h1>
         <p>
-          Times how fast this device can do arithmetic, move memory and launch GPU work, from inside the browser. These achievable ceilings become
-          the roofline that every prediction uses.
+          Times how fast this device can do arithmetic and move memory, from inside the browser: the GPU through WebGPU, or the CPU through
+          WebAssembly. These achievable ceilings become the roofline that every prediction uses.
         </p>
       </div>
       {caps && <GpuStateNotice caps={caps} />}
+      {backends && !backends.webgpu && !backends.cpu && (
+        <Notice kind="bad" title="Nothing can be measured in this browser">
+          <p class="small">
+            It has neither WebGPU nor WebAssembly SIMD. You can still enter ceilings by hand below, or use fleet medians from other devices on the{" "}
+            <a href={href("fleet")}>Fleet</a> screen.
+          </p>
+        </Notice>
+      )}
 
-      {caps?.gpu.kind === "ok" && !running && (
+      {canRun && !running && (
         <section class="panel" aria-labelledby="run-h">
           <h2 id="run-h">Run the benchmarks</h2>
+          <div style={{ marginBottom: 12 }}>
+            <Segmented<Backend>
+              label="What to measure"
+              value={backend}
+              onChange={setPicked}
+              options={[
+                { value: "webgpu", label: "GPU (WebGPU)", disabled: !backends?.webgpu },
+                { value: "cpu", label: "CPU (WebAssembly)", disabled: !backends?.cpu },
+              ]}
+            />
+          </div>
           <p class="small">
-            Takes up to about {benchBudgetS} s with the GPU at full load. Phones get warm and use battery: plug in if you can, keep the screen on and
+            Takes up to about {benchBudgetS} s with the {unit} at full load. Phones get warm and use battery: plug in if you can, keep the screen on and
             this tab in front. You can cancel at any time.
           </p>
           <div class="fields" style={{ marginBottom: 12 }}>
@@ -190,7 +257,7 @@ export function Measure() {
             </Field>
           </div>
           <button class="btn" type="button" onClick={start}>
-            {profile?.source === "measured" ? "Measure again" : "Start measuring"}
+            {profile?.source === "measured" && profileBackend(profile) === backend ? `Measure the ${unit} again` : `Measure the ${unit}`}
           </button>
         </section>
       )}

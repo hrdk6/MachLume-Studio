@@ -3,7 +3,7 @@ import type { TimingSource } from "./types";
 export class BenchError extends Error {
   constructor(
     message: string,
-    readonly kind: "device-lost" | "oom" | "validation" | "cancelled" | "unsupported" | "internal",
+    readonly kind: "device-lost" | "oom" | "validation" | "cancelled" | "unsupported" | "internal" | "hidden",
   ) {
     super(message);
   }

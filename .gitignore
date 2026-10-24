@@ -12,3 +12,6 @@ coverage/
 
 .vercel
 .env*
+
+# Phone checklist
+PHONE_TEST_CHECKLIST.md

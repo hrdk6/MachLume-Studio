@@ -53,6 +53,10 @@ function productionHeaders(): Record<string, string> {
 
 export default defineConfig({
   plugins: [preact(), swPrecache()],
+  server: {
+    // Cross-origin isolation (SharedArrayBuffer) lets the CPU engine use threads; same as production.
+    headers: { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" },
+  },
   preview: {
     headers: productionHeaders(),
   },

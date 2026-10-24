@@ -19,13 +19,15 @@ export function GpuStateNotice(props: { caps: Capabilities }) {
   }
   const isiOS = env.os === "iOS" || env.os === "iPadOS";
   return (
-    <Notice kind="warn" title={gpu.kind === "unsupported" ? "WebGPU is not available in this browser" : "No GPU adapter available"}>
-      <p class="small">{gpu.reason}</p>
+    <Notice kind="info" title={gpu.kind === "unsupported" ? "No WebGPU here: using the CPU instead" : "No GPU adapter: using the CPU instead"}>
       <p class="small">
-        This is a valid result to record. {isiOS ? "On iPhone and iPad, WebGPU needs iOS 26 or newer with Safari. " : ""}
-        {env.os === "Android" ? "On Android, Chrome 121+ supports WebGPU on Android 12+ with Qualcomm or ARM GPUs. " : ""}
-        You can still use <a href={href("predict")}>Predict</a> and <a href={href("recommend")}>Recommend</a> with ceilings you enter by hand
-        or with fleet medians from other devices.
+        Every step still works. The app measures this device's CPU with WebAssembly, predicts with those ceilings and verifies with llama.cpp
+        running on the CPU.
+      </p>
+      <p class="small muted">
+        {gpu.reason} {isiOS ? "On iPhone and iPad, WebGPU needs iOS 26 or newer with Safari. " : ""}
+        {env.os === "Android" ? "On Android, Chrome 121+ supports WebGPU on Android 12+ with recent Qualcomm or ARM GPUs. " : ""}
+        You can also use <a href={href("fleet")}>fleet medians</a> from GPUs like yours.
       </p>
     </Notice>
   );

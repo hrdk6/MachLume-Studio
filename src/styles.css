@@ -1109,6 +1109,10 @@ legend {
     color 0.2s,
     box-shadow 0.2s;
 }
+.segmented button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .segmented button[aria-pressed="true"] {
   background: var(--panel);
   color: var(--ink);

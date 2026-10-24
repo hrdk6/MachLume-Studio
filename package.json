@@ -22,6 +22,8 @@
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.86",
     "@neondatabase/serverless": "1.2.0",
+    "@wllama/wllama": "3.8.1",
+    "@wllama/wllama-compat": "3.8.1",
     "preact": "10.29.8",
     "zod": "4.6.5"
   },
@@ -34,6 +36,7 @@
     "oxlint": "1.87.0",
     "typescript": "6.0.3",
     "vite": "8.3.4",
-    "vitest": "5.0.3"
+    "vitest": "5.0.3",
+    "wabt": "1.0.39"
   }
 }

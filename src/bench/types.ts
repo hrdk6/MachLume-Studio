@@ -45,6 +45,14 @@ export interface Ceilings {
   bwGemvF16?: number;
   /** 4-bit packed GEMV (with dequantization), in packed-bytes per second. */
   bwGemvQ4?: number;
+  /** CPU only: 8-bit block GEMV (llama.cpp q8_0 x q8_0), in packed bytes per second. */
+  bwGemvQ8?: number;
+  /** CPU only: cache-resident q8_0 x q8_0 dot products, the prefill compute roof for 8-bit weights (GFLOP/s, multiply-add = 2). */
+  dotQ8?: number;
+  /** CPU only: cache-resident q4_0 x q8_0 dot products, the prefill compute roof for 4-bit weights (GFLOP/s). */
+  dotQ4?: number;
+  /** CPU only: threads the benchmarks ran on, the same number the CPU engine uses. */
+  threads?: number;
   /** Marginal cost of one extra compute dispatch inside a submitted command buffer (µs). */
   dispatchUs: number;
   /** Fixed submit -> GPU -> CPU round trip for a tiny command buffer (µs), main thread. */
@@ -82,10 +90,19 @@ export interface ThermalCheck {
 
 export type ProfileSource = "measured" | "manual" | "fleet";
 
+/** What the ceilings describe: the GPU through WebGPU, or the CPU through WebAssembly SIMD. */
+export type Backend = "webgpu" | "cpu";
+
+/** Profiles saved before the CPU backend existed have no backend field: they are WebGPU. */
+export function profileBackend(p: { backend?: Backend }): Backend {
+  return p.backend ?? "webgpu";
+}
+
 export interface DeviceProfile {
   id: string;
   createdAt: string;
   source: ProfileSource;
+  backend?: Backend;
   label: string;
   env: EnvSummary;
   ceilings: Ceilings;
