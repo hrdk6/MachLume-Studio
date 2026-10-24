@@ -1722,6 +1722,91 @@ details.why .src {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: 14px;
 }
+/* The Overview's checklist: done steps quiet, the next step carries the one button. */
+.checklist {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.checklist li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 12px;
+}
+.checklist li .led {
+  margin-top: 7px;
+}
+.checklist li p {
+  margin: 2px 0 0;
+}
+.checklist li.done b {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.checklist li .btn {
+  align-self: center;
+}
+@media (max-width: 520px) {
+  .checklist li {
+    grid-template-columns: auto 1fr;
+  }
+  .checklist li .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+/* Session comparison: the best value in each row stands out by weight alone. */
+.compare td.best {
+  font-weight: 700;
+  color: var(--ink);
+}
+.session-list li + li {
+  margin-top: 6px;
+}
+/* Your models: one card per Ollama model, its fit and its three speeds. */
+.model-grid {
+  margin: 16px 0;
+}
+.model-card {
+  margin: 0;
+}
+.model-card .model-name {
+  font-size: 1.15rem;
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+.model-fit {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.model-speeds {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+.model-speeds dt {
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.model-speeds dd {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  font-stretch: 85%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.model-speeds dd small {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
 /* The profiler's roofline: the run's prefill and decode against this PC's ceilings. */
 .pred-roof {
   max-width: 640px;

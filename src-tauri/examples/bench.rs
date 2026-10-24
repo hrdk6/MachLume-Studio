@@ -7,7 +7,7 @@ fn main() {
     let threads = std::env::args().nth(1).and_then(|s| s.parse().ok()).filter(|t| *t > 0);
     let window_ms = std::env::args().nth(2).and_then(|s| s.parse().ok());
     let cancel = AtomicBool::new(false);
-    let out = bench::run(&BenchRequest { threads, reps: Some(7), stream_mib: None, window_ms }, &cancel, |e| {
+    let out = bench::run(&BenchRequest { threads, reps: Some(7), stream_mib: None, window_ms, only: None }, &cancel, |e| {
         if let BenchEvent::Result { result: r } = e {
             match &r.stat {
                 Some(s) => println!("  {:<62} {:>9.1} {:<8} CV {:>4.1}%", r.label, s.median, r.unit, s.cv * 100.0),

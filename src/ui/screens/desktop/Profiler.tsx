@@ -1,10 +1,11 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { observe, phaseOf, stat, weightBytesPerToken, type Observation } from "../../../desktop/analysis";
 import { native, type ModelFacts, type OllamaStatus, type ProfileEvent, type ProfileResult, type SessionMeta } from "../../../desktop/native";
 import { metricIndex, seriesOf, useTelemetry } from "../../../desktop/telemetry";
 import { promptFor } from "../../../engine/prompts";
-import { profileBackend, profileCpuEngine, type DeviceProfile } from "../../../bench/types";
+import { profileBackend, type DeviceProfile } from "../../../bench/types";
 import { calibrate, calibratedPrediction, COLD_LOAD_MS, type CalibratedPrediction, type OllamaCalibration } from "../../../desktop/calibration";
+import { threadCandidates } from "../../../desktop/models";
 import { predictRun, type RunPrediction } from "../../../desktop/predict";
 import { useAppState } from "../../../state/store";
 import { bytes, dur, sig } from "../../format";
@@ -13,8 +14,10 @@ import { Field, Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
 import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
 import { CalibrationPanel } from "./CalibrationPanel";
+import { CompareSessions } from "./Compare";
+import { saveReport } from "./report";
 import { EngineConfigPanel, PredictionPanel, type PredictionSource, type ShownCalibration } from "./RunPrediction";
-import { loadSavedSessions, sessionsChanged, useOllamaCalibration } from "./useCalibration";
+import { loadSavedSessions, nativeProfileOf, sessionsChanged, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 // Longer prompts span several of llama.cpp's 512-token micro-batches; Ollama's default context is 4096.
 const LENGTHS = [
@@ -64,10 +67,6 @@ function shownCalibration(s: Session, cal: OllamaCalibration | null, profile: De
   return c ? { ...c, frozen: false, coldStart: coldStartOf(s.result, cal) } : null;
 }
 
-/** The newest natively measured CPU profile: the ceilings Ollama's llama.cpp runs under. */
-function nativeProfileOf(profiles: DeviceProfile[]): DeviceProfile | undefined {
-  return profiles.filter((p) => profileCpuEngine(p) === "native" && p.source === "measured").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-}
 
 /** Prediction for a run with a native profile, frozen with the profile's identity and ceilings. */
 function predictionFor(r: ProfileResult, facts: ModelFacts | null, profile: DeviceProfile | undefined): Pick<Session, "prediction" | "predictedWith" | "predictionError"> {
@@ -175,8 +174,20 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
   const e = r.engine;
   const placement = r.loaded.find((m) => m.name === r.model);
   const load = phaseOf(r, "load");
+  const root = useRef<HTMLDivElement>(null);
+  const [exported, setExported] = useState<{ ok: boolean; text: string } | null>(null);
+  const exportReport = async () => {
+    if (!root.current) return;
+    const when = new Date(r.samples[0]?.wallMs ?? Date.now()).toLocaleString();
+    try {
+      const path = await saveReport(root.current, `${r.model}, ${e.promptTokens} prompt tokens`, `${s.label}. Recorded ${when}.`);
+      setExported({ ok: true, text: `Saved as ${path}` });
+    } catch (err) {
+      setExported({ ok: false, text: `Could not save the report: ${(err as Error)?.message ?? err}` });
+    }
+  };
   return (
-    <>
+    <div ref={root}>
       <section class="panel" aria-labelledby="res-h">
         <h2 id="res-h">{r.model}</h2>
         <div class="tiles">
@@ -256,15 +267,23 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
         </section>
       )}
 
-      {props.onSave && (
-        <div class="row" style={{ marginBottom: 18 }}>
+      <div class="row no-export" style={{ marginBottom: 18, gap: 10, flexWrap: "wrap" }}>
+        {props.onSave && (
           <button class="btn secondary" type="button" disabled={Boolean(props.saved)} onClick={props.onSave}>
             {props.saved ? "Saved" : "Save this session"}
           </button>
-          {props.saved && <span class="small muted">Stored on this PC as {props.saved.id}.</span>}
-        </div>
-      )}
-    </>
+        )}
+        <button class="btn secondary" type="button" onClick={exportReport}>
+          Export report
+        </button>
+        {props.saved && <span class="small muted">Stored on this PC as {props.saved.id}.</span>}
+        {exported && (
+          <span class={`small ${exported.ok ? "muted" : ""}`} role="status">
+            {exported.text}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -277,6 +296,8 @@ export function Profiler() {
   const [bucket, setBucket] = useState("128");
   const [gen, setGen] = useState("64");
   const [cold, setCold] = useState(true);
+  /** llama.cpp threads for the run: "" leaves Ollama's own choice. */
+  const [threadSel, setThreadSel] = useState("");
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<ProfileEvent[]>([]);
   const [session, setSession] = useState<Session | null>(null);
@@ -285,17 +306,26 @@ export function Profiler() {
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   /** The saved session on screen, so its calibrated value is fitted without it. */
   const [openedId, setOpenedId] = useState<string | null>(null);
+  /** Saved sessions ticked for comparison, and the one whose Delete awaits a second click. */
+  const [picked, setPicked] = useState<string[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const savedSessions = useSavedSessions();
+  const comparing = (savedSessions ?? []).filter((s) => picked.includes(s.id));
 
   const refresh = async () => {
     const s = await native.ollamaStatus();
     setStatus(s);
-    if (!model && s.models.length) setModel([...s.models].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.name);
+    // A model named in the link (from Your models) first, else the smallest one.
+    const asked = new URLSearchParams(location.hash.split("?")[1] ?? "").get("model");
+    if (!model && s.models.length) setModel(s.models.some((m) => m.name === asked) ? asked! : [...s.models].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.name);
     setSessions(await native.sessionsList());
   };
   useEffect(() => {
     void refresh();
   }, []);
 
+  const hw = t.hardware;
+  const threadOptions = hw ? threadCandidates(hw.cpu.logicalProcessors, hw.cpu.coreClasses.length > 1 ? hw.cpu.coreClasses[0]!.cores : 0) : [];
   // The CPU's streaming bandwidth: native ceilings when measured, else the newest WebAssembly CPU measurement.
   const nativeProfile = nativeProfileOf(app.profiles);
   const cpuProfile = nativeProfile ?? app.profiles.find((p) => profileBackend(p) === "cpu" && p.source === "measured");
@@ -310,7 +340,10 @@ export function Profiler() {
     setEvents([]);
     try {
       const [result, facts] = await Promise.all([
-        native.profileOllama({ model, prompt: promptFor(Number(bucket)), numPredict: Number(gen), unloadBefore: cold, baselineS: 5 }, (ev) => setEvents((x) => [...x, ev])),
+        native.profileOllama(
+          { model, prompt: promptFor(Number(bucket)), numPredict: Number(gen), unloadBefore: cold, baselineS: 5, numThread: threadSel ? Number(threadSel) : undefined },
+          (ev) => setEvents((x) => [...x, ev]),
+        ),
         native.ollamaModel(model).catch(() => null),
       ]);
       const file = status?.models.find((m) => m.name === model)?.sizeBytes ?? null;
@@ -326,7 +359,7 @@ export function Profiler() {
       setFrozen(true);
       setOpenedId(null);
       setSession({
-        label: `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}`,
+        label: `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}${threadSel ? `, ${threadSel} threads` : ""}`,
         result,
         facts,
         observations,
@@ -395,6 +428,17 @@ export function Profiler() {
                 Tokens to generate
               </div>
               <Segmented label="Tokens to generate" value={gen} onChange={setGen} options={GEN} />
+            </div>
+            <div>
+              <label class="small muted" for="pthreads" style={{ fontWeight: 600, marginBottom: 4, display: "block" }}>
+                Threads
+              </label>
+              <select id="pthreads" value={threadSel} disabled={running} onChange={(e) => setThreadSel((e.target as HTMLSelectElement).value)}>
+                <option value="">Ollama's choice</option>
+                {threadOptions.map((n) => (
+                  <option value={String(n)}>{n}</option>
+                ))}
+              </select>
             </div>
           </div>
           <label class="check small" style={{ marginTop: 12 }}>
@@ -469,17 +513,27 @@ export function Profiler() {
 
       {nativeProfile && calibration && <CalibrationPanel cal={calibration} />}
 
+      {comparing.length >= 2 && <CompareSessions sessions={comparing} />}
+
       <section class="panel" aria-labelledby="sess-h">
         <h2 id="sess-h">Saved sessions</h2>
+        {sessions.length > 1 && <p class="small muted">Tick two or more to compare them side by side.</p>}
         {sessions.length === 0 ? (
           <p class="small muted">None yet. Sessions are stored in this app's data folder on this PC.</p>
         ) : (
-          <ul class="small">
+          <ul class="small session-list">
             {sessions.map((m) => (
               <li class="row" style={{ justifyContent: "space-between", gap: 8 }}>
-                <span>
-                  {new Date(m.createdMs).toLocaleString()}: {m.label} ({bytes(m.bytes)})
-                </span>
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(m.id)}
+                    onChange={(e) => setPicked((p) => ((e.target as HTMLInputElement).checked ? [...p, m.id] : p.filter((x) => x !== m.id)))}
+                  />
+                  <span>
+                    {new Date(m.createdMs).toLocaleString()}: {m.label} ({bytes(m.bytes)})
+                  </span>
+                </label>
                 <span class="row" style={{ gap: 6 }}>
                   <button
                     class="btn secondary small"
@@ -503,12 +557,17 @@ export function Profiler() {
                     class="btn danger small"
                     type="button"
                     onClick={async () => {
+                      // Deleting cannot be undone, so the first click asks.
+                      if (confirmDelete !== m.id) return setConfirmDelete(m.id);
+                      setConfirmDelete(null);
                       await native.sessionDelete(m.id);
+                      setPicked((p) => p.filter((x) => x !== m.id));
                       setSessions(await native.sessionsList());
                       sessionsChanged();
                     }}
+                    onBlur={() => setConfirmDelete((c) => (c === m.id ? null : c))}
                   >
-                    Delete
+                    {confirmDelete === m.id ? "Confirm delete" : "Delete"}
                   </button>
                 </span>
               </li>

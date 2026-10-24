@@ -80,6 +80,36 @@ pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
     std::fs::remove_file(file(dir, id)?).map_err(|e| e.to_string())
 }
 
+/// Reports are bounded like sessions.
+pub const MAX_REPORT_BYTES: usize = 32 * 1024 * 1024;
+
+/// A file name made safe: letters, digits, spaces, dots, dashes and underscores, at most 80 of them,
+/// never a path, always ending in ".html".
+pub fn report_name(name: &str) -> String {
+    let cleaned: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || " ._-".contains(c) { c } else { '-' }).take(80).collect();
+    let stem = cleaned.trim().trim_matches('.').trim_end_matches(".html").trim();
+    format!("{}.html", if stem.is_empty() { "Roofline Lab report" } else { stem })
+}
+
+/// Writes an exported report into `dir` (the user's Downloads\Roofline Lab) without overwriting an
+/// existing file, and returns the path it wrote.
+pub fn save_report(dir: &Path, name: &str, html: &str) -> Result<PathBuf, String> {
+    if html.len() > MAX_REPORT_BYTES {
+        return Err(format!("Report too large to save ({} MB).", html.len() / (1024 * 1024)));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let name = report_name(name);
+    let stem = name.trim_end_matches(".html").to_string();
+    let mut path = dir.join(&name);
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}).html"));
+        n += 1;
+    }
+    std::fs::write(&path, html).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,6 +121,21 @@ mod tests {
         for bad in ["", "../x", "a/b", r"a\b", "a.json", "C:", &"x".repeat(65)] {
             assert!(!valid_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn report_names_stay_in_the_folder() {
+        assert_eq!(report_name("llama3:latest, 128 tokens"), "llama3-latest- 128 tokens.html");
+        assert_eq!(report_name(r"..\..\Windows\evil"), "-..-Windows-evil.html");
+        assert_eq!(report_name("report.html"), "report.html");
+        assert_eq!(report_name("  "), "Roofline Lab report.html");
+        let dir = std::env::temp_dir().join(format!("roofline-reports-test-{}", std::process::id()));
+        let a = save_report(&dir, "run", "<p>1</p>").unwrap();
+        let b = save_report(&dir, "run", "<p>2</p>").unwrap();
+        assert_ne!(a, b);
+        assert!(b.ends_with("run (2).html"));
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "<p>2</p>");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

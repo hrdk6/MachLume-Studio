@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { DeviceProfile } from "../bench/types";
+import type { ThreadSweep } from "../desktop/models";
 import type { VerifiedRun } from "../engine/types";
 
 /**
@@ -30,6 +31,8 @@ export interface AppState {
   submissions: Submission[];
   /** Set while a Verify run is in progress; if present on load, the tab was probably killed. */
   inFlightRun: { modelId: string; quant: string; startedAt: string } | null;
+  /** Desktop app: llama.cpp's kernels measured at several thread counts (Your models). */
+  threadSweep: ThreadSweep | null;
 }
 
 const KEY = "roofline-lab:v1";
@@ -37,7 +40,7 @@ const KEY = "roofline-lab:v1";
 export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45 };
 
 function initial(): AppState {
-  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, submissions: [], inFlightRun: null };
+  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, submissions: [], inFlightRun: null, threadSweep: null };
 }
 
 function load(): AppState {

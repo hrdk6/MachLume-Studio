@@ -25,6 +25,8 @@ pub struct BenchRequest {
     pub stream_mib: Option<usize>,
     /// Length of one sample, during which every thread works (default 250 ms).
     pub window_ms: Option<u64>,
+    /// Run only these benchmarks (ids such as "native-gemm-q4x8"); all of them when absent.
+    pub only: Option<Vec<String>>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -658,11 +660,23 @@ mod x86 {
         let mut b = Bench { pool: Pool::new(threads, isa), window, samples, threads, cancel, emit, results: Vec::new(), step: 0, plan: 13, kernel_path: kernel_path.clone() };
         let mut thermal = None;
         let detail = |pairs: &[(&str, serde_json::Value)]| pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>();
+        let wanted = |id: &str| req.only.as_ref().is_none_or(|o| o.iter().any(|x| x == id));
+        b.plan = ["native-fma-f32", "native-dot-f32", "native-dot-f16", "native-dot-q8", "native-dot-q4", "native-gemm-q4x8", "native-attn-f16", "native-read", "native-gemv-f32", "native-gemv-q8", "native-gemv-q4", "native-gemv-q4x8", "native-fma-f32-end"]
+            .iter()
+            .filter(|id| wanted(id))
+            .count()
+            .max(1);
 
         'suite: {
-            b.announce("FMA peak, f32 (AVX2)");
-            let Some(fma_start) = b.measure(&Spec::Fma) else { break 'suite };
-            b.ok("native-fma-f32", "fma", "FMA peak, f32 (AVX2)", "GFLOP/s", fma_start.clone(), detail(&[("chains", 12.into())]), None);
+            let mut fma_start = None;
+            if wanted("native-fma-f32") || wanted("native-fma-f32-end") {
+                b.announce("FMA peak, f32 (AVX2)");
+                let Some(stat) = b.measure(&Spec::Fma) else { break 'suite };
+                if wanted("native-fma-f32") {
+                    b.ok("native-fma-f32", "fma", "FMA peak, f32 (AVX2)", "GFLOP/s", stat.clone(), detail(&[("chains", 12.into())]), None);
+                }
+                fma_start = Some(stat);
+            }
 
             // Cache-resident compute: the rates prefill reaches once its operands are in cache.
             let computes: [(&str, &str, &str, Spec); 6] = [
@@ -676,6 +690,9 @@ mod x86 {
             for (id, label, check, spec) in computes {
                 if b.cancelled() {
                     break 'suite;
+                }
+                if !wanted(id) {
+                    continue;
                 }
                 b.announce(label);
                 if failed_check(check) {
@@ -705,6 +722,9 @@ mod x86 {
                 if b.cancelled() {
                     break 'suite;
                 }
+                if !wanted(id) {
+                    continue;
+                }
                 b.announce(label);
                 if id == "native-gemv-q4x8" && failed_check("Repacked 4-bit GEMV") {
                     b.failed(id, group, label, "GB/s", "Kernel self-check failed: the result differs from the scalar reference.");
@@ -714,6 +734,7 @@ mod x86 {
                 b.ok(id, group, label, "GB/s", stat, detail(&[("bytesPerThread", (share as u64).into()), ("k", K.into())]), None);
             }
 
+            let Some(fma_start) = fma_start.filter(|_| wanted("native-fma-f32-end")) else { break 'suite };
             b.announce("Thermal re-check (FMA again)");
             let Some(fma_end) = b.measure(&Spec::Fma) else { break 'suite };
             let drop = (fma_start.median - fma_end.median) / fma_start.median;
@@ -808,7 +829,7 @@ mod x86 {
                 return;
             }
             let cancel = AtomicBool::new(false);
-            let out = run(&BenchRequest { threads: Some(2), reps: Some(3), stream_mib: Some(64), window_ms: Some(30) }, &cancel, |_| {}).unwrap();
+            let out = run(&BenchRequest { threads: Some(2), reps: Some(3), stream_mib: Some(64), window_ms: Some(30), only: None }, &cancel, |_| {}).unwrap();
             assert!(!out.cancelled);
             assert!(out.checks.iter().all(|c| c.ok));
             // Every benchmark produced a positive median (speed is checked on real runs, not in debug tests).
@@ -819,12 +840,25 @@ mod x86 {
         }
 
         #[test]
+        fn a_subset_runs_only_what_was_asked() {
+            if have().is_none() {
+                return;
+            }
+            let cancel = AtomicBool::new(false);
+            let only = Some(vec!["native-gemm-q4x8".to_string(), "native-gemv-q4x8".to_string()]);
+            let out = run(&BenchRequest { threads: Some(2), reps: Some(3), stream_mib: Some(64), window_ms: Some(30), only }, &cancel, |_| {}).unwrap();
+            let ids: Vec<&str> = out.results.iter().map(|r| r.id.as_str()).collect();
+            assert_eq!(ids, ["native-gemm-q4x8", "native-gemv-q4x8"]);
+            assert!(out.thermal.is_none());
+        }
+
+        #[test]
         fn cancelling_stops_early() {
             if have().is_none() {
                 return;
             }
             let cancel = AtomicBool::new(true);
-            let out = run(&BenchRequest { threads: Some(1), reps: Some(3), stream_mib: Some(64), window_ms: Some(30) }, &cancel, |_| {}).unwrap();
+            let out = run(&BenchRequest { threads: Some(1), reps: Some(3), stream_mib: Some(64), window_ms: Some(30), only: None }, &cancel, |_| {}).unwrap();
             assert!(out.cancelled);
             assert!(out.results.is_empty());
         }

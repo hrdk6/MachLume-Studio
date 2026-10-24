@@ -124,6 +124,14 @@ fn session_load(state: State<'_, Arc<AppState>>, id: String) -> Result<serde_jso
     session::load(&state.sessions_dir, &id)
 }
 
+/// Saves an exported report (a self-contained HTML page made by the UI) under Downloads\Roofline Lab
+/// and returns its path. Nothing else is written outside the app's own folder.
+#[tauri::command]
+fn report_save(app: tauri::AppHandle, name: String, html: String) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?.join("Roofline Lab");
+    session::save_report(&dir, &name, &html).map(|p| p.display().to_string())
+}
+
 #[tauri::command]
 fn session_delete(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
     session::delete(&state.sessions_dir, &id)
@@ -157,6 +165,7 @@ pub fn run() {
             sessions_list,
             session_load,
             session_delete,
+            report_save,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Roofline Lab");

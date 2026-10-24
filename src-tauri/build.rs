@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "sessions_list",
     "session_load",
     "session_delete",
+    "report_save",
 ];
 
 fn main() {

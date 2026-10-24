@@ -167,6 +167,8 @@ export interface ProfileRequest {
   baselineS?: number;
   unloadAfter?: boolean;
   unloadBefore?: boolean;
+  /** llama.cpp threads for this run; Ollama's default when absent. */
+  numThread?: number;
 }
 
 export type ProfileEvent =
@@ -214,6 +216,8 @@ export interface NativeBenchRequest {
   reps?: number;
   streamMib?: number;
   windowMs?: number;
+  /** Run only these benchmarks (result ids). */
+  only?: string[];
 }
 
 export type NativeBenchEvent = { kind: "progress"; fraction: number; label: string } | { kind: "result"; result: BenchResult };
@@ -279,4 +283,6 @@ export const native = {
     return invoke<NativeBenchOutput>("bench_cpu", { request, onEvent: ch });
   },
   benchCancel: () => call<void>("bench_cancel"),
+  /** Saves an HTML report under Downloads\Roofline Lab; returns the path written. */
+  reportSave: (name: string, html: string) => call<string>("report_save", { name, html }),
 };

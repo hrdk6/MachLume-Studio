@@ -404,6 +404,8 @@ pub struct ProfileRequest {
     pub unload_after: Option<bool>,
     /// Unload the model before the run, so this run includes loading it (a cold start).
     pub unload_before: Option<bool>,
+    /// llama.cpp threads for this run (Ollama's num_thread option); Ollama's own default when absent.
+    pub num_thread: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -477,6 +479,9 @@ pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent))
     let mut options = json!({ "temperature": 0, "top_k": 1, "num_predict": req.num_predict.clamp(1, 4096) });
     if let Some(ctx) = req.num_ctx {
         options["num_ctx"] = json!(ctx.clamp(256, 131072));
+    }
+    if let Some(n) = req.num_thread {
+        options["num_thread"] = json!(n.clamp(1, 1024));
     }
     // Ollama reuses the KV cache of a matching prompt prefix and has no switch to turn that off, so a
     // repeated prompt would report a few milliseconds of "prefill". A unique tag at the very start makes

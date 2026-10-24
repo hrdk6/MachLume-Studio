@@ -1,0 +1,11 @@
+node_modules
+dist
+.git
+.github
+.claude
+.vercel
+src-tauri/target
+test-results
+docs
+*.log
+.env.local

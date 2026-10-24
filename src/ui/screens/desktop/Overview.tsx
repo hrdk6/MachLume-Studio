@@ -1,8 +1,92 @@
+import { useEffect, useState } from "preact/hooks";
+import { native, type OllamaStatus } from "../../../desktop/native";
 import { isStale, latest, metricIndex, useTelemetry } from "../../../desktop/telemetry";
+import { MIN_RUNS_FOR_CALIBRATION } from "../../../model/calibrate";
+import { useAppState } from "../../../state/store";
 import { bytes, rate, sig, watts } from "../../format";
 import { href } from "../../router";
 import { Notice } from "../../components/bits";
 import { gpuLuids, metricById, metricsIn, Spark, Tile } from "./common";
+import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
+
+interface Step {
+  done: boolean;
+  title: string;
+  detail: string;
+  action?: { label: string; href: string };
+}
+
+/** Where a new user is on the way to a prediction they can trust, from the app's real state. */
+function GetStarted() {
+  const app = useAppState();
+  const profile = nativeProfileOf(app.profiles);
+  const sessions = useSavedSessions();
+  const cal = useOllamaCalibration(profile);
+  const [ollama, setOllama] = useState<OllamaStatus | null>(null);
+  useEffect(() => {
+    void native.ollamaStatus().then(setOllama).catch(() => setOllama(null));
+  }, []);
+  const saved = sessions?.length ?? 0;
+  const warm = cal?.runs.filter((r) => r.prefill).length ?? 0;
+  const steps: Step[] = [
+    {
+      done: Boolean(ollama?.running && ollama.models.length),
+      title: "Ollama with a model",
+      detail: ollama?.running
+        ? ollama.models.length
+          ? `Ollama ${ollama.version ?? ""} is running with ${ollama.models.length} model${ollama.models.length === 1 ? "" : "s"}.`
+          : "Ollama is running but has no models yet: in a terminal, ollama pull llama3.2:3b."
+        : "Install Ollama from ollama.com and start it: the profiler runs your models through it.",
+    },
+    {
+      done: Boolean(profile),
+      title: "This PC's CPU, measured natively",
+      detail: profile ? `Measured ${new Date(profile.createdAt).toLocaleDateString()}: ${profile.label}.` : "About 30 s with llama.cpp's own kernels. Every prediction starts here.",
+      action: profile ? undefined : { label: "Measure the CPU", href: href("measure") },
+    },
+    {
+      done: saved > 0,
+      title: "A profiled run",
+      detail: saved > 0 ? `${saved} saved run${saved === 1 ? "" : "s"}.` : "Run a model while the app records the hardware, then save the session.",
+      action: saved > 0 ? undefined : { label: "Profile a model", href: href("profiler") },
+    },
+    {
+      done: warm >= MIN_RUNS_FOR_CALIBRATION,
+      title: "Predictions calibrated to this PC",
+      detail:
+        warm >= MIN_RUNS_FOR_CALIBRATION
+          ? `Fitted on ${warm} warm runs and graded on runs it never saw.`
+          : `${warm} of ${MIN_RUNS_FOR_CALIBRATION} warm runs saved. Profile a few prompt lengths without a cold start.`,
+      action: warm >= MIN_RUNS_FOR_CALIBRATION ? undefined : { label: "Profile another run", href: href("profiler") },
+    },
+  ];
+  const next = steps.find((s) => !s.done);
+  return (
+    <section class="panel" aria-labelledby="start-h">
+      <h2 id="start-h">{next ? "Get started" : "Set up"}</h2>
+      <ol class="checklist">
+        {steps.map((s) => (
+          <li class={s.done ? "done" : s === next ? "next" : ""}>
+            <span class="led" data-state={s.done ? "ok" : undefined} aria-hidden="true" />
+            <div>
+              <b>{s.title}</b>
+              <span class="sr-only">{s.done ? " (done)" : " (to do)"}</span>
+              <p class="small muted">{s.detail}</p>
+            </div>
+            {s.action && s === next && (
+              <a class="btn small" href={s.action.href}>
+                {s.action.label}
+              </a>
+            )}
+          </li>
+        ))}
+      </ol>
+      <p class="small">
+        <a href={href("models")}>Your models</a>: what fits in this PC's memory, how fast each answers, and what would make it faster.
+      </p>
+    </section>
+  );
+}
 
 /** The desktop app's home: what this PC is doing right now, from live measurements only. */
 export function Overview() {
@@ -141,12 +225,11 @@ export function Overview() {
         </section>
       )}
 
+      <GetStarted />
+
       <section class="panel" aria-labelledby="next-h">
-        <h2 id="next-h">What next</h2>
+        <h2 id="next-h">Explore</h2>
         <ul class="small">
-          <li>
-            <a href={href("profiler")}>Profile a model</a>: run a local model in Ollama and see what the hardware did during loading, prefill and decode.
-          </li>
           <li>
             <a href={href("monitor")}>Live monitor</a>: every metric as a time series, with the sampling interval and the collector's own cost.
           </li>
@@ -154,7 +237,7 @@ export function Overview() {
             <a href={href("hardware")}>Hardware</a>: what this PC is, and which measurements it can and cannot provide, with the reason.
           </li>
           <li>
-            <a href={href("measure")}>Measure</a> the GPU or CPU ceilings for the roofline model.
+            <a href={href("predict")}>Predict</a> any model in the catalogue from this PC's ceilings, op by op.
           </li>
         </ul>
         <p class="small faint">

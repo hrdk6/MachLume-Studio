@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import type { DeviceProfile } from "../../../bench/types";
+import { profileCpuEngine, type DeviceProfile } from "../../../bench/types";
 import { calibrate, type OllamaCalibration, type SavedSession } from "../../../desktop/calibration";
 import { isDesktop, native, type ModelFacts, type ProfileResult } from "../../../desktop/native";
 
@@ -29,8 +29,13 @@ export async function loadSavedSessions(): Promise<SavedSession[]> {
   return metas.map((m) => cache.get(m.id)).filter((s): s is SavedSession => Boolean(s));
 }
 
-/** Calibration of the native profile against every saved Ollama session, refitted when sessions change. */
-export function useOllamaCalibration(profile: DeviceProfile | undefined): OllamaCalibration | null {
+/** The newest natively measured CPU profile: the ceilings Ollama's llama.cpp runs under. */
+export function nativeProfileOf(profiles: DeviceProfile[]): DeviceProfile | undefined {
+  return profiles.filter((p) => profileCpuEngine(p) === "native" && p.source === "measured").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+}
+
+/** Every saved session (newest first), reloaded when sessions are saved or deleted; null while loading. */
+export function useSavedSessions(): SavedSession[] | null {
   const [sessions, setSessions] = useState<SavedSession[] | null>(null);
   const [v, setV] = useState(version);
   useEffect(() => {
@@ -44,5 +49,11 @@ export function useOllamaCalibration(profile: DeviceProfile | undefined): Ollama
       .then(setSessions)
       .catch(() => setSessions([]));
   }, [v]);
+  return sessions;
+}
+
+/** Calibration of the native profile against every saved Ollama session, refitted when sessions change. */
+export function useOllamaCalibration(profile: DeviceProfile | undefined): OllamaCalibration | null {
+  const sessions = useSavedSessions();
   return useMemo(() => (profile && sessions ? calibrate(sessions, profile) : null), [profile?.id, sessions]);
 }
