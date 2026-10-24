@@ -11,6 +11,8 @@ import { useAppState } from "../../../state/store";
 import { bytes, dur, sig } from "../../format";
 import { href } from "../../router";
 import { Field, Notice, Segmented } from "../../components/bits";
+import { toast } from "../../components/Toasts";
+import { bestDecode } from "../../../desktop/records";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
 import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
 import { CalibrationPanel } from "./CalibrationPanel";
@@ -183,6 +185,7 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
     try {
       const path = await saveReport(root.current, `${r.model}, ${e.promptTokens} prompt tokens`, `${s.label}. Recorded ${when}.`);
       setExported({ ok: true, text: `Saved as ${path}` });
+      toast({ title: "Report saved", body: path, ms: 6000 });
     } catch (err) {
       setExported({ ok: false, text: `Could not save the report: ${(err as Error)?.message ?? err}` });
     }
@@ -310,13 +313,15 @@ export function Profiler() {
   /** Saved sessions ticked for comparison, and the one whose Delete awaits a second click. */
   const [picked, setPicked] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  /** Set when the run just recorded generated faster than every saved run of its model. */
+  const [newBest, setNewBest] = useState<{ model: string; value: number; previous: number } | null>(null);
   const savedSessions = useSavedSessions();
   const comparing = (savedSessions ?? []).filter((s) => picked.includes(s.id));
 
   const refresh = async () => {
     const s = await native.ollamaStatus();
     setStatus(s);
-    // A model named in the link (from Your models) first, else the smallest one.
+    // A model named in the link (from Your models, the Overview or the palette) first, else the smallest one.
     const asked = new URLSearchParams(location.hash.split("?")[1] ?? "").get("model");
     if (!model && s.models.length) setModel(s.models.some((m) => m.name === asked) ? asked! : [...s.models].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.name);
     setSessions(await native.sessionsList());
@@ -324,6 +329,25 @@ export function Profiler() {
   useEffect(() => {
     void refresh();
   }, []);
+  // Settings named in the link (?model=, ?threads=, ?bucket=), also when it changes while this screen is
+  // open. Each link applies once, so a choice made afterwards is never overwritten.
+  const appliedLink = useRef<string | null>(null);
+  useEffect(() => {
+    const apply = () => {
+      if (!status || appliedLink.current === location.hash) return;
+      appliedLink.current = location.hash;
+      const p = new URLSearchParams(location.hash.split("?")[1] ?? "");
+      const m = p.get("model");
+      if (m && status.models.some((x) => x.name === m)) setModel(m);
+      const th = p.get("threads");
+      if (th && /^\d+$/.test(th)) setThreadSel(th);
+      const b = p.get("bucket");
+      if (b && LENGTHS.some((l) => l.value === b)) setBucket(b);
+    };
+    apply();
+    addEventListener("hashchange", apply);
+    return () => removeEventListener("hashchange", apply);
+  }, [status]);
 
   const hw = t.hardware;
   const threadOptions = hw ? threadCandidates(hw.cpu.logicalProcessors, hw.cpu.coreClasses.length > 1 ? hw.cpu.coreClasses[0]!.cores : 0) : [];
@@ -338,6 +362,7 @@ export function Profiler() {
     setError(null);
     setSession(null);
     setSaved(null);
+    setNewBest(null);
     setEvents([]);
     try {
       const [result, facts] = await Promise.all([
@@ -356,6 +381,13 @@ export function Profiler() {
         const cal = calibrate(await loadSavedSessions().catch(() => []), nativeProfile);
         const c = calibratedPrediction(cal, { prefillS: predicted.prediction.prefill.predicted, decodeS: 1 / predicted.prediction.decode.predicted });
         calibrated = c ? { ...c, coldStart: coldStartOf(result, cal) } : null;
+      }
+      // A run that generates faster than any saved run of the same model is worth saying so.
+      const previous = bestDecode(await loadSavedSessions().catch(() => []), result.model);
+      if (previous && result.engine.decodeTps > previous.value) {
+        const best = { model: result.model, value: result.engine.decodeTps, previous: previous.value };
+        setNewBest(best);
+        toast({ title: `New best for ${best.model}`, body: `${sig(best.value, 3)} tok/s generation, ${sig((best.value / best.previous - 1) * 100, 2)}% faster than your previous best.`, ms: 7000 });
       }
       setFrozen(true);
       setOpenedId(null);
@@ -491,6 +523,14 @@ export function Profiler() {
         </Notice>
       )}
 
+      {session && newBest && !openedId && (
+        <Notice kind="ok" title={`New personal best for ${newBest.model}`}>
+          <p class="small">
+            <span class="best-badge">{sig(newBest.value, 3)} tok/s</span> generation, {sig((newBest.value / newBest.previous - 1) * 100, 2)}% faster than your previous best
+            of {sig(newBest.previous, 3)} tok/s. Save the session to keep it on the record.
+          </p>
+        </Notice>
+      )}
       {session && (
         <Result
           s={session}
@@ -503,6 +543,7 @@ export function Profiler() {
               setSaved(await native.sessionSave(session));
               setSessions(await native.sessionsList());
               sessionsChanged();
+              toast({ title: "Session saved", body: "It now counts in your calibration, comparisons and bests." });
             } catch (e) {
               setError(`Could not save: ${(e as Error)?.message ?? e}`);
             }

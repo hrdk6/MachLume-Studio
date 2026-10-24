@@ -1,5 +1,6 @@
 import { useId } from "preact/hooks";
 import { sig } from "../format";
+import { useWidth } from "./useWidth";
 
 export interface Series {
   label: string;
@@ -18,7 +19,6 @@ export interface Band {
   color: string;
 }
 
-const W = 480;
 const M = { l: 40, r: 10, t: 10, b: 22 };
 
 /** A tidy upper bound for the y axis: 1, 2 or 5 × 10^k at or above the maximum. */
@@ -53,6 +53,7 @@ export function TimeSeries(props: {
 }) {
   const H = props.height ?? 150;
   const titleId = useId();
+  const [box, W] = useWidth(480);
   const startMs = props.endMs - props.windowMs;
   const visible = props.series.map((s) => ({ ...s, points: s.points.filter(([t]) => t >= startMs - 1000 && t <= props.endMs) }));
   const all = visible.flatMap((s) => s.points.map((p) => p[1]));
@@ -87,7 +88,7 @@ export function TimeSeries(props: {
           </div>
         </div>
       )}
-      <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={titleId} preserveAspectRatio="none">
+      <svg ref={box} class="chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={titleId}>
         <title id={titleId}>{`${props.title} (${props.unit}). ${summary}.`}</title>
         <g aria-hidden="true">
           {(props.bands ?? [])
@@ -124,7 +125,12 @@ export function TimeSeries(props: {
         <g aria-hidden="true">
           {visible.map((s) =>
             s.points.length > 1 ? (
-              <path d={path(s.points)} fill="none" stroke={s.color} stroke-width={1.6} stroke-dasharray={s.dashed ? "4 3" : undefined} vector-effect="non-scaling-stroke" />
+              s.dashed ? (
+                <path class="trace" d={path(s.points)} stroke={s.color} stroke-dasharray="4 3" />
+              ) : (
+                // Drawn in once when the chart appears; live updates then extend it in place.
+                <path class="trace draw" pathLength={1} d={path(s.points)} stroke={s.color} />
+              )
             ) : null,
           )}
         </g>

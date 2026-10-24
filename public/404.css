@@ -1,8 +1,8 @@
 :root { color-scheme: light dark; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; background: #e4e9e6; color: #16222a; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif; background: #ffffff; color: #0a0a0a; }
 main { padding: 24px; max-width: 32rem; }
-a { color: #2a45c4; }
+a { color: #2a4fd6; }
 @media (prefers-color-scheme: dark) {
-  body { background: #11171b; color: #e1eae7; }
-  a { color: #9fb0ff; }
+  body { background: #000000; color: #ededed; }
+  a { color: #8ea8ff; }
 }

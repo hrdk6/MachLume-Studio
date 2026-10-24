@@ -21,7 +21,7 @@ automated tests. Real phones have not been tested yet; see [Browser support](#br
 
 ## Desktop app (Windows, preview)
 
-**Download:** [Roofline Lab Desktop 0.1.0 (preview)](https://github.com/hrdk6/RooflineLab/releases/tag/desktop-v0.1.0)
+**Download:** [Roofline Lab Desktop 0.2.0 (preview)](https://github.com/hrdk6/RooflineLab/releases/tag/desktop-v0.2.0)
 is an unsigned installer, so Windows SmartScreen asks once.
 
 The desktop app is the same UI in a native Tauri 2 shell, with a Rust core that reads the PC's own
@@ -59,6 +59,15 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   marked. Any run can be exported as one self-contained HTML report that opens offline in any browser.
 - **A first-run checklist** on the overview takes a new user from installing Ollama to a calibrated
   prediction.
+- **Your bests and the next experiment.** The overview keeps your fastest generation, fastest prompt
+  processing and least energy per token for your most-used model. It suggests the next run worth
+  making: a model never profiled, a thread count never tried, a long prompt, or simply beating your
+  best. A run that beats it is marked as a new personal best.
+- **Built for daily use:**
+  - a live readout of CPU, package power, memory and GPU in the top bar on every screen;
+  - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
+  - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
+  - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
 
@@ -72,7 +81,7 @@ telemetry. It watches what the hardware does while a local model runs and lines 
 |---|---|
 | ![Profiler timeline](docs/screenshots/desktop/profiler-timeline.png) | ![Observations](docs/screenshots/desktop/profiler-observations.png) |
 
-![Prediction vs a 427-token Llama 3 run, on this PC's roofline](docs/screenshots/desktop/profiler-prediction.png)
+![Prediction vs an 833-token Llama 3 run, on this PC's roofline](docs/screenshots/desktop/profiler-prediction.png)
 
 Measured on the development laptop (Core Ultra 5 225H):
 - **Llama 3 8B in Ollama ran 100% on the CPU** at 12.5 tok/s. That is 54.5 GB/s of weight reads, the same

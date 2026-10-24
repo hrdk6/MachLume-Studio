@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { axisValue, BETTER_HIGH, type Axis, type Candidate } from "../../model/recommend";
 import { QUANTS } from "../../model/quant";
 import { sig } from "../format";
+import { useWidth } from "./useWidth";
 
 const AXIS_LABEL: Record<Axis, string> = {
   speed: "Decode speed (tok/s)",
@@ -17,12 +18,13 @@ const AXIS_LABEL: Record<Axis, string> = {
  */
 export function ParetoChart(props: { cands: Candidate[]; x: Axis; y: Axis; front: Set<string> }) {
   const [focus, setFocus] = useState<string | null>(null);
+  // Drawn at its rendered width, so text and marks keep their true size.
+  const [box, W] = useWidth(340);
   const pts = props.cands
     .map((c) => ({ c, x: axisValue(c, props.x), y: axisValue(c, props.y) }))
     .filter((p) => p.x !== null && p.y !== null && p.x > 0 && p.y > 0) as { c: Candidate; x: number; y: number }[];
   if (!pts.length) return <p class="small muted">No configurations have a value on both axes (quality is unknown for configurations without a published score).</p>;
-  const W = 340;
-  const H = 260;
+  const H = Math.round(Math.min(420, Math.max(240, W * 0.72)));
   const M = { l: 46, r: 10, t: 10, b: 36 };
   const logX = props.x !== "quality";
   const logY = props.y !== "quality";
@@ -50,7 +52,7 @@ export function ParetoChart(props: { cands: Candidate[]; x: Axis; y: Axis; front
   const better = (a: Axis) => (BETTER_HIGH[a] ? "higher is better" : "lower is better");
   return (
     <figure class="screen">
-      <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Trade-off chart: ${AXIS_LABEL[props.x]} (${better(props.x)}) against ${AXIS_LABEL[props.y]} (${better(props.y)}); ${props.front.size} configurations on the frontier.`}>
+      <svg ref={box} class="chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Trade-off chart: ${AXIS_LABEL[props.x]} (${better(props.x)}) against ${AXIS_LABEL[props.y]} (${better(props.y)}); ${props.front.size} configurations on the frontier.`}>
         {ticks(x0, x1, logX).map((t) => (
           <g>
             <line class="grid-major" x1={sx(t)} x2={sx(t)} y1={M.t} y2={H - M.b} />

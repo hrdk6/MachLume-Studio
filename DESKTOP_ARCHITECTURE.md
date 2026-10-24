@@ -231,12 +231,15 @@ second, which is why the collector is native PDH in Rust.
 - **Collector cost.** 3.8 ms of wall time per sample in the 0.2.0 release build, at most 0.8% of one
   core at 500 ms. Almost all of it is PDH: the IGCL query takes 0.11 ms.
 - **Whole-app cost.** The CPU time of the app and its WebView2 processes over 60 s, release build:
-  - Overview: 3.2% of one core;
-  - Live monitor: 3.8%;
-  - a screen without live charts (Your models): 0.1%.
+  - Overview: 0.2% of one core;
+  - Live monitor: 0.6%;
+  - Your models: 0.3%.
 
-  The Overview first measured 32%. Its per-core bars animated their height on every sample, which re-laid
-  out the page on almost every frame; they now step to each value.
+  The page re-renders twice a second (one style recalculation and one layout per sample).
+  - **First measurement: 32%** on the Overview. Its per-core bars animated their height on every sample,
+    re-laying out the page on almost every frame. They now step to each value, which brought it to 3.2%.
+  - **The 0.2.0 redesign** removed the blurred, translucent top bar and the fixed gradient page
+    background. Both made every update repaint far more of the window than changed.
 - **Cold run.** A cold-start Llama 3 8B run lines up on one timeline:
   - loading: 10.7 s, reading 5.0 GB from disk;
   - prefill: 44 tok/s;

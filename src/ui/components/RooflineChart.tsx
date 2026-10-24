@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useId, useState } from "preact/hooks";
 import { sig } from "../format";
+import { useWidth } from "./useWidth";
 
 export interface Roof {
   id: string;
@@ -23,8 +24,6 @@ export interface ChartPoint {
   bound?: "compute" | "memory";
 }
 
-const W = 360;
-const H = 270;
 const M = { l: 46, r: 12, t: 12, b: 38 };
 
 /** Decade tick label: 0.01, 0.1, 1, 10, 100, 1k, 10k, ... */
@@ -66,6 +65,9 @@ export function RooflineChart(props: {
   const points = props.points ?? [];
   const titleId = useId();
   const [focus, setFocus] = useState<string | null>(null);
+  // Drawn at its rendered width (text and marks at their true size); the plot keeps a 4:3-ish shape.
+  const [box, W] = useWidth(360);
+  const H = Math.round(Math.min(440, Math.max(230, W * 0.74)));
   const compute = roofs.filter((r) => r.kind === "compute" && r.value > 0);
   const memory = roofs.filter((r) => r.kind === "memory" && r.value > 0);
   const activeC = compute.find((r) => !r.ghost) ?? compute[0];
@@ -143,7 +145,7 @@ export function RooflineChart(props: {
           </div>
         </div>
       )}
-      <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={titleId}>
+      <svg ref={box} class="chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={titleId}>
         <title id={titleId}>{`${props.title}. ${desc}`}</title>
         <g aria-hidden="true" style={{ opacity: nothing ? 0.5 : 1, transition: "opacity 0.6s" }}>
           {grid}

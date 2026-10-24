@@ -18,7 +18,7 @@ shown as unavailable, never filled in.
 | 5 | Roofline and prediction | Native CPU ceilings (Rust); exact model facts from Ollama `/api/show`; prediction for the recorded workload | **Done.** llama.cpp's x86 kernels ported to Rust (repacked 4-bit GEMM and GEMV, block dot products, f16/f32 dots), self-checked, timed on all threads at once. Tensor-table bytes, weight counts and attention widths. llama.cpp's configuration read from Ollama's log. Every run predicted and saved with its session; Llama 3 8B decode within 3.2% (MODEL.md §11) |
 | 6 | LLM verification | Predicted vs measured for Ollama runs at several prompt lengths; calibration; evidence files | **Done.** 16 recorded runs from 42 to 1,652 prompt tokens. Calibration per phase with leave-one-out grades, shown next to the pure prediction in the profiler and on Predict. Prefill is a scale (1.06), not a fixed cost, at 2.4% median error on unseen runs; decode 3.8%. Cold starts (+14%) and prompt-cache hits are kept out of the fit. A new benchmark of llama.cpp's decode attention loop, timed as compute plus memory, predicts the long-context slowdown (MODEL.md §12) |
 | 7 | Diagnostics and recommendations | Correlation engine verdicts per session; recommendations over the user's own models | **Done.** Nine evidence-labelled observations per run, compared with the run's prediction. "Your models" checks every Ollama model for memory fit (within 5% of what Ollama loaded for Llama 3 8B) and a predicted or measured chat speed. It also gives thread-count advice and integrated-GPU advice. Thread advice was checked against real runs at 7 and 14 threads (below), and now prefers such runs over the kernel sweep. Saved runs can be compared side by side and exported as self-contained HTML reports. A first-run checklist guides a new user |
-| 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Done for 0.2.0.** NSIS installer built (unsigned). Permission review: 16 allow-listed commands, one file read (Ollama's log) and one write location (Downloads\Roofline Lab); IGCL loaded from System32 only (DESKTOP_ARCHITECTURE.md §6). Overhead measured on the release build: the collector (milestone 3), and the whole app at 3.2% of one core on the Overview and 3.8% on the Live monitor. The Overview was 32% before an animation fix. CI runs the Rust tests and clippy on Windows. Not done: code signing |
+| 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Done for 0.2.0.** NSIS installer built (unsigned). Permission review: 16 allow-listed commands, one file read (Ollama's log) and one write location (Downloads\Roofline Lab); IGCL loaded from System32 only (DESKTOP_ARCHITECTURE.md §6). Overhead measured on the release build: the collector (milestone 3), and the whole app at 0.2% of one core on the Overview and 0.6% on the Live monitor. The Overview was 32% before an animation fix and the redesign. CI runs the Rust tests and clippy on Windows. Not done: code signing |
 
 ## Highest-risk question, answered
 
@@ -96,3 +96,23 @@ without disturbing it?* Yes, on the development PC:
     layouts a second against 2 on other screens. Animating a transform instead still cost 20%, since the
     compositor then drew frames most of the time. With the bars stepping to each value it costs 3.2%,
     and the Live monitor 3.8%.
+- 2026-10-25: interface redesign for 0.2.0, at the owner's request.
+  - **Look.** True black (#000) in the dark theme for OLED screens, white in the light theme. Square
+    geometry everywhere, with no gradients, glows, shadows or blur. Structure comes from 1px rules.
+    Charts are black displays in both themes. One stylesheet replaces three stacked design layers.
+  - **Sharpness.** Every chart now draws at its rendered width: the time series, the roofline, the
+    stacked bars, the Pareto and the predicted-vs-measured plots. Before, the time series were
+    stretched sideways (`preserveAspectRatio="none"`) and the others scaled their 10.5px labels up to
+    about 2×. Share images render at 2×.
+  - **Use.**
+    - a live readout strip in the top bar;
+    - a Ctrl+K command palette;
+    - "Your bests" records and a suggested next experiment, with deep links that set up the profiler;
+    - a new-personal-best notice;
+    - toasts for saves, exports and the thread check.
+  - **Checked.**
+    - 189 unit tests and 20 web end-to-end tests (Chromium and WebKit, desktop and phone).
+    - Both themes on every desktop screen in the release build.
+    - No console errors, and no horizontal scroll at phone width.
+  - **Cost.** Without the blurred top bar and the fixed gradient background, the whole app uses 0.2% of
+    one core on the Overview (3.2% before) and 0.6% on the Live monitor (3.8%).

@@ -219,7 +219,7 @@ export function Predict() {
 
           <section class="panel" aria-labelledby="bd-h">
             <h2 id="bd-h">Where the time goes</h2>
-            <div class="screen">
+            <div class="screen bars">
               <StackedBar title="Decode, per token" segments={segmentsOf(result.decode)} />
               <StackedBar title="Prefill (TTFT)" segments={segmentsOf(result.prefill)} />
               <div class="legend">

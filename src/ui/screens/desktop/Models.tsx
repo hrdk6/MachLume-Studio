@@ -26,6 +26,7 @@ import { setState, useAppState } from "../../../state/store";
 import { bytes, sig } from "../../format";
 import { href } from "../../router";
 import { Notice, SourceTag } from "../../components/bits";
+import { toast } from "../../components/Toasts";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 const FIT_TEXT: Record<Fit, { led: "ok" | "warn" | "bad"; text: string }> = {
@@ -186,6 +187,8 @@ export function Models() {
         points.push({ threads: n, gemm, gemv });
       }
       setState((s) => ({ ...s, threadSweep: { measuredAt: new Date().toISOString(), cpu: hw.cpu.brand, points } }));
+      const top = points.reduce((a, b) => (b.gemm / a.gemm + b.gemv / a.gemv > 2 ? b : a));
+      toast({ title: "Thread check done", body: `The kernels ran fastest at ${top.threads} threads. The advice above is updated.` });
     } catch (e) {
       setSweepError(String((e as Error)?.message ?? e));
     }

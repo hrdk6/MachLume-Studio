@@ -1,7 +1,10 @@
-import { useEffect, useState } from "preact/hooks";
-import { native, type OllamaStatus } from "../../../desktop/native";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import type { SavedSession } from "../../../desktop/calibration";
+import { native, type HardwareInfo, type OllamaStatus } from "../../../desktop/native";
+import { experiments, personalBests, type Best } from "../../../desktop/records";
 import { isStale, latest, metricIndex, useTelemetry } from "../../../desktop/telemetry";
 import { MIN_RUNS_FOR_CALIBRATION } from "../../../model/calibrate";
+import type { DeviceProfile } from "../../../bench/types";
 import { useAppState } from "../../../state/store";
 import { bytes, rate, sig, watts } from "../../format";
 import { href } from "../../router";
@@ -17,7 +20,7 @@ interface Step {
 }
 
 /** Where a new user is on the way to a prediction they can trust, from the app's real state. */
-function useSetup(): { steps: Step[]; next: Step | undefined } {
+function useSetup(): { steps: Step[]; next: Step | undefined; sessions: SavedSession[] | null; ollama: OllamaStatus | null; profile: DeviceProfile | undefined } {
   const app = useAppState();
   const profile = nativeProfileOf(app.profiles);
   const sessions = useSavedSessions();
@@ -60,7 +63,79 @@ function useSetup(): { steps: Step[]; next: Step | undefined } {
       action: warm >= MIN_RUNS_FOR_CALIBRATION ? undefined : { label: "Profile another run", href: href("profiler") },
     },
   ];
-  return { steps, next: steps.find((s) => !s.done) };
+  return { steps, next: steps.find((s) => !s.done), sessions, ollama, profile };
+}
+
+const day = (ms?: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
+
+function Record(props: { label: string; best: Best | null; unit: string; digits?: number; empty: string }) {
+  const b = props.best;
+  return (
+    <div class="record">
+      <span class="record-label">{props.label}</span>
+      <span class="record-value">
+        {b ? sig(b.value, props.digits ?? 3) : "–"}
+        <small>{props.unit}</small>
+      </span>
+      <span class="record-sub">
+        {b ? `${day(b.createdMs)}, ${b.promptTokens.toLocaleString("en-US")}-token prompt${b.threads ? `, ${b.threads} threads` : ""}` : props.empty}
+      </span>
+    </div>
+  );
+}
+
+/** The user's own bests, and one experiment that could beat them; "Another idea" cycles through the rest. */
+function Bests(props: { sessions: SavedSession[]; ollama: OllamaStatus | null; profile: DeviceProfile | undefined; hw: HardwareInfo | null }) {
+  const [k, setK] = useState(0);
+  // The Overview re-renders on every sample; the records only change with the saved runs.
+  const { bests, ideas } = useMemo(
+    () => ({
+      bests: personalBests(props.sessions),
+      ideas: experiments({
+        sessions: props.sessions,
+        models: props.ollama?.models.map((m) => m.name) ?? [],
+        profileAgeDays: props.profile ? (Date.now() - Date.parse(props.profile.createdAt)) / 864e5 : null,
+        logical: props.hw?.cpu.logicalProcessors ?? 1,
+        performanceCores: props.hw && props.hw.cpu.coreClasses.length > 1 ? props.hw.cpu.coreClasses[0]!.cores : 0,
+      }),
+    }),
+    [props.sessions, props.ollama, props.profile?.id, props.hw],
+  );
+  const idea = ideas.length ? ideas[k % ideas.length]! : null;
+  if (!bests && !idea) return null;
+  return (
+    <section class="panel" aria-labelledby="bests-h">
+      <h2 id="bests-h">{bests ? `Your bests on ${bests.model}` : "Next experiment"}</h2>
+      {bests && (
+        <>
+          <p class="small muted">From {bests.runs} saved runs on this PC. Each counts only runs of this model, so they compare like with like.</p>
+          <div class="records">
+            <Record label="Fastest generation" best={bests.decode} unit="tok/s" empty="No runs yet" />
+            <Record label="Fastest prompt processing" best={bests.prefill} unit="tok/s" empty="Needs a run with the model already loaded" />
+            <Record label="Least energy per token" best={bests.energy} unit="J" empty="Needs package power" />
+          </div>
+        </>
+      )}
+      {idea && (
+        <div class="experiment" key={idea.id}>
+          <div>
+            <b>{idea.title}</b>
+            <p class="small muted">{idea.body}</p>
+          </div>
+          <div class="row" style={{ gap: 8 }}>
+            <a class="btn small" href={href(idea.action.route, idea.action.params)}>
+              {idea.action.label}
+            </a>
+            {ideas.length > 1 && (
+              <button class="btn secondary small" type="button" onClick={() => setK((n) => n + 1)}>
+                Another idea
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 /** The setup checklist: first on the page while a step is left, at the end once all are done. */
@@ -213,8 +288,10 @@ export function Overview() {
         />
       </section>
 
+      {setup.sessions && <Bests sessions={setup.sessions} ollama={setup.ollama} profile={setup.profile} hw={hw} />}
+
       {cores.length > 0 && last && (
-        <section class="panel" aria-labelledby="cores-h" style={{ marginTop: 16 }}>
+        <section class="panel" aria-labelledby="cores-h">
           <h2 id="cores-h">Logical processors</h2>
           <p class="small muted">
             {hw?.cpu.coreClasses.map((c, i) => `${c.cores} ${hybrid ? (i === 0 ? "performance" : "efficiency") : ""} core${c.cores === 1 ? "" : "s"}`).join(" + ")}

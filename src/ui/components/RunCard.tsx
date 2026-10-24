@@ -43,7 +43,7 @@ function MeasuredBreakdown(props: { a: RunErrors }) {
   const scale = Math.max(d.measuredS, d.roofS + d.overheadAssumedS);
   return (
     <div style={{ marginTop: 10 }}>
-      <div class="screen">
+      <div class="screen bars">
       <StackedBar title="Predicted time per decoded token" segments={predicted} scaleTo={scale} />
       <StackedBar title="Measured time per decoded token" segments={measured} scaleTo={scale} />
       <div class="legend">

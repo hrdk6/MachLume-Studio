@@ -26,10 +26,6 @@ export function Home() {
     <>
       <section class="hero">
         <div class="hero-text">
-          <div class="eyebrow">
-            <span aria-hidden="true" />
-            Performance intelligence
-          </div>
           <h1 class="hero-title">How fast will an LLM run on this device, and why?</h1>
           <p class="lede">
             Roofline Lab measures your device from inside the browser, predicts LLM speed from those measurements, then runs a real model to check
@@ -46,13 +42,9 @@ export function Home() {
             </a>
           </div>
           <p class="small faint">
-            About two minutes. Downloads {caps && caps.gpu.kind !== "ok" && caps.env.mobile ? "about 90 MB" : "about 200 MB"} of model weights once.
+            About two minutes. Downloads {caps && caps.gpu.kind !== "ok" && caps.env.mobile ? "about 90 MB" : "about 200 MB"} of model weights once. Nothing
+            leaves this device unless you share it.
           </p>
-          <div class="hero-trust" aria-label="Product attributes">
-            <span>Browser-native</span>
-            <span>Private by default</span>
-            <span>Evidence-led</span>
-          </div>
         </div>
         <div class="hero-plot">
           <div class="hero-plot-label">
@@ -77,30 +69,20 @@ export function Home() {
 
       <section class="workspace-overview" aria-labelledby="workspace-h">
         <div class="workspace-heading">
-          <div>
-            <div class="eyebrow">
-              <span aria-hidden="true" />
-              Workspace state
-            </div>
-            <h2 id="workspace-h">Everything you need, at a glance</h2>
-          </div>
-          <span class="workspace-stamp">LOCAL ANALYSIS</span>
+          <h2 id="workspace-h">This device so far</h2>
         </div>
         <div class="workspace-grid">
           <a class="workspace-item" href={href("measure")}>
-            <span class="workspace-index">01</span>
             <span class="workspace-label">Device baseline</span>
             <strong>{profile ? profile.label : "No profile measured"}</strong>
             <small>{profile ? "Ceilings are ready for modelling." : "Measure once to create a hardware baseline."}</small>
           </a>
           <a class="workspace-item" href={href("measure")}>
-            <span class="workspace-index">02</span>
             <span class="workspace-label">Compute path</span>
             <strong>{capability}</strong>
             <small>{capabilityNote}</small>
           </a>
           <a class="workspace-item" href={href(lastRun ? "verify" : "predict")}>
-            <span class="workspace-index">03</span>
             <span class="workspace-label">Validation</span>
             <strong>{lastRun ? `${sig(lastRun.decodeTps.median)} tok/s observed` : "No validation run"}</strong>
             <small>{lastRun ? "Compare this result with the roofline estimate." : "Predict first, then verify with a real model."}</small>
@@ -120,14 +102,8 @@ export function Home() {
 
       <section class="home-workflow" aria-labelledby="workflow-h">
         <div class="workflow-heading">
-          <div>
-            <div class="eyebrow">
-              <span aria-hidden="true" />
-              Decision workflow
-            </div>
-            <h2 id="workflow-h">From device signal to a confident model choice</h2>
-          </div>
-          <p class="small muted">Each step preserves the measurements and assumptions behind the result.</p>
+          <h2 id="workflow-h">Four steps to a model you can trust on this device</h2>
+          <p class="small muted">Each step keeps the measurements and assumptions behind its result.</p>
         </div>
         <ol class="pipeline" aria-label="The four steps">
           {steps.map((s) => (

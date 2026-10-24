@@ -30,7 +30,7 @@ const state = {
 };
 const VIEW = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
-  desktop: { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 },
+  desktop: { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 },
 };
 
 const browser = await chromium.launch({ channel: arg("channel", "chrome"), headless: true, args: ["--enable-unsafe-webgpu"] });
