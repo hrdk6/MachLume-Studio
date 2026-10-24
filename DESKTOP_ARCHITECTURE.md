@@ -109,6 +109,7 @@ Rust (`src-tauri/src/bench`). Its kernels are ports of the loops llama.cpp runs 
 in two builds as Ollama ships them: AVX2 + AVX-VNNI ("alderlake") and AVX2 ("haswell"). They are:
 - the repacked 4-bit GEMM and GEMV (`q4_0x8`);
 - the 4-bit and 8-bit block dot products;
+- the decode attention loop (fp16 dot, online softmax, fp16 value accumulation);
 - f16 and f32 dot products;
 - FMA chains and a streaming read.
 
@@ -117,7 +118,8 @@ How it runs:
   marks the result failed instead of timing it.
 - **Threads.** A persistent pool runs on llama.cpp's default thread count, which can be changed. All
   threads run together for 250 ms windows: a warm-up window, then K samples. Each sample sums the
-  per-thread rates, since llama.cpp keeps all its threads busy (MODEL.md §11).
+  per-thread rates, since llama.cpp keeps all its threads busy (MODEL.md §11). Like llama.cpp's, the
+  threads ask Windows not to throttle them, so a window behind others still measures what Ollama gets.
 - **Cost.** About 25 s. It can be cancelled between samples.
 
 The results become a CPU profile marked `native`. Predict and Recommend use it like any profile. Verify
@@ -154,7 +156,11 @@ The desktop app gives it three new inputs: native CPU ceilings, exact model fact
 table (bytes, weight counts and attention widths per op class), and llama.cpp's configuration from
 Ollama's log. Every profiled run gets a pure prediction of its prefill time and decode speed, made from
 those alone and saved with the session, then set against Ollama's timings with both phases plotted on
-the roofline. The equations and the results are in docs/MODEL.md §11.
+the roofline.
+
+Saved sessions also calibrate the model: per phase, fitted on the other runs and graded leave-one-out.
+A new run's calibrated prediction comes from the runs saved before it, and is saved with it. The
+equations and the results are in docs/MODEL.md §11 and §12.
 
 ### F. Correlation and diagnosis
 For a recorded session the engine computes:

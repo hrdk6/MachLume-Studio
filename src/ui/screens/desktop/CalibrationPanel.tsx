@@ -3,8 +3,10 @@ import { MIN_RUNS_FOR_CALIBRATION } from "../../../model/calibrate";
 import { sig } from "../../format";
 import { fitText } from "./RunPrediction";
 
-const pct = (x: number) => `${sig(Math.abs(x) * 100, 2)}%`;
-const signed = (x: number) => `${x >= 0 ? "+" : "−"}${sig(Math.abs(x) * 100, 2)}%`;
+/** A relative error as a percentage: one decimal below 10%, none above. */
+const pctText = (x: number) => { const v = Math.abs(x) * 100; return v >= 10 ? v.toFixed(0) : v.toFixed(1); };
+const pct = (x: number) => `${pctText(x)}%`;
+const signed = (x: number) => `${x >= 0 ? "+" : "−"}${pctText(x)}%`;
 const secs = (s: number) => (s >= 1 ? `${sig(s, 3)} s` : `${sig(s * 1e3, 3)} ms`);
 
 /** One plain sentence on whether calibration earned its place, judged out of sample. */

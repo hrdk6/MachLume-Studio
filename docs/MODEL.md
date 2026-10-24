@@ -299,7 +299,8 @@ Rust from `ggml-cpu/arch/x86` (AVX2, with AVX-VNNI where the CPU has it: Ollama'
 | `bwGemvQ4x8` | `ggml_gemv_q4_0_8x8_q8_0` over a buffer far larger than any cache | decode of 4-bit layer weights |
 | `dotQ8`, `bwGemvQ8` | `ggml_vec_dot_q8_0_q8_0` (8-bit weights are not repacked on x86) | 8-bit weights, and the LM head (often Q6_K) |
 | `dotQ4`, `bwGemvQ4` | `ggml_vec_dot_q4_0_q8_0` | 4-bit weights when repacking is off |
-| `dotF16` | `ggml_vec_dot_f16` | attention (llama.cpp's CPU flash attention over the fp16 KV cache) |
+| `attnF16` | the per-position loop of llama.cpp's CPU flash attention for one query (fp16 dot product, online softmax with `expf`, fp16 accumulation of the value), from cache | decode attention, timed by (R1s) in §12 |
+| `dotF16` | `ggml_vec_dot_f16` | prefill attention (llama.cpp's tiled path; the dot rate stands in) |
 | `gemmF32`, `peakF32`, `bwRead` | f32 dot, FMA chains, streaming read | other ops; the roofline's reference lines |
 
 ggml repacks Q4_0 (and Q4_K) layer weights into this interleaved layout on every AVX2 CPU unless told
@@ -308,7 +309,10 @@ not to; Ollama's log confirms it (`CPU_REPACK model buffer size = 3744.00 MiB` f
 **Threads.** llama.cpp hands out matmul chunks dynamically (`ggml_threadpool_chunk_add`), so every thread
 stays busy until an operation ends, on fast and slow cores alike. The benchmark therefore runs all
 threads together for a fixed window and sums their rates. Timing the slowest of equal static shares
-would understate a hybrid CPU: P-cores would sit idle waiting for E-cores. The default thread count is
+would understate a hybrid CPU: P-cores would sit idle waiting for E-cores. Like llama.cpp
+(`ggml_thread_apply_priority`), the benchmark threads also ask Windows not to throttle them. Without
+that, a run with the app's window behind others measured 43 GB/s where Ollama was getting 55. The
+default thread count is
 llama.cpp's own: half the logical processors when there are more than four (`common.cpp`), which is
 what Ollama runs with unless `num_thread` is set. Windows decides which cores run which thread. On the
 development PC the 4-bit GEMM at 7 of 14 threads measured between 480 and 800 GFLOP/s from one run to
@@ -351,5 +355,69 @@ fixed cost per prefill that the roofline leaves out:
 - thread synchronisation across the few hundred operations of a forward pass;
 - ggml's slower 4-row path for prompt rows that do not fill a 16-row tile.
 
-Fitting that cost is the calibration step (§7, PLAN.md milestone 6). The 44-token run also had the PC
-paging (0.2 GB of RAM free, 5,260 hard faults/s).
+The 44-token run also had the PC paging (0.2 GB of RAM free, 5,260 hard faults/s). The calibration in §12,
+with many more runs, revises this reading: the 44-token run was a cold start, and warm runs show a scale,
+not a fixed cost.
+
+## 12. Calibration for Ollama runs, and what it found
+
+Code: [`src/desktop/calibration.ts`](../src/desktop/calibration.ts); shown in the profiler and on Predict
+for native profiles.
+
+**Fit.** Every saved session's pure prediction is recomputed with the current native profile, so all runs
+are measured against one set of ceilings. Then, per phase:
+
+- (C1) t_cal = α·t_roof + τ, by weighted least squares on relative error, as in §7.
+- **Fixed term τ.** It is fitted only when the runs' roofline times span at least 2×. On runs of nearly
+  equal length, which is every decode token, a constant cannot be told apart from a scale, so they get
+  α alone.
+- **Grading.** Every run is graded leave-one-out, and the app says plainly whether calibration beat the
+  pure prediction on unseen runs.
+- **Data quality.** Two kinds of runs are kept out of the prefill fit:
+  - a prefill more than 2× faster than the roofline allows (Ollama answered from its prompt cache);
+  - the first prompt after Ollama loads the model (a cold start), which is not the steady state the
+    roofline describes. Its penalty is reported against the warm fit.
+
+**Decode attention (R1s).** llama.cpp's decode attention handles each cached position in a dependent
+chain: read the key row, take a dot product and an `expf`, then read and accumulate the value row. Memory
+time cannot hide under compute time there, so for this op
+
+(R1s) t = F / C_attn + B / β
+
+with C_attn the in-cache rate of that loop (`attnF16`) and B the KV bytes, counted once per KV head. With
+grouped-query attention, each row read from memory serves every query head of its group. Two
+measurements support the sum:
+- streaming the KV cache from memory instead of cache took 16.2 instead of 7.3 ps per FLOP, close to the
+  two times added;
+- a bracketed experiment, below.
+
+**Results on the development PC.** Llama 3 8B Q4_0; 16 recorded runs (12 warm), 42–1,652 prompt tokens;
+evidence in docs/evidence/desktop-ollama-llama3-*.json; profile docs/evidence/desktop-native-cpu-m6.json.
+The calibrated column is graded leave-one-out.
+
+| Phase | Fit | Pure, median error | Calibrated, median error |
+|---|---|---|---|
+| Prefill (12 warm runs) | 1.06 × roofline, τ = 0 | 4.8% | 2.4% |
+| Decode (16 runs) | 1.11 × roofline | 9.6% | 3.8% |
+
+- **Prefill falls short of the roofline by a scale, not a fixed cost.** The runs span a 40× range of
+  lengths, so a τ was free to appear; it fitted to zero. llama.cpp's prefill reaches about 94% of the
+  measured GEMM ceiling (91% with the milestone 5 profile). The 0.14 s "fixed cost" seen in §11 came
+  from mixing in cold starts.
+- **Cold starts.** The first prompt after a load took a median 14% longer than the warm calibrated
+  prediction (4 runs). Weights still arriving from the file cache and memory pressure both fit this; the
+  session readings show which applied.
+- **Decode depends on the PC's state as much as on the model.** The same PC's streaming bandwidth
+  measured 63–79 GB/s over one evening, unthrottled: power management, other programs and memory
+  pressure, with only 15 GB of RAM for an 8B model. A profile measured in a faster state than the runs predicts decode
+  9.6% too fast, and calibration corrects that (3.8%). With the milestone 5 profile, measured near most
+  runs, pure decode is already within 3.2%, and calibration makes it worse (5.2%). The app reports
+  whichever is true for the user's runs.
+- **Attention at long context.** Three runs back to back (120, 1,652 and 120 prompt tokens) share one
+  state of the PC, so the ratio of their decode speeds tests the model, whatever the ceilings' absolute
+  level:
+  - measured: 1,652-token decode at 0.886 of the short runs';
+  - timing attention as an f16 dot product predicted 0.959;
+  - with `attnF16` (89 GFLOP/s, against 257 for the plain dot) and (R1s): 0.863.
+
+  This rests on one bracketed comparison; more contexts and models would firm it up.

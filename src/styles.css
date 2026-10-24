@@ -97,6 +97,193 @@
     --led-off: #46555c;
   }
 }
+
+/* More information density, using real state and clear separators instead of decoration. */
+.page-head {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--edge);
+}
+.panel > h2:first-child,
+.panel > h3:first-child {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.workspace-overview {
+  margin: 24px 0;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+.workspace-heading,
+.workflow-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px;
+  border-bottom: 1px solid var(--edge);
+}
+.workspace-heading .eyebrow,
+.workflow-heading .eyebrow {
+  margin: 0 0 7px;
+}
+.workspace-heading h2,
+.workflow-heading h2 {
+  margin: 0;
+  font-size: clamp(1.2rem, 2vw, 1.48rem);
+}
+.workspace-stamp {
+  flex: none;
+  padding: 4px 7px;
+  border: 1px solid var(--edge);
+  color: var(--ink-3);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.workspace-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.workspace-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 3px 12px;
+  padding: 16px 18px;
+  color: var(--ink);
+  text-decoration: none;
+  border-top: 1px solid var(--edge);
+}
+.workspace-item:first-child {
+  border-top: 0;
+}
+.workspace-item:hover {
+  background: var(--panel-2);
+}
+.workspace-index {
+  grid-row: span 3;
+  color: var(--meas);
+  font-size: 1.2rem;
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.workspace-label {
+  color: var(--ink-3);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.workspace-item strong {
+  font-size: 1rem;
+  line-height: 1.2;
+}
+.workspace-item small {
+  color: var(--ink-2);
+  line-height: 1.38;
+}
+
+.home-workflow {
+  margin: 32px 0 26px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+.workflow-heading p {
+  max-width: 34ch;
+  margin: 0;
+  text-align: right;
+}
+.home-workflow .pipeline {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin: 0;
+}
+.home-workflow .pipeline li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: 4px 12px;
+  min-height: 126px;
+  padding: 17px 18px;
+  border-top: 1px solid var(--edge);
+}
+.home-workflow .pipeline li + li::before {
+  display: none;
+}
+.home-workflow .pipeline .n {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0;
+  box-shadow: none;
+}
+.home-workflow .pipeline li.done .n,
+.home-workflow .pipeline li[aria-current="step"] .n {
+  box-shadow: none;
+}
+.home-workflow .pipeline li[aria-current="step"] {
+  border-left: 4px solid var(--meas);
+  padding-left: 14px;
+}
+.home-workflow .pipeline li.done {
+  border-left: 4px solid var(--ok);
+  padding-left: 14px;
+}
+
+@media (min-width: 720px) {
+  .workspace-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .workspace-item {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-height: 174px;
+    border-top: 0;
+    border-left: 1px solid var(--edge);
+  }
+  .workspace-item:first-child {
+    border-left: 0;
+  }
+  .workspace-index {
+    min-height: 1.25rem;
+  }
+  .home-workflow .pipeline {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .home-workflow .pipeline li {
+    grid-template-columns: 1fr;
+    align-content: start;
+    min-height: 198px;
+    border-top: 0;
+    border-left: 1px solid var(--edge);
+  }
+  .home-workflow .pipeline li:first-child {
+    border-left: 0;
+  }
+  .home-workflow .pipeline li[aria-current="step"],
+  .home-workflow .pipeline li.done {
+    border-left-width: 4px;
+    padding-left: 14px;
+  }
+  .home-workflow .pipeline li:first-child[aria-current="step"],
+  .home-workflow .pipeline li:first-child.done {
+    border-left-width: 4px;
+  }
+}
+
+@media (max-width: 600px) {
+  .workspace-heading,
+  .workflow-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .workflow-heading p {
+    text-align: left;
+  }
+}
 :root[data-theme="dark"] {
   color-scheme: dark;
   --paper: #11171b;
