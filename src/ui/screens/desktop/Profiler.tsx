@@ -4,6 +4,7 @@ import { native, type ModelFacts, type OllamaStatus, type ProfileEvent, type Pro
 import { metricIndex, seriesOf, useTelemetry } from "../../../desktop/telemetry";
 import { promptFor } from "../../../engine/prompts";
 import { profileBackend, profileCpuEngine, type DeviceProfile } from "../../../bench/types";
+import { calibrate, calibratedPrediction, COLD_LOAD_MS, type CalibratedPrediction, type OllamaCalibration } from "../../../desktop/calibration";
 import { predictRun, type RunPrediction } from "../../../desktop/predict";
 import { useAppState } from "../../../state/store";
 import { bytes, dur, sig } from "../../format";
@@ -11,12 +12,17 @@ import { href } from "../../router";
 import { Field, Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
 import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
-import { EngineConfigPanel, PredictionPanel, type PredictionSource } from "./RunPrediction";
+import { CalibrationPanel } from "./CalibrationPanel";
+import { EngineConfigPanel, PredictionPanel, type PredictionSource, type ShownCalibration } from "./RunPrediction";
+import { loadSavedSessions, sessionsChanged, useOllamaCalibration } from "./useCalibration";
 
+// Longer prompts span several of llama.cpp's 512-token micro-batches; Ollama's default context is 4096.
 const LENGTHS = [
   { value: "32", label: "≈32 tokens" },
   { value: "128", label: "≈128 tokens" },
   { value: "512", label: "≈512 tokens" },
+  { value: "1024", label: "≈1024" },
+  { value: "2048", label: "≈2048" },
 ];
 const GEN = [
   { value: "32", label: "32" },
@@ -38,6 +44,24 @@ interface Session {
   predictedWith?: PredictionSource | null;
   /** Why no prediction was made (unsupported weights, GPU placement, ...). */
   predictionError?: string | null;
+  /** The calibrated prediction made when the run was recorded, from the runs saved before it. */
+  calibrated?: (CalibratedPrediction & { coldStart?: ShownCalibration["coldStart"] }) | null;
+}
+
+const coldStartOf = (r: ProfileResult, cal: OllamaCalibration): ShownCalibration["coldStart"] =>
+  r.engine.loadMs > COLD_LOAD_MS ? { extra: cal.coldStart.medianExtra, runs: cal.coldStart.runs } : null;
+
+/**
+ * The calibrated prediction shown with a session: the one saved at recording time if there is one,
+ * otherwise one computed now from the other saved runs (never from the run itself).
+ */
+function shownCalibration(s: Session, cal: OllamaCalibration | null, profile: DeviceProfile | undefined, savedId: string | null): ShownCalibration | null {
+  if (s.calibrated) return { ...s.calibrated, frozen: true };
+  if (!cal || !profile || !s.facts) return null;
+  const p = predictRun(s.result, s.facts, profile.ceilings);
+  if ("error" in p) return null;
+  const c = calibratedPrediction(cal, { prefillS: p.prefill.predicted, decodeS: 1 / p.decode.predicted }, savedId ?? undefined);
+  return c ? { ...c, frozen: false, coldStart: coldStartOf(s.result, cal) } : null;
 }
 
 /** The newest natively measured CPU profile: the ceilings Ollama's llama.cpp runs under. */
@@ -145,7 +169,7 @@ function PhaseTable(props: { r: ProfileResult }) {
   );
 }
 
-function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | null; frozen: boolean; hasNative: boolean }) {
+function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | null; frozen: boolean; hasNative: boolean; cal: ShownCalibration | null }) {
   const { result: r, facts, observations } = props.s;
   const s = props.s;
   const e = r.engine;
@@ -178,7 +202,7 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
       </section>
 
       {s.prediction && s.predictedWith ? (
-        <PredictionPanel p={s.prediction} source={s.predictedWith} frozen={props.frozen} />
+        <PredictionPanel p={s.prediction} source={s.predictedWith} frozen={props.frozen} cal={props.cal} />
       ) : s.predictionError ? (
         <Notice kind="info" title="No roofline prediction for this run">
           <p class="small">{s.predictionError}</p>
@@ -259,6 +283,8 @@ export function Profiler() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SessionMeta | null>(null);
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
+  /** The saved session on screen, so its calibrated value is fitted without it. */
+  const [openedId, setOpenedId] = useState<string | null>(null);
 
   const refresh = async () => {
     const s = await native.ollamaStatus();
@@ -274,6 +300,7 @@ export function Profiler() {
   const nativeProfile = nativeProfileOf(app.profiles);
   const cpuProfile = nativeProfile ?? app.profiles.find((p) => profileBackend(p) === "cpu" && p.source === "measured");
   const [frozen, setFrozen] = useState(true);
+  const calibration = useOllamaCalibration(nativeProfile);
 
   const run = async () => {
     setRunning(true);
@@ -288,14 +315,24 @@ export function Profiler() {
       ]);
       const file = status?.models.find((m) => m.name === model)?.sizeBytes ?? null;
       const observations = observe(result, facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
+      const predicted = predictionFor(result, facts, nativeProfile);
+      // The calibrated prediction comes from the runs saved before this one, and is saved with it.
+      let calibrated: Session["calibrated"] = null;
+      if (nativeProfile && predicted.prediction) {
+        const cal = calibrate(await loadSavedSessions().catch(() => []), nativeProfile);
+        const c = calibratedPrediction(cal, { prefillS: predicted.prediction.prefill.predicted, decodeS: 1 / predicted.prediction.decode.predicted });
+        calibrated = c ? { ...c, coldStart: coldStartOf(result, cal) } : null;
+      }
       setFrozen(true);
+      setOpenedId(null);
       setSession({
         label: `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}`,
         result,
         facts,
         observations,
         prompt: { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold },
-        ...predictionFor(result, facts, nativeProfile),
+        ...predicted,
+        calibrated,
       });
       await refresh();
     } catch (e) {
@@ -415,10 +452,12 @@ export function Profiler() {
           saved={saved}
           frozen={frozen}
           hasNative={Boolean(nativeProfile)}
+          cal={shownCalibration(session, calibration, nativeProfile, openedId ?? saved?.id ?? null)}
           onSave={async () => {
             try {
               setSaved(await native.sessionSave(session));
               setSessions(await native.sessionsList());
+              sessionsChanged();
             } catch (e) {
               setError(`Could not save: ${(e as Error)?.message ?? e}`);
             }
@@ -427,6 +466,8 @@ export function Profiler() {
       )}
 
 
+
+      {nativeProfile && calibration && <CalibrationPanel cal={calibration} />}
 
       <section class="panel" aria-labelledby="sess-h">
         <h2 id="sess-h">Saved sessions</h2>
@@ -450,6 +491,7 @@ export function Profiler() {
                       const file = status?.models.find((x) => x.name === s.result.model)?.sizeBytes ?? null;
                       const observations = observe(s.result, s.facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
                       setFrozen(Boolean(s.prediction));
+                      setOpenedId(m.id);
                       setSession(s.prediction ? { ...s, observations } : { ...s, observations, ...predictionFor(s.result, s.facts, nativeProfile) });
                       setSaved(m);
                       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -463,6 +505,7 @@ export function Profiler() {
                     onClick={async () => {
                       await native.sessionDelete(m.id);
                       setSessions(await native.sessionsList());
+                      sessionsChanged();
                     }}
                   >
                     Delete

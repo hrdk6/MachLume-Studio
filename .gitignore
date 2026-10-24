@@ -15,3 +15,4 @@ coverage/
 
 # Phone checklist
 PHONE_TEST_CHECKLIST.md
+.claude/
