@@ -7,7 +7,7 @@ import { href, navigate, useRoute, type Route } from "./ui/router";
 import { sig } from "./ui/format";
 import { latest, useTelemetry } from "./desktop/telemetry";
 import { native } from "./desktop/native";
-import { gpuLuids } from "./ui/screens/desktop/common";
+import { gpuLuids, npuLuids } from "./ui/screens/desktop/common";
 import { useCaps, useOnline } from "./ui/caps";
 import { activeProfile, setState, useAppState } from "./state/store";
 import { Home } from "./ui/screens/Home";
@@ -63,11 +63,13 @@ function NavGlyph(props: { glyph: Glyph }) {
 function Ticker() {
   const t = useTelemetry();
   const gpu = gpuLuids(t.catalog)[0];
+  const npu = npuLuids(t.catalog)[0];
   const cells: { label: string; id: string; unit: string }[] = [
     { label: "CPU", id: "cpu.util", unit: "%" },
     { label: "Package", id: "power.package", unit: "W" },
     { label: "Memory", id: "mem.used_pct", unit: "%" },
     ...(gpu ? [{ label: "GPU", id: `gpu.${gpu}.util`, unit: "%" }] : []),
+    ...(npu ? [{ label: "NPU", id: `npu.${npu}.util`, unit: "%" }] : []),
   ];
   return (
     <a class="ticker" href={href("monitor")} title="Open the Live monitor" aria-label="Live readings: open the Live monitor">
@@ -204,7 +206,7 @@ export function App() {
       ...(desktop
         ? [
             go("home", "Overview", "overview", undefined, "home live tiles cores"),
-            go("hardware", "Hardware", "hardware", undefined, "cpu gpu memory metrics sources"),
+            go("hardware", "Hardware", "hardware", undefined, "cpu gpu npu memory metrics sources"),
             go("monitor", "Live monitor", "monitor", undefined, "charts telemetry power clock"),
             go("profiler", "AI profiler", "profiler", undefined, "ollama run record session"),
             go("models", "Your models", "models", undefined, "fit memory speed threads"),
@@ -222,6 +224,12 @@ export function App() {
       out.push(
         { ...go("models", "Check which thread count is fastest", "models", "Your models", "threads num_thread"), id: "do-threads", group: "Do" },
         { ...go("profiler", "Compare saved runs", "profiler", "AI profiler", "sessions export report"), id: "do-compare", group: "Do" },
+        {
+          ...go("hardware", "Check the NPU and run work on it", "hardware", "Hardware", "npu neural processor ai boost openvino tops benchmark"),
+          id: "do-npu",
+          group: "Do",
+          run: () => navigate("hardware", { focus: "npu" }),
+        },
       );
     for (const t of ["light", "dark", "system"] as const)
       if (t !== theme)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { DeviceProfile } from "../bench/types";
 import type { ThreadSweep } from "../desktop/models";
+import type { NpuBenchOutput } from "../desktop/native";
 import type { VerifiedRun } from "../engine/types";
 
 /**
@@ -33,6 +34,8 @@ export interface AppState {
   inFlightRun: { modelId: string; quant: string; startedAt: string } | null;
   /** Desktop app: llama.cpp's kernels measured at several thread counts (Your models). */
   threadSweep: ThreadSweep | null;
+  /** Desktop app: the latest NPU benchmark (Hardware). */
+  npuBench: NpuBenchOutput | null;
 }
 
 const KEY = "roofline-lab:v1";
@@ -40,7 +43,7 @@ const KEY = "roofline-lab:v1";
 export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45 };
 
 function initial(): AppState {
-  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, submissions: [], inFlightRun: null, threadSweep: null };
+  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, submissions: [], inFlightRun: null, threadSweep: null, npuBench: null };
 }
 
 function load(): AppState {

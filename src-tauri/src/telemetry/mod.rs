@@ -3,6 +3,8 @@
 //! with the reason instead of being filled in.
 
 #[cfg(windows)]
+pub mod dxcore;
+#[cfg(windows)]
 pub mod igcl;
 #[cfg(windows)]
 pub mod pdh;
@@ -18,7 +20,7 @@ pub struct MetricInfo {
     /// Stable id, for example "cpu.util", "power.package", "gpu.luid_0x00000000_0x0000f8ad.compute".
     pub id: String,
     pub label: String,
-    /// cpu, core, memory, power, thermal, gpu, gpu-memory, disk, network, app.
+    /// cpu, core, memory, power, thermal, gpu, gpu-memory, gpu-sensor, npu, npu-memory, disk, network, app.
     pub group: String,
     pub unit: String,
     /// Where the value comes from, specific enough to check by hand (for example the PDH counter path).
@@ -176,7 +178,7 @@ fn sampler(state: Shared, mut providers: Vec<Box<dyn Provider>>) {
 pub fn providers(hw: &crate::hardware::HardwareInfo) -> Vec<Box<dyn Provider>> {
     #[cfg(windows)]
     {
-        vec![Box::new(pdh::PdhProvider::new(hw)), Box::new(igcl::IgclProvider::new(hw))]
+        vec![Box::new(pdh::PdhProvider::new(hw)), Box::new(igcl::IgclProvider::new(hw)), Box::new(dxcore::DxcoreNpuProvider::new(hw))]
     }
     #[cfg(not(windows))]
     {

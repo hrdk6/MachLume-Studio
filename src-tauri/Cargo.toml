@@ -32,6 +32,12 @@ windows = { version = "=0.62.2", features = [
   "Win32_System_Registry",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
+  # NPUs: DXCore adapters, Plug and Play devices, and the processes that use them.
+  "Win32_Graphics_DXCore",
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_Properties",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Time",
 ] }
 
 [profile.release]

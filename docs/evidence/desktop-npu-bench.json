@@ -1,0 +1,253 @@
+{
+ "results": [
+  {
+   "id": "npu-gemm-2048",
+   "label": "Matrix multiply 2048×2048×2048 (f16)",
+   "kind": "compute",
+   "status": "ok",
+   "error": null,
+   "executedOn": "NPU",
+   "compiler": "plugin",
+   "compileMs": 446.9825,
+   "firstMs": 18.3521,
+   "latency": {
+    "median": 5.4844,
+    "min": 5.2972,
+    "max": 12.4309,
+    "mean": 5.697617045454547,
+    "cv": 0.16128955684199717,
+    "n": 264
+   },
+   "inferences": 264,
+   "ops": 17179869184.0,
+   "weightBytes": 8388608.0,
+   "gops": 3132.4974808547886,
+   "weightGbs": 1.5295397855736272,
+   "npuBusyMs": 5.576530303030303,
+   "ownBusyMs": 5.576530303030303,
+   "busyShare": 0.9786017691891374,
+   "deviceGops": 3080.745239502134,
+   "maxRelErr": 0.00033260444997276973,
+   "checkOk": true
+  },
+  {
+   "id": "npu-gemm-512x4096",
+   "label": "Matrix multiply 512×4096×4096 (f16)",
+   "kind": "compute",
+   "status": "ok",
+   "error": null,
+   "executedOn": "NPU",
+   "compiler": "plugin",
+   "compileMs": 766.3076,
+   "firstMs": 10.818200000000001,
+   "latency": {
+    "median": 6.0865,
+    "min": 5.9033,
+    "max": 7.277900000000001,
+    "mean": 6.145130612244897,
+    "cv": 0.029000392919760528,
+    "n": 245
+   },
+   "inferences": 245,
+   "ops": 17179869184.0,
+   "weightBytes": 33554432.0,
+   "gops": 2822.6187766368193,
+   "weightGbs": 5.512927298118788,
+   "npuBusyMs": 5.993951020408163,
+   "ownBusyMs": 5.993951020408163,
+   "busyShare": 0.9753086878914966,
+   "deviceGops": 2866.2011293562628,
+   "maxRelErr": 0.00039427356303955926,
+   "checkOk": true
+  },
+  {
+   "id": "npu-gemv-4096x8192",
+   "label": "Matrix-vector 4096×8192, one token (f16)",
+   "kind": "memory",
+   "status": "ok",
+   "error": null,
+   "executedOn": "NPU",
+   "compiler": "plugin",
+   "compileMs": 453.2115,
+   "firstMs": 441.80580000000003,
+   "latency": {
+    "median": 1.2734,
+    "min": 1.2062,
+    "max": 3.4131,
+    "mean": 1.3242095322153555,
+    "cv": 0.106259077237815,
+    "n": 1133
+   },
+   "inferences": 1133,
+   "ops": 67108864.0,
+   "weightBytes": 67108864.0,
+   "gops": 52.70053714465211,
+   "weightGbs": 52.70053714465211,
+   "npuBusyMs": 1.2404439541041483,
+   "ownBusyMs": 1.2404448367166814,
+   "busyShare": 0.9364852937433226,
+   "deviceGops": 54.10064358656177,
+   "maxRelErr": 0.0003672882260177854,
+   "checkOk": true
+  },
+  {
+   "id": "npu-ffn-prefill",
+   "label": "Llama 3.2 1B feed-forward block, 128 tokens (f16, random weights)",
+   "kind": "model",
+   "status": "ok",
+   "error": null,
+   "executedOn": "NPU",
+   "compiler": "plugin",
+   "compileMs": 817.7986000000001,
+   "firstMs": 16.6894,
+   "latency": {
+    "median": 5.0441,
+    "min": 4.8541,
+    "max": 6.867,
+    "mean": 5.089023050847459,
+    "cv": 0.037035363289888684,
+    "n": 295
+   },
+   "inferences": 295,
+   "ops": 12884901888.0,
+   "weightBytes": 100663296.0,
+   "gops": 2554.4501274756644,
+   "weightGbs": 19.95664162090363,
+   "npuBusyMs": 4.920647457627118,
+   "ownBusyMs": 4.920647457627118,
+   "busyShare": 0.9667795027088776,
+   "deviceGops": 2618.5379056221764,
+   "maxRelErr": 0.0005900878353330361,
+   "checkOk": true
+  },
+  {
+   "id": "npu-ffn-decode",
+   "label": "Llama 3.2 1B feed-forward block, one token (f16, random weights)",
+   "kind": "model",
+   "status": "ok",
+   "error": null,
+   "executedOn": "NPU",
+   "compiler": "plugin",
+   "compileMs": 614.3870000000001,
+   "firstMs": 154.9479,
+   "latency": {
+    "median": 1.8731,
+    "min": 1.7883,
+    "max": 3.1545,
+    "mean": 1.9072528589580686,
+    "cv": 0.06092282450601406,
+    "n": 787
+   },
+   "inferences": 787,
+   "ops": 100663296.0,
+   "weightBytes": 100663296.0,
+   "gops": 53.74154930329401,
+   "weightGbs": 53.74154930329401,
+   "npuBusyMs": 1.8245590851334181,
+   "ownBusyMs": 1.8245590851334181,
+   "busyShare": 0.9564623930903187,
+   "deviceGops": 55.17129964176476,
+   "maxRelErr": 0.000577289011606066,
+   "checkOk": true
+  }
+ ],
+ "npu": {
+  "name": "Intel(R) AI Boost",
+  "luid": "luid_0x00000000_0x0000fd7a",
+  "checks": [
+   {
+    "id": "directml",
+    "label": "DirectML (Direct3D 12)",
+    "status": "unavailable",
+    "detail": "Direct3D 12 cannot open this NPU (The specified device interface or feature level is not supported on this system., 0x887a0004). The driver's registry entry names a Direct3D 12 user-mode driver that does not exist (C:\\Windows\\System32\\DriverStore\\FileRepository\\npu.inf_amd64_e0cf317939ec70f5\\npu_d3d12_umd.dll), probably left by an earlier driver version.",
+    "facts": []
+   },
+   {
+    "id": "level-zero",
+    "label": "Intel Level Zero NPU driver",
+    "status": "ready",
+    "detail": "Intel's NPU driver answers through Level Zero, the interface OpenVINO and Windows ML's OpenVINO execution provider use.",
+    "facts": [
+     {
+      "label": "API",
+      "value": "1.14"
+     },
+     {
+      "label": "Driver build",
+      "value": "1004778"
+     },
+     {
+      "label": "Clock",
+      "value": "1600 MHz, as the driver reports it"
+     },
+     {
+      "label": "Compute slices",
+      "value": "2"
+     },
+     {
+      "label": "Largest allocation",
+      "value": "8.6 GB"
+     }
+    ]
+   },
+   {
+    "id": "openvino",
+    "label": "OpenVINO",
+    "status": "ready",
+    "detail": "OpenVINO 2026.4.1 sees this NPU through its NPU plugin, and can run the NPU benchmark.",
+    "facts": [
+     {
+      "label": "Version",
+      "value": "2026.4.1"
+     },
+     {
+      "label": "NPU architecture",
+      "value": "3720"
+     },
+     {
+      "label": "Same device as Windows lists",
+      "value": "yes, by LUID"
+     },
+     {
+      "label": "Devices",
+      "value": "CPU, GPU, NPU"
+     },
+     {
+      "label": "Folder",
+      "value": "%APPDATA%\\Python\\Python314\\site-packages\\openvino\\libs"
+     }
+    ]
+   }
+  ],
+  "openvino": {
+   "version": "2026.4.1-22982-e213a147257-releases/2026/4",
+   "dir": "%APPDATA%\\Python\\Python314\\site-packages\\openvino\\libs",
+   "deviceName": "Intel(R) AI Boost",
+   "architecture": "3720",
+   "gops": [
+    [
+     "f16",
+     6553.6
+    ],
+    [
+     "i8",
+     13107.2
+    ],
+    [
+     "u8",
+     13107.2
+    ]
+   ],
+   "driverVersion": "1004778",
+   "luid": "luid_0x00000000_0x0000fd7a",
+   "memoryBytes": 8589934592
+  },
+  "tookMs": 175.5572
+ },
+ "compilerNote": "The NPU driver's compiler rejected the model: The API version found in the serialized model is not supported. Found: 8.4. Expected: 8.1. OpenVINO's own NPU compiler was used instead.",
+ "verified": true,
+ "startedWallMs": 1792912260505.2751,
+ "totalMs": 12313.4491,
+ "cancelled": false,
+ "_about": "NPU benchmark on the development PC (Intel Core Ultra 5 225H, Intel AI Boost NPU, driver 32.0.100.4778, Windows 11 build 26300), OpenVINO 2026.4.1 from pip, release build of src-tauri (cargo test --release --lib npu_bench_on_this_machine -- --ignored --nocapture). Weights are random f16 values from a fixed seed; outputs are checked against the same computation on the CPU."
+}

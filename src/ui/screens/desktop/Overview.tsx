@@ -9,7 +9,7 @@ import { useAppState } from "../../../state/store";
 import { bytes, rate, sig, watts } from "../../format";
 import { href } from "../../router";
 import { Notice } from "../../components/bits";
-import { gpuLuids, metricById, metricsIn, Spark, Tile } from "./common";
+import { gpuLuids, metricById, metricsIn, npuLuids, Spark, Tile } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 interface Step {
@@ -258,6 +258,24 @@ export function Overview() {
                 </>
               }
               spark={spark(`gpu.${luid}.util`, "var(--meas)", 100)}
+              title={util?.note ?? undefined}
+            />
+          );
+        })}
+        {npuLuids(catalog).map((luid) => {
+          const util = metricById(catalog, `npu.${luid}.util`);
+          const shared = latest(t, `npu.${luid}.mem.shared`);
+          return (
+            <Tile
+              label={`${util?.label.replace(/ busy$/, "") ?? "NPU"} (NPU)`}
+              value={latest(t, `npu.${luid}.util`)}
+              unit="%"
+              sub={
+                <>
+                  engine busy{shared !== null ? `, ${bytes(shared * 1e9)} shared memory` : ""}. <a href={href("hardware", { focus: "npu" })}>Run work on it</a>
+                </>
+              }
+              spark={spark(`npu.${luid}.util`, "var(--meas)", 100)}
               title={util?.note ?? undefined}
             />
           );

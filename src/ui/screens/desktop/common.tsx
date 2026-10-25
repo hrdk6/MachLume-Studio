@@ -34,6 +34,16 @@ export function gpuLuids(catalog: Catalog | null): string[] {
   return [...out];
 }
 
+/** NPUs with live counters, keyed by the LUID used in metric ids. */
+export function npuLuids(catalog: Catalog | null): string[] {
+  const out: string[] = [];
+  for (const m of catalog?.metrics ?? []) {
+    const k = m.id.match(/^npu\.(luid_[0-9a-f_x]+)\.util$/);
+    if (k) out.push(k[1]!);
+  }
+  return out;
+}
+
 /** A tiny line of the last minute of one metric. */
 export function Spark(props: { samples: Sample[]; catalog: Catalog | null; id: string; color: string; max?: number; windowMs?: number }) {
   const i = metricIndex(props.catalog, props.id);

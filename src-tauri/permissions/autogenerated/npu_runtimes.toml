@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-npu-runtimes"
+description = "Enables the npu_runtimes command without any pre-configured scope."
+commands.allow = ["npu_runtimes"]
+
+[[permission]]
+identifier = "deny-npu-runtimes"
+description = "Denies the npu_runtimes command without any pre-configured scope."
+commands.deny = ["npu_runtimes"]

@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "profile_ollama",
     "bench_cpu",
     "bench_cancel",
+    "npu_runtimes",
+    "bench_npu",
     "session_save",
     "sessions_list",
     "session_load",

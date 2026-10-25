@@ -1,7 +1,10 @@
 //! Static hardware discovery: what this PC is, read once at start-up.
 //! CPU identity and instruction sets come from CPUID, the core and cache topology from
-//! GetLogicalProcessorInformationEx, memory from GlobalMemoryStatusEx and GPU adapters from DXGI.
-//! Nothing here needs administrator rights.
+//! GetLogicalProcessorInformationEx, memory from GlobalMemoryStatusEx, GPU adapters from DXGI and
+//! NPUs from DXCore and Plug and Play (npu.rs). Nothing here needs administrator rights.
+
+pub mod npu;
+pub mod npu_specs;
 
 use serde::Serialize;
 
@@ -71,6 +74,11 @@ pub struct HardwareInfo {
     pub cpu: CpuInfo,
     pub memory: MemoryInfo,
     pub gpus: Vec<GpuAdapter>,
+    /// NPUs and other compute-only accelerators, which DXGI does not list.
+    pub npus: Vec<npu::NpuInfo>,
+    /// When no NPU was found but the processor's vendor publishes one for this processor: that
+    /// figure, so the UI can say an NPU is expected and missing (disabled, or without a driver).
+    pub npu_expected: Option<npu_specs::PublishedPeak>,
     /// Discovery problems, reported instead of guessed around.
     pub notes: Vec<String>,
 }
@@ -80,7 +88,8 @@ pub fn vendor_name(id: u32) -> &'static str {
         0x8086 => "Intel",
         0x10de => "NVIDIA",
         0x1002 | 0x1022 => "AMD",
-        0x5143 => "Qualcomm",
+        // PCI-SIG IDs, and "QCOM" packed as DXCore reports ACPI vendors.
+        0x5143 | 0x17cb | 0x4d4f_4351 => "Qualcomm",
         0x1414 => "Microsoft",
         _ => "Unknown",
     }
@@ -158,10 +167,18 @@ pub fn discover() -> HardwareInfo {
         Ok(m) => info.memory = m,
         Err(e) => info.notes.push(format!("Memory size unavailable: {e}")),
     }
+    if info.cpu.brand.is_empty() {
+        // No CPUID brand (an Arm PC running this x64 build under emulation): Windows' own name.
+        info.cpu.brand = reg_string(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString").map(|s| s.trim().to_string()).unwrap_or_default();
+    }
     match adapters() {
         Ok(g) => info.gpus = g,
         Err(e) => info.notes.push(format!("GPU adapters unavailable: {e}")),
     }
+    let (mut npus, notes) = npu::discover();
+    info.notes.extend(notes);
+    info.npu_expected = npu::attach_published_peaks(&mut npus, &info.cpu.vendor, &info.cpu.brand);
+    info.npus = npus;
     info
 }
 

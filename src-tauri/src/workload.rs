@@ -459,9 +459,83 @@ pub struct ProfileResult {
     pub samples: Vec<Sample>,
     /// llama.cpp's configuration from Ollama's log, when the log is readable.
     pub engine_config: Option<EngineConfig>,
+    /// What each NPU did during the run, measured rather than assumed.
+    pub npu: Vec<NpuActivity>,
 }
 
-pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent)) -> Result<ProfileResult, String> {
+/// NPU engine time between the request and the last token, from DXCore's running-time counters:
+/// for all processes, and the part Windows attributes to Ollama's own processes.
+#[derive(Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct NpuActivity {
+    pub name: String,
+    pub luid: String,
+    /// All processes (ms); None when Windows does not report NPU running time.
+    pub busy_ms: Option<f64>,
+    /// Ollama's processes (ms); None when Windows cannot attribute NPU time to processes.
+    pub ollama_busy_ms: Option<f64>,
+    pub ollama_processes: usize,
+    pub window_ms: f64,
+}
+
+/// An NPU's cumulative running time (µs) for all processes and for each Ollama process.
+struct NpuSnapshot {
+    total: Option<u64>,
+    ollama: Option<BTreeMap<u32, u64>>,
+}
+
+#[cfg(windows)]
+fn npu_snapshot(luid: &str) -> NpuSnapshot {
+    use crate::telemetry::dxcore;
+    let ollama = ollama_pids().into_iter().map(|pid| dxcore::busy_us_for_process(luid, pid).map(|t| (pid, t))).collect::<Option<BTreeMap<_, _>>>();
+    NpuSnapshot { total: dxcore::busy_us(luid), ollama }
+}
+
+#[cfg(not(windows))]
+fn npu_snapshot(_luid: &str) -> NpuSnapshot {
+    NpuSnapshot { total: None, ollama: None }
+}
+
+/// Process ids of Ollama's server and runners ("ollama.exe", "ollama app.exe", and older
+/// "ollama_llama_server.exe").
+#[cfg(windows)]
+fn ollama_pids() -> Vec<u32> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+    let Ok(snap) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+    let mut ok = unsafe { Process32FirstW(snap, &mut e) }.is_ok();
+    while ok {
+        let end = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+        if String::from_utf16_lossy(&e.szExeFile[..end]).to_ascii_lowercase().starts_with("ollama") {
+            out.push(e.th32ProcessID);
+        }
+        ok = unsafe { Process32NextW(snap, &mut e) }.is_ok();
+    }
+    unsafe {
+        let _ = CloseHandle(snap);
+    }
+    out
+}
+
+/// NPU time over the window between two snapshots. A process that appeared during the run (a
+/// runner Ollama started) counts from zero.
+fn npu_activity(name: &str, luid: &str, before: &NpuSnapshot, after: &NpuSnapshot, window_ms: f64) -> NpuActivity {
+    let busy_ms = match (before.total, after.total) {
+        (Some(a), Some(b)) => Some(b.saturating_sub(a) as f64 / 1e3),
+        _ => None,
+    };
+    let (ollama_busy_ms, ollama_processes) = match (&before.ollama, &after.ollama) {
+        (Some(a), Some(b)) => (Some(b.iter().map(|(pid, t)| t.saturating_sub(*a.get(pid).unwrap_or(&0))).sum::<u64>() as f64 / 1e3), b.len()),
+        (_, Some(b)) => (None, b.len()),
+        _ => (None, 0),
+    };
+    NpuActivity { name: name.into(), luid: luid.into(), busy_ms, ollama_busy_ms, ollama_processes, window_ms }
+}
+
+/// `npus` are the (name, LUID) of the NPUs whose activity the run records.
+pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], emit: impl Fn(ProfileEvent)) -> Result<ProfileResult, String> {
     let version = get_json("/api/version").ok().and_then(|v| v["version"].as_str().map(str::to_string));
     if version.is_none() {
         return Err(format!("Ollama is not reachable at {OLLAMA}. Start Ollama and try again."));
@@ -474,6 +548,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent))
     let now = || state.lock().unwrap().now_ms();
     let log_before = log_len();
     let baseline = req.baseline_s.unwrap_or(5.0).clamp(0.0, 60.0);
+    let npu_before: Vec<NpuSnapshot> = npus.iter().map(|(_, l)| npu_snapshot(l)).collect();
     let t_request = now();
     emit(ProfileEvent::Started { t_ms: t_request });
     let mut options = json!({ "temperature": 0, "top_k": 1, "num_predict": req.num_predict.clamp(1, 4096) });
@@ -522,6 +597,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent))
     }
     let t_done = now();
     emit(ProfileEvent::Done { t_ms: t_done });
+    let npu = npus.iter().zip(&npu_before).map(|((name, l), before)| npu_activity(name, l, before, &npu_snapshot(l), t_done - t_request)).collect();
     let ns = |k: &str| last[k].as_f64().unwrap_or(0.0) / 1e6;
     let mut engine = EngineTimings {
         load_ms: ns("load_duration"),
@@ -582,12 +658,32 @@ pub fn profile(state: &Shared, req: ProfileRequest, emit: impl Fn(ProfileEvent))
         catalog,
         samples,
         engine_config: engine_config(log_before),
+        npu,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn npu_time_is_attributed_per_process() {
+        let before = NpuSnapshot { total: Some(1_000), ollama: Some(BTreeMap::from([(10, 500)])) };
+        // Ollama's server used 2 ms more; a runner started during the run used 3 ms.
+        let after = NpuSnapshot { total: Some(9_000), ollama: Some(BTreeMap::from([(10, 2_500), (11, 3_000)])) };
+        let a = npu_activity("NPU", "luid_x", &before, &after, 4_000.0);
+        assert_eq!((a.busy_ms, a.ollama_busy_ms, a.ollama_processes), (Some(8.0), Some(5.0), 2));
+        let unknown = NpuSnapshot { total: None, ollama: None };
+        let b = npu_activity("NPU", "luid_x", &unknown, &unknown, 1.0);
+        assert_eq!((b.busy_ms, b.ollama_busy_ms), (None, None));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn lists_processes_without_this_one() {
+        // A process list is readable; this test process is not Ollama.
+        assert!(!ollama_pids().contains(&std::process::id()));
+    }
 
     #[test]
     fn ggml_block_sizes() {

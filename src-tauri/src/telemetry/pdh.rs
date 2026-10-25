@@ -72,7 +72,7 @@ fn add(query: PDH_HQUERY, path: &str) -> Option<PDH_HCOUNTER> {
 
 /// Instance names of a wildcard counter, read with a temporary query. Two collections 100 ms apart, so
 /// rate counters (whose first collection has no value) report their instances too.
-fn instance_names(path: &str) -> Vec<String> {
+pub fn instance_names(path: &str) -> Vec<String> {
     let mut q = PDH_HQUERY::default();
     if unsafe { PdhOpenQueryW(windows::core::PCWSTR::null(), 0, &mut q) } != 0 {
         return Vec::new();

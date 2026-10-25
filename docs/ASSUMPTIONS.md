@@ -48,11 +48,17 @@ what goes wrong if the assumption is false.
 | A-33 | "A typical chat turn" is a 150-token prompt and a 300-token answer. | A short question and an answer of about 220 words | Advice ranks thread counts by this workload, so prompt-heavy work is reported separately ("for long prompts"). |
 | A-34 | The kernel sweep's ratios between thread counts carry over to a whole model. | Kernels +18% from 7 to 14 threads; Llama 3 8B prompts +35% and generation about 0% (docs/evidence/desktop-threads-llama3-*) | Measured to fail for generation on the development PC. So sweep-based advice says "confirm with the profiler", and the user's own runs at several counts replace it. |
 | A-35 | IGCL's energy counter over its own timestamps gives the GPU's average power between samples. | Header documentation (`gpuEnergyCounter`). On the Arc 130T it agrees with RAPL's GPU domain within 0.4%: 2.56 W mean and 14.6 W peak on both during the WebGPU benchmark, with the clock at up to 2,200 MHz | One integrated GPU. On a discrete Arc card the counter covers the card's GPU chip, which RAPL does not see. |
+| A-36 | DXCore's engine running time is in microseconds, so its change over an interval divided by the interval is the share of time the NPU was busy. | The state's name (`AdapterEngineRunningTimeMicroseconds`); on the Intel AI Boost it reads 0% at idle and 94–98% while the NPU benchmark keeps it busy. The NPU time it gives per inference (5.58 ms) is within 2% of the measured wall time per inference (5.48 ms median) | Microsoft's page gives no units beyond the name. One NPU checked. |
+| A-37 | Level Zero's `coreClockRate`, which has no unit in the specification, is in hertz when it is at least 1,000,000 and in megahertz otherwise. | Intel's NPU driver reports 1,600,000,000; GPU drivers report megahertz | Shown with the runtime facts as the driver-reported clock, never as a live reading. |
+| A-38 | A processor's published NPU figure belongs to the NPU of the same vendor in that PC. | Integrated NPUs (Intel AI Boost, AMD XDNA, Qualcomm Hexagon) are part of the processor | A PC with a separate accelerator card from the same vendor would show the processor's figure next to it. |
+| A-39 | Random FP16 weights time the NPU as real weights of the same shapes would. | The NPU compiler does not look at weight values for FP16 matrix products | A compiler that skips zeros or compresses weights would run faster on sparse real weights. The seed gives no zeros. |
 
 ## Not measured at all
 
 - **Memory pressure.** Browsers do not expose it. The app only detects a tab that was killed mid-run.
 - **Power and battery drain.**
+- **NPU power, clock and temperature,** where the NPU's driver does not report them (the Intel AI Boost
+  reports none). The NPU's INT8 rate, since the NPU benchmark runs FP16 only.
 - **Behaviour on phones.** Neither backend has run on a real phone yet. This waits for the owner's test.
 - **Safari model downloads.** The Windows WebKit build used for testing cannot reach Hugging Face, so a
   download in real Safari is untested.

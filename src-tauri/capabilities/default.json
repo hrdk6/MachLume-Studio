@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may read hardware information and telemetry, profile local Ollama runs, run the native CPU benchmarks, store recorded sessions in the app data folder, and save exported reports under Downloads\\Roofline Lab. Nothing else on the native side is reachable.",
+  "description": "The main window may read hardware information and telemetry, profile local Ollama runs, run the native CPU benchmarks and the NPU benchmark, store recorded sessions in the app data folder, and save exported reports under Downloads\\Roofline Lab. Nothing else on the native side is reachable.",
   "windows": [
     "main"
   ],
@@ -18,6 +18,8 @@
     "allow-profile-ollama",
     "allow-bench-cpu",
     "allow-bench-cancel",
+    "allow-npu-runtimes",
+    "allow-bench-npu",
     "allow-session-save",
     "allow-sessions-list",
     "allow-session-load",

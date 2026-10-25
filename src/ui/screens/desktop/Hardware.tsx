@@ -1,7 +1,10 @@
+import { useEffect } from "preact/hooks";
 import { latest, useTelemetry } from "../../../desktop/telemetry";
 import { useCaps } from "../../caps";
 import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
+import { useRoute } from "../../router";
+import { NpuSection } from "./NpuPanel";
 
 const GROUP_LABEL: Record<string, string> = {
   cpu: "CPU",
@@ -12,6 +15,8 @@ const GROUP_LABEL: Record<string, string> = {
   gpu: "GPU activity",
   "gpu-memory": "GPU memory",
   "gpu-sensor": "GPU clock and power",
+  npu: "NPU activity",
+  "npu-memory": "NPU memory",
   disk: "Disk",
   network: "Network",
   app: "Roofline Lab itself",
@@ -22,6 +27,12 @@ export function Hardware() {
   const t = useTelemetry();
   const caps = useCaps();
   const { hardware: hw, catalog } = t;
+  const { params } = useRoute();
+  const focus = params.get("focus");
+  // Deep links (the command palette's "NPU") land on their section once it is drawn.
+  useEffect(() => {
+    if (focus && hw) document.getElementById(focus)?.scrollIntoView({ block: "start" });
+  }, [focus, Boolean(hw)]);
   if (!hw || !catalog) return <p class="small muted">Reading the hardware…</p>;
   const hybrid = new Set(hw.cpu.logicalClasses).size > 1;
   const groups = [...new Set(catalog.metrics.map((m) => m.group))];
@@ -30,8 +41,8 @@ export function Hardware() {
       <div class="page-head">
         <h1>Hardware</h1>
         <p>
-          Read from the CPU (CPUID), Windows (processor topology, memory, DXGI adapters) and the browser engine inside this app (WebGPU). Nothing here needs
-          administrator rights.
+          Read from the CPU (CPUID), Windows (processor topology, memory, DXGI graphics adapters, DXCore and Plug and Play for the NPU) and the browser engine inside this
+          app (WebGPU). Nothing here needs administrator rights.
         </p>
       </div>
       {hw.notes.length > 0 && (
@@ -134,6 +145,8 @@ export function Hardware() {
           </p>
         )}
       </section>
+
+      <NpuSection hw={hw} />
 
       <section class="panel" aria-labelledby="avail-h">
         <h2 id="avail-h">What this PC can measure</h2>

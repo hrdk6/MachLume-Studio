@@ -18,6 +18,7 @@ shown as unavailable, never filled in.
 | 5 | Roofline and prediction | Native CPU ceilings (Rust); exact model facts from Ollama `/api/show`; prediction for the recorded workload | **Done.** llama.cpp's x86 kernels ported to Rust (repacked 4-bit GEMM and GEMV, block dot products, f16/f32 dots), self-checked, timed on all threads at once. Tensor-table bytes, weight counts and attention widths. llama.cpp's configuration read from Ollama's log. Every run predicted and saved with its session; Llama 3 8B decode within 3.2% (MODEL.md §11) |
 | 6 | LLM verification | Predicted vs measured for Ollama runs at several prompt lengths; calibration; evidence files | **Done.** 16 recorded runs from 42 to 1,652 prompt tokens. Calibration per phase with leave-one-out grades, shown next to the pure prediction in the profiler and on Predict. Prefill is a scale (1.06), not a fixed cost, at 2.4% median error on unseen runs; decode 3.8%. Cold starts (+14%) and prompt-cache hits are kept out of the fit. A new benchmark of llama.cpp's decode attention loop, timed as compute plus memory, predicts the long-context slowdown (MODEL.md §12) |
 | 7 | Diagnostics and recommendations | Correlation engine verdicts per session; recommendations over the user's own models | **Done.** Nine evidence-labelled observations per run, compared with the run's prediction. "Your models" checks every Ollama model for memory fit (within 5% of what Ollama loaded for Llama 3 8B) and a predicted or measured chat speed. It also gives thread-count advice and integrated-GPU advice. Thread advice was checked against real runs at 7 and 14 threads (below), and now prefers such runs over the kernel sweep. Saved runs can be compared side by side and exported as self-contained HTML reports. A first-run checklist guides a new user |
+| 9 | NPU | NPUs found as their own accelerators, with driver status and published peaks; live NPU counters, and the missing ones listed with their reason; work run on the NPU and confirmed by the runtime and by Windows' counters; NPU activity recorded in every profiled run | **Done on the development PC** ([docs/NPU.md](docs/NPU.md)). DXCore, Plug and Play and PCI IDs find the Intel AI Boost, with driver 32.0.100.4778 and its status. DXCore gives busy time, shared memory and per-process NPU time; clock, temperature and power are listed as unavailable with the reason. DirectML cannot open the NPU: the driver installs no Direct3D 12 user-mode driver on this Windows build. Level Zero and OpenVINO can. Five OpenVINO workloads ran on the NPU, confirmed by OpenVINO and by Windows' per-process NPU time, with outputs within 0.06% of the CPU: 3.13 TOPS FP16 at best, and 53.7 GB/s of weight reads for one token. A Llama 3 run in Ollama used 0 ms of NPU time. AMD and Qualcomm NPUs are untested |
 | 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Done for 0.2.0.** NSIS installer built (unsigned). Permission review: 16 allow-listed commands, one file read (Ollama's log) and one write location (Downloads\Roofline Lab); IGCL loaded from System32 only (DESKTOP_ARCHITECTURE.md §6). Overhead measured on the release build: the collector (milestone 3), and the whole app at 0.2% of one core on the Overview and 0.6% on the Live monitor. The Overview was 32% before an animation fix and the redesign. CI runs the Rust tests and clippy on Windows. Not done: code signing |
 
 ## Highest-risk question, answered
@@ -48,6 +49,8 @@ without disturbing it?* Yes, on the development PC:
 3. NVML and AMD SMI adapters, labelled unverified until they run on such hardware.
 4. llama.cpp `llama-server` with a Vulkan or SYCL backend, so the Intel GPU can run native inference.
 5. Code signing for the installer.
+6. NPU: INT8 workloads; running work on AMD (VitisAI) and Qualcomm (QNN) NPUs; testing NPU discovery
+   on those PCs and on other Intel generations.
 
 ## Status notes
 
@@ -116,3 +119,31 @@ without disturbing it?* Yes, on the development PC:
     - No console errors, and no horizontal scroll at phone width.
   - **Cost.** Without the blurred top bar and the fixed gradient background, the whole app uses 0.2% of
     one core on the Overview (3.2% before) and 0.6% on the Live monitor (3.8%).
+- 2026-10-25 (later): NPU support (milestone 9), at the owner's request.
+  - **Why the NPU was missing.** Discovery listed adapters through DXGI only, which returns graphics
+    adapters. An NPU is a compute-only (MCDM) device, so it was never found. Its engine counters
+    were in PDH all along, but were dropped because only DXGI adapters' LUIDs were routed.
+  - **Discovery.** DXCore's NPU hardware type, the ComputeAccelerator device class, and the NPU PCI IDs
+    in Intel's and AMD's own drivers. The driver status comes from Device Manager's codes, and the
+    vendors' published peaks, per processor, from their own pages (83 Intel, 32 AMD, 19 Qualcomm).
+  - **Telemetry.** A DXCore provider: busy from engine running time, shared memory, per-process NPU
+    time. The driver declines the clock and temperature queries, and there is no NPU power domain.
+  - **Runtimes.**
+    - DirectML fails: Intel's INF leaves out the Direct3D 12 user-mode driver from Windows build 26100
+      on, and the registry names a deleted DLL.
+    - Level Zero answers: API 1.14, 2 slices, a clock reported in hertz.
+    - OpenVINO 2026.4.1 (pip, with the owner's consent) runs work. The driver's compiler rejects its
+      newer model format (8.4 against 8.1), so the app falls back to OpenVINO's own compiler and says
+      so.
+  - **Measured** (docs/evidence/desktop-npu-bench.json): 3.13 TOPS on an FP16 2048³ matrix multiply,
+    48% of OpenVINO's FP16 peak. Weight streaming for one token reached 53.7 GB/s, the same memory
+    the CPU uses: Ollama's CPU decode streamed 50.9 GB/s that day. Ollama used 0 ms of NPU time
+    (docs/evidence/desktop-npu-ollama-llama3.json).
+  - **Crash fixed.** Reading an OpenVINO NPU property on one worker thread, then compiling on another
+    after the first ended, crashed the app inside OpenVINO. All NPU runtime work now runs on one
+    long-lived thread, with a regression test.
+  - **Checked.**
+    - Rust: 51 tests, plus 2 opt-in NPU benchmark tests run on this PC, and clippy.
+    - 199 unit tests, the web build, and 20 end-to-end tests in Chromium and WebKit. Playwright's
+      Firefox does not launch on this PC.
+    - The NPU section in both themes and at phone width, with no console errors.

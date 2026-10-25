@@ -35,6 +35,39 @@ export interface GpuAdapter {
   vendor: string;
 }
 
+/** A vendor's published peak for the processor's own NPU (hardware/npu_specs.rs). */
+export interface PublishedPeak {
+  tops: number;
+  precision: string;
+  processor: string;
+  source: string;
+  checked: string;
+}
+
+/** An NPU or other compute-only accelerator, from DXCore and Plug and Play (hardware/npu.rs). */
+export interface NpuInfo {
+  name: string;
+  vendor: string;
+  vendorId: number;
+  deviceId: number;
+  subsystem: string | null;
+  revision: number | null;
+  kind: "npu" | "accelerator";
+  generation: string | null;
+  instanceId: string | null;
+  hardwareIds: string[];
+  luid: string | null;
+  driver: { provider: string | null; version: string | null; date: string | null; inf: string | null; service: string | null };
+  status: "working" | "no-driver" | "disabled" | "problem" | "unknown";
+  statusDetail: string;
+  problemCode: number | null;
+  dedicatedMemoryBytes: number | null;
+  sharedMemoryBytes: number | null;
+  identifiedBy: string[];
+  dxAttributes: string[];
+  publishedPeak: PublishedPeak | null;
+}
+
 export interface HardwareInfo {
   os: string;
   cpu: {
@@ -50,13 +83,16 @@ export interface HardwareInfo {
   };
   memory: { totalBytes: number; availableBytes: number };
   gpus: GpuAdapter[];
+  npus: NpuInfo[];
+  /** No NPU found, but the processor's vendor lists one for this processor. */
+  npuExpected: PublishedPeak | null;
   notes: string[];
 }
 
 export interface MetricInfo {
   id: string;
   label: string;
-  group: "cpu" | "core" | "memory" | "power" | "thermal" | "gpu" | "gpu-memory" | "gpu-sensor" | "disk" | "network" | "app";
+  group: "cpu" | "core" | "memory" | "power" | "thermal" | "gpu" | "gpu-memory" | "gpu-sensor" | "npu" | "npu-memory" | "disk" | "network" | "app";
   unit: string;
   source: string;
   note: string | null;
@@ -195,6 +231,16 @@ export interface EngineTimings {
   prefillTps: number;
 }
 
+/** NPU engine time during a profiled run, measured with DXCore's counters (workload.rs). */
+export interface NpuActivity {
+  name: string;
+  luid: string;
+  busyMs: number | null;
+  ollamaBusyMs: number | null;
+  ollamaProcesses: number;
+  windowMs: number;
+}
+
 export interface ProfileResult {
   model: string;
   ollamaVersion: string | null;
@@ -209,6 +255,8 @@ export interface ProfileResult {
   samples: Sample[];
   /** Absent in sessions recorded before Ollama's log was read. */
   engineConfig?: EngineConfig | null;
+  /** Absent in sessions recorded before NPU support. */
+  npu?: NpuActivity[];
 }
 
 export interface NativeBenchRequest {
@@ -233,6 +281,68 @@ export interface NativeBenchOutput {
   totalMs: number;
   cancelled: boolean;
 }
+
+export interface RuntimeCheck {
+  id: "directml" | "level-zero" | "openvino" | "vendor";
+  label: string;
+  status: "ready" | "unavailable" | "not-installed" | "not-supported";
+  detail: string;
+  facts: { label: string; value: string }[];
+}
+
+export interface NpuRuntimes {
+  name: string;
+  luid: string | null;
+  checks: RuntimeCheck[];
+  openvino: {
+    version: string;
+    dir: string;
+    deviceName: string;
+    architecture: string;
+    /** OpenVINO's theoretical peak per precision, GOPS. */
+    gops: [string, number][];
+    driverVersion: string;
+    luid: string | null;
+    memoryBytes: number | null;
+  } | null;
+  tookMs: number;
+}
+
+export interface NpuResult {
+  id: string;
+  label: string;
+  kind: "compute" | "memory" | "model";
+  status: "ok" | "failed";
+  error: string | null;
+  executedOn: string | null;
+  compiler: "driver" | "plugin" | null;
+  compileMs: number | null;
+  firstMs: number | null;
+  latency: Stat | null;
+  inferences: number;
+  ops: number;
+  weightBytes: number;
+  gops: number | null;
+  weightGbs: number | null;
+  npuBusyMs: number | null;
+  ownBusyMs: number | null;
+  busyShare: number | null;
+  deviceGops: number | null;
+  maxRelErr: number | null;
+  checkOk: boolean;
+}
+
+export interface NpuBenchOutput {
+  results: NpuResult[];
+  npu: NpuRuntimes;
+  compilerNote: string | null;
+  verified: boolean;
+  startedWallMs: number;
+  totalMs: number;
+  cancelled: boolean;
+}
+
+export type NpuBenchEvent = { kind: "progress"; fraction: number; label: string } | { kind: "result"; result: NpuResult };
 
 export interface SessionMeta {
   id: string;
@@ -283,6 +393,14 @@ export const native = {
     return invoke<NativeBenchOutput>("bench_cpu", { request, onEvent: ch });
   },
   benchCancel: () => call<void>("bench_cancel"),
+  /** What can run work on the NPU, tested now (loads OpenVINO the first time). */
+  npuRuntimes: (luid?: string) => call<NpuRuntimes>("npu_runtimes", { luid: luid ?? null }),
+  async benchNpu(request: { only?: string[]; seconds?: number }, onEvent: (e: NpuBenchEvent) => void): Promise<NpuBenchOutput> {
+    const { Channel, invoke } = await core();
+    const ch = new Channel<NpuBenchEvent>();
+    ch.onmessage = onEvent;
+    return invoke<NpuBenchOutput>("bench_npu", { request, onEvent: ch });
+  },
   /** Saves an HTML report under Downloads\Roofline Lab; returns the path written. */
   reportSave: (name: string, html: string) => call<string>("report_save", { name, html }),
 };

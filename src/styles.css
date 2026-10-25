@@ -2417,6 +2417,281 @@ details.why .src {
   }
 }
 
+/* ---------- NPU ---------- */
+/* One NPU: who made it (the vendor's own colour, on a small mark and its brand line only), then
+   the chain of evidence, left to right: found, measured live, ran work. Each stage has its own lamp,
+   so a detected NPU never reads as a working one. */
+.npu {
+  --vendor: var(--ink);
+}
+.npu[data-vendor="intel"] {
+  --vendor: light-dark(#0068b5, #3aa7ff);
+}
+.npu[data-vendor="amd"] {
+  --vendor: light-dark(#c8102e, #ff5f6d);
+}
+.npu[data-vendor="qualcomm"] {
+  --vendor: light-dark(#3253dc, #8199ff);
+}
+.npu-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 240px);
+  gap: 16px 24px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.npu-head h2 {
+  margin: 8px 0 4px;
+  font-size: 1.55rem;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.panel > .npu-head h2 {
+  font-size: 1.55rem;
+}
+.npu-head p {
+  margin: 0;
+}
+.npu-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--vendor);
+  font-size: 0.84rem;
+  font-weight: 720;
+  font-stretch: 104%;
+}
+.npu-mark {
+  width: 10px;
+  height: 10px;
+  background: var(--vendor);
+}
+.tile.npu-now {
+  border: 1px solid var(--rule);
+}
+.npu-chain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr);
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--rule);
+}
+.npu-stage {
+  min-width: 0;
+  padding: 14px 16px 6px;
+  border-right: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.npu-stage:last-child {
+  border-right: 0;
+}
+.npu-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.npu-stage-head h3 {
+  margin: 0;
+  font-size: 1.04rem;
+}
+.npu-stage > p {
+  margin-bottom: 8px;
+}
+.npu-evidence {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: var(--ink-2);
+}
+.npu-evidence li + li {
+  margin-top: 2px;
+}
+.npu-checks {
+  margin: 10px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.npu-checks > li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+}
+.npu-checks > li > .led {
+  margin-top: 7px;
+}
+.npu-checks p {
+  margin: 2px 0 4px;
+}
+/* Runtime facts: short "label value" pairs that wrap as a line, not a table. */
+.npu-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 4px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.npu-facts li {
+  font-variant-numeric: tabular-nums;
+}
+.npu-facts li > span {
+  margin-right: 4px;
+  color: var(--ink-3);
+}
+.npu-facts li.path {
+  flex-basis: 100%;
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}
+.npu-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.npu-error {
+  color: var(--bad);
+}
+@media (max-width: 1100px) {
+  .npu-chain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .npu-stage {
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .npu-stage:last-child {
+    border-bottom: 0;
+  }
+}
+@media (max-width: 640px) {
+  .npu-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Key-value lists: identifiers, runtime facts, reasons. */
+.kv {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 4px 0 8px;
+}
+.kv dt {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.kv dd.src {
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}
+@media (max-width: 520px) {
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .kv dd {
+    margin-bottom: 6px;
+  }
+}
+/* Peaks: theoretical maxima are outlines (dashed for the processor's specification), this PC's
+   measurement is the one filled bar. */
+.npu-peaks {
+  margin: 0 0 10px;
+}
+.peak-rows {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 0;
+}
+.peak-row {
+  display: grid;
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 18px;
+}
+.peak-row dt {
+  min-width: 0;
+  color: var(--scr-ink);
+  font-size: 0.88rem;
+}
+.peak-row dt small {
+  display: block;
+  color: var(--scr-ink-3);
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+.peak-prec {
+  color: var(--scr-ink-2);
+  font-weight: 650;
+  font-stretch: 90%;
+}
+.peak-row dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.2em;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+.peak-track {
+  display: block;
+  height: 14px;
+}
+.peak-bar {
+  display: block;
+  height: 100%;
+  border: 1px solid var(--scr-ink-2);
+}
+.peak-row.published .peak-bar {
+  border-style: dashed;
+  border-color: var(--scr-ink-3);
+}
+.peak-row.measured .peak-bar {
+  background: var(--trace-meas);
+  border-color: var(--trace-meas);
+  transform-origin: left center;
+  animation: grow 0.7s var(--ease-out) both;
+}
+.peak-val {
+  font-size: 1.2rem;
+  font-weight: 700;
+  font-stretch: 70%;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.peak-row.measured .peak-val {
+  color: var(--trace-meas);
+}
+.peak-note {
+  max-width: 92ch;
+  margin: 14px 0 2px;
+  color: var(--scr-ink-2);
+  font-size: 0.8rem;
+}
+@media (max-width: 640px) {
+  .peak-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.npu-results th.wrap {
+  min-width: 15em;
+}
+.npu .notice {
+  overflow-wrap: anywhere;
+}
+
 /* ---------- motion preferences ---------- */
 .theme-switch *,
 .theme-switch *::before,

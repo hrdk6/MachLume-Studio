@@ -4,7 +4,7 @@ import { isStale, metricIndex, refreshCatalog, seriesOf, useTelemetry } from "..
 import { sig } from "../../format";
 import { Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Series } from "../../components/TimeSeries";
-import { gpuLuids, metricById, metricsIn, TRACE } from "./common";
+import { gpuLuids, metricById, metricsIn, npuLuids, TRACE } from "./common";
 
 const WINDOWS = [
   { value: "60", label: "1 min" },
@@ -138,6 +138,30 @@ export function Monitor() {
             series={series([`gpu.${luid}.mem.shared`, `gpu.${luid}.mem.dedicated`], ["Shared (system RAM)", "Dedicated"])}
           />
         ))}
+        {npuLuids(catalog).map((luid) => {
+          const name = metricById(catalog, `npu.${luid}.util`)!.label.replace(/ busy$/, "");
+          const engines = metricsIn(catalog, "npu").filter((m) => m.id.startsWith(`npu.${luid}.`) && !m.id.endsWith(".util") && !m.id.endsWith(".clock"));
+          return (
+            <>
+              <TimeSeries
+                title={`${name} (NPU) busy`}
+                unit="%"
+                yMax={100}
+                endMs={end}
+                windowMs={windowMs}
+                series={engines.length ? series(engines.map((m) => m.id), engines.map((m) => m.label.replace(`${name} `, ""))) : series([`npu.${luid}.util`], ["Engine running time"])}
+              />
+              <TimeSeries
+                title={`${name} (NPU) memory in use`}
+                unit="GB"
+                endMs={end}
+                windowMs={windowMs}
+                series={series([`npu.${luid}.mem.shared`, `npu.${luid}.mem.dedicated`], ["Shared (system RAM)", "Dedicated"])}
+              />
+              {metricById(catalog, `npu.${luid}.clock`) && <TimeSeries title={`${name} (NPU) clock`} unit="MHz" endMs={end} windowMs={windowMs} series={series([`npu.${luid}.clock`], ["Frequency"])} />}
+            </>
+          );
+        })}
         {zones.length > 0 && <TimeSeries title="Thermal zones" unit="°C" endMs={end} windowMs={windowMs} series={series(zones.map((z) => z.id))} />}
         <TimeSeries title="Disk" unit="MB/s" endMs={end} windowMs={windowMs} series={series(["disk.read", "disk.write"], ["Read", "Write"])} />
         <TimeSeries title="Network" unit="MB/s" endMs={end} windowMs={windowMs} series={series(["net.rx", "net.tx"], ["Received", "Sent"])} />

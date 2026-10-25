@@ -8,6 +8,7 @@
  * Pure functions, unit-tested in test/unit/desktop-analysis.test.ts.
  */
 import type { ModelFacts, Phase, ProfileResult, Sample } from "./native";
+import { npuActivityObservation } from "./npu";
 
 export type Verdict = "measured" | "consistent" | "not observed" | "unknown";
 
@@ -197,6 +198,9 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       evidence: "From the ACPI thermal zones' throttle-reason flags. They cover what the firmware reports, not every clock limit.",
     });
   } else out.push({ id: "thermal", title: "Thermal throttling", verdict: "unknown", evidence: "This PC exposes no ACPI thermal zones." });
+
+  /* The NPU: what it did, measured rather than assumed */
+  for (const a of r.npu ?? []) out.push({ id: `npu-${a.luid}`, ...npuActivityObservation(a) });
 
   return out;
 }

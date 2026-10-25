@@ -51,7 +51,8 @@ flowchart TB
   subgraph Native["Rust core (src-tauri)"]
     CMD["Commands + channels<br/>(allow-listed by capabilities)"]
     TEL["Telemetry collector<br/>provider adapters, sampler thread,<br/>ring buffer, metric catalogue"]
-    DISC["Hardware discovery<br/>CPU topology, adapters (DXGI), memory"]
+    DISC["Hardware discovery<br/>CPU topology, adapters (DXGI),<br/>NPUs (DXCore, Plug and Play), memory"]
+    NPUR["NPU runtimes<br/>Direct3D 12 check, Level Zero,<br/>OpenVINO benchmark (one thread)"]
     WL["Workload profiler<br/>Ollama HTTP (localhost), timestamps<br/>on the collector's clock"]
     BEN["Native CPU benchmarks<br/>llama.cpp's x86 kernels in Rust,<br/>self-checked, all threads at once"]
     STORE[("Sessions<br/>local JSON lines")]
@@ -59,14 +60,17 @@ flowchart TB
   subgraph OS["Windows and drivers (read-only)"]
     PDH["Performance counters (PDH):<br/>CPU, memory, disk, network,<br/>GPU engines and memory,<br/>RAPL energy, thermal zones"]
     DXGI["DXGI adapters"]
+    DXC["DXCore adapters and state<br/>(NPU engines, memory)"]
+    OV["OpenVINO<br/>(user-installed)"]
     IGCL["Intel GPU Control Library<br/>(ControlLib.dll, from the driver)"]
     NVML["NVML / AMD SMI<br/>(if present)"]
   end
   OLL["Ollama (local, user-installed)"]
   UI <--> CMD
-  CMD --> TEL & DISC & WL & BEN & STORE
-  TEL --> PDH & IGCL & NVML
-  DISC --> DXGI
+  CMD --> TEL & DISC & WL & BEN & STORE & NPUR
+  TEL --> PDH & IGCL & NVML & DXC
+  DISC --> DXGI & DXC
+  NPUR --> OV
   WL --> OLL
 ```
 
@@ -80,6 +84,7 @@ screens are shown only when the Tauri runtime is present, so the web app is unaf
   supply on this machine, with their availability, and `sample()` reads them. Providers:
   - `pdh`: Windows performance counters;
   - `igcl`: the Intel GPU Control Library;
+  - `dxcore`: NPU engine running time and memory, from DXCore's adapter state queries;
   - later `nvml` and `amdsmi`.
 
   Adding a vendor adds one adapter; the UI only sees the metric catalogue.
@@ -195,6 +200,15 @@ Every model in the user's Ollama library, checked against this PC (`src/desktop/
 - **Integrated GPU.** When Ollama's log shows it set the iGPU aside, the advice compares the GPU's
   measured WebGPU bandwidth with the CPU's, and says whether `OLLAMA_IGPU_ENABLE=1` is worth trying.
 
+### H. NPU
+NPUs are found apart from the GPUs: DXCore's NPU hardware type, the ComputeAccelerator device class,
+and the NPU PCI IDs in the vendors' drivers, never the CPU model. The Hardware screen keeps three
+facts apart for each NPU: detected (driver and status), measured live (DXCore counters), and ran work.
+Work runs through OpenVINO, on one long-lived thread, and counts as run on the NPU only when OpenVINO
+names the NPU and Windows counted NPU time for this process. Each profiled Ollama run records NPU
+engine time for all programs and for Ollama's processes. Details, measurements and the list of what
+is verified: [docs/NPU.md](docs/NPU.md).
+
 ## 4. What Windows exposes on the development PC (measured)
 
 Intel Core Ultra 5 225H, Intel Arc 130T (integrated), 15.4 GB RAM, Windows 11 build 26300. Read without
@@ -216,6 +230,9 @@ administrator rights.
 | GPU clock and power | Intel GPU Control Library `ctlPowerTelemetryGet` (ControlLib.dll, loaded from System32 only) | Available | Clock in MHz: 400 idle, up to 2,200 during the WebGPU benchmark on the Arc 130T. Power comes from the joule energy counter over the driver's timestamps; it agrees with RAPL's GPU domain within 0.4% (14.6 W peak on both). 0.11 ms per sample |
 | GPU temperature | IGCL `gpuCurrentTemperature` | Unavailable | The driver marks it unsupported on this integrated GPU; listed as unavailable with that reason |
 | GPU throttle reasons | IGCL `gpuPowerLimited` and the other limit flags | Not used | The first reading after start-up reported power, current and voltage limits at idle and the next one none, so the flags are not trusted |
+| NPU busy, shared memory, per-process NPU time | DXCore `QueryState`: `AdapterEngineRunningTimeMicroseconds` (also by process), `AdapterMemoryUsageBytes` | Available | Intel AI Boost: 0% idle, 94–98% under the NPU benchmark. PDH's `GPU Engine` counters list the NPU too, by its LUID |
+| NPU clock, temperature | DXCore `AdapterEngineFrequencyHertz`, `AdapterTemperatureCelsius` | Unavailable | The driver declines both queries; listed with that reason |
+| NPU power | No DXCore query; no NPU domain in the Energy Meter | Unavailable | The integrated NPU is inside the package power |
 | DRAM bandwidth (live) | Not in PDH; vendor uncore counters need drivers | Unavailable | Measured by benchmarks instead, and inferred from workload bytes and time |
 | CPU die temperature, fan speed | Embedded controller or MSR access, which needs a kernel driver | Unavailable by design | No kernel drivers (see §6) |
 | NVIDIA and AMD telemetry | NVML, AMD SMI | Not on this PC | Adapters planned; labelled unverified until run on such hardware |
@@ -271,6 +288,8 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
 | Ollama | First native runtime | Installed on the development PC. Documented HTTP API with the engine's own timings. Exposes the model's GGUF metadata and tensor table. Runs on the CPU here. It reuses the KV cache of a matching prompt prefix with no way to turn that off, so the profiler starts every prompt with a unique run tag; without it, a repeated prompt reported a 1,093 tok/s "prefill" |
 | llama.cpp `llama-server` | Next | Same timings (`timings` object) and a choice of backends (CPU, Vulkan, SYCL for Intel GPUs). Binaries are downloaded only with the user's consent |
 | WebLLM, wllama (in WebView2) | Kept | Already verified; the GPU kernel profiler stays unique to WebLLM |
+| OpenVINO (C API, user-installed) | NPU benchmark | Runs work on Intel NPUs through the driver's Level Zero interface. Found in the user's install, never shipped. Verified with 2026.4.1 ([docs/NPU.md](docs/NPU.md)) |
+| DirectML | Checked, not run | Microsoft's DirectML can use NPUs whose drivers ship a Direct3D 12 user-mode driver. Intel's current NPU driver does not on Windows 11 24H2 and later, so the app reports why instead |
 
 ## 6. Security and privacy
 
@@ -285,6 +304,10 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
 - **What is read:** hardware counters and the names of processes using the GPU, the same as Task Manager.
   One file is read: Ollama's own server log, for the fields listed in §3 D. No documents, no
   credentials. Everything stays local.
+- **What is loaded for the NPU:** `ze_loader.dll` and `d3d12.dll` from System32 only. When the Hardware
+  screen opens, OpenVINO's `openvino_c.dll` loads from the user's own install. That folder is
+  user-writable, so the DLL is trusted as much as the user's own Python packages. All of it runs on
+  one thread (docs/NPU.md).
 - **What is loaded:** on a PC with an Intel GPU, the driver's `ControlLib.dll`, from System32 only
   (`LOAD_LIBRARY_SEARCH_SYSTEM32`, so a DLL planted next to the app is never picked up). Only its
   telemetry query is called. Struct sizes are checked at compile time against igcl_api.h 1.1, and the
@@ -293,10 +316,11 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
   `Downloads\Roofline Lab`. Report names are reduced to letters, digits, spaces, dots, dashes and
   underscores, with no leading dots, so they cannot leave that folder. An existing file is never overwritten, and a report is
   capped at 32 MB.
-- **The command surface (16):**
+- **The command surface (18):**
   - hardware and telemetry (6): hardware info, catalogue, subscribe, history, sampling interval, pause;
   - Ollama (3): status, model facts, profile a run;
   - native CPU benchmarks (2): run, cancel;
+  - NPU (2): runtime check, benchmark;
   - sessions (4): save, list, load, delete;
   - reports (1): save.
 

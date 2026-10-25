@@ -33,7 +33,16 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   - thermal throttle flags;
   - GPU engines and GPU memory;
   - Intel GPU clock and power, from the Intel driver's own control library (IGCL);
+  - NPU busy time and memory, from DXCore;
   - disk and network.
+- **The NPU, found and put to work.** The app finds the PC's neural processing unit (Intel AI Boost,
+  AMD Ryzen AI, Qualcomm Hexagon) through DXCore and Plug and Play, never from the CPU model. It keeps
+  three facts apart:
+  - detected: the NPU's driver, IDs and status, and the vendor's published peak for the processor;
+  - measured live: how busy it is and the memory it uses, or why its driver reports no reading;
+  - ran work: a benchmark through OpenVINO, confirmed by OpenVINO and by Windows' own NPU counters.
+
+  Every profiled Ollama run also records whether the NPU did any work ([docs/NPU.md](docs/NPU.md)).
 - **Your models.** Every model in your Ollama library, checked against this PC:
   - whether it fits in memory;
   - how fast it will answer a typical chat turn;
@@ -64,12 +73,14 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   making: a model never profiled, a thread count never tried, a long prompt, or simply beating your
   best. A run that beats it is marked as a new personal best.
 - **Built for daily use:**
-  - a live readout of CPU, package power, memory and GPU in the top bar on every screen;
+  - a live readout of CPU, package power, memory, GPU and NPU in the top bar on every screen;
   - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
   - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
   - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
+
+![The NPU on the Hardware screen: detected, measured live, and verified running work](docs/screenshots/desktop/hardware-npu.png)
 
 | Your models: fit, speed and what to do | Thread counts, measured on whole runs and on the kernels |
 |---|---|
@@ -97,6 +108,10 @@ Measured on the development laptop (Core Ultra 5 225H):
 ![Calibration from saved runs, every run graded leave-one-out](docs/screenshots/desktop/profiler-calibration.png)
 - **Energy:** package power doubled to 44 W, which is 3.5 J per token.
 - **Memory:** hard page faults rose 17-fold during decode, because the laptop had only 2 GB of RAM free.
+- **NPU (Intel AI Boost):**
+  - an FP16 matrix multiply ran at 3.13 TOPS through OpenVINO, 48% of OpenVINO's FP16 peak;
+  - one-token work read weights at 53.7 GB/s, about what the CPU reaches;
+  - Ollama did not use the NPU: 0 ms of NPU time during a Llama 3 run.
 - **Threads:** at 14 threads instead of Ollama's default 7, Llama 3 processed prompts about 35% faster
   (46 → 63 tok/s), but generated no faster (11.9 → 11.4 tok/s). Its llama.cpp kernels alone gain 18%
   on both, so the app recommends 14 threads only for long prompts, and only after the user's own runs
@@ -130,10 +145,12 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
 - The app runs as a normal user and installs no drivers.
 - It reads hardware counters and the names of processes using the GPU, as Task Manager does. On Intel
   GPUs it also loads the driver's `ControlLib.dll` from System32, read only.
+- For the NPU it loads Level Zero and Direct3D 12 from System32. When you open the Hardware screen it
+  also loads OpenVINO, from your own install.
 - It talks only to Ollama on `127.0.0.1` and, when you choose to share, to the Fleet API.
 - Recorded sessions stay in its data folder. Exported reports go to `Downloads\Roofline Lab`, never
   over an existing file.
-- The UI can call only the 16 commands its capability file allows.
+- The UI can call only the 18 commands its capability file allows.
 
 ## How it works
 
@@ -364,7 +381,7 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 | `src/data/` | `models.json` (official configs, WebLLM builds, GGUF file facts), `quality.json` (published scores with sources) |
 | `src/ui/` | Preact screens and SVG charts |
 | `src/desktop/` | Desktop app: typed bridge to the Rust core, live telemetry store, workload analysis |
-| `src-tauri/` | Desktop app's native core (Rust): hardware discovery, PDH telemetry, Ollama profiling, sessions |
+| `src-tauri/` | Desktop app's native core (Rust): hardware and NPU discovery, PDH and DXCore telemetry, Ollama profiling, NPU runs through OpenVINO, sessions |
 | `api/`, `shared/` | Vercel functions and the zod schema shared with the client |
 | `test/unit/`, `test/e2e/` | Vitest (model, CPU kernels, stats, engine maths, fleet schema), Playwright smoke tests |
 | `docs/` | MODEL, METHODOLOGY, DECISIONS, ASSUMPTIONS, RELATED_WORK, evidence, screenshots |
@@ -382,6 +399,13 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
   My first naive GEMM reached only 5% of peak, so this matters.
 - **One development machine.** All evidence is from one Intel laptop. Discrete GPUs, Apple silicon and phones
   may behave differently, and the fleet is empty until people share results.
+- **NPU support is verified on one Intel NPU.**
+  - AMD and Qualcomm NPUs are detected and monitored by code that is tested only against recorded
+    device data.
+  - Running work on them is not supported.
+  - Only FP16 work is measured, so the INT8 peaks stay unmeasured.
+
+  [docs/NPU.md](docs/NPU.md) lists what is verified.
 - **Quality data.** No published quality figures exist for the engines' quantized formats, so quantized
   configurations have unknown quality unless you opt into a labelled assumption.
 - **Not modelled:** memory pressure (browsers do not expose it), power, batching beyond the optional batch

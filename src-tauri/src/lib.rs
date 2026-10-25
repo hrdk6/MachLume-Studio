@@ -3,6 +3,7 @@
 
 pub mod bench;
 pub mod hardware;
+pub mod npu;
 pub mod session;
 pub mod telemetry;
 pub mod workload;
@@ -80,7 +81,8 @@ async fn profile_ollama(
     on_event: Channel<workload::ProfileEvent>,
 ) -> Result<workload::ProfileResult, String> {
     let shared = state.telemetry.clone();
-    tauri::async_runtime::spawn_blocking(move || workload::profile(&shared, request, |e| {
+    let npus: Vec<(String, String)> = state.hardware.npus.iter().filter(|n| n.kind == "npu").filter_map(|n| Some((n.name.clone(), n.luid.clone()?))).collect();
+    tauri::async_runtime::spawn_blocking(move || workload::profile(&shared, request, &npus, |e| {
         let _ = on_event.send(e);
     }))
     .await
@@ -107,6 +109,54 @@ async fn bench_cpu(state: State<'_, Arc<AppState>>, request: bench::BenchRequest
 #[tauri::command]
 fn bench_cancel(state: State<'_, Arc<AppState>>) {
     state.bench_cancel.store(true, Ordering::SeqCst);
+}
+
+/// What can run work on the NPU (DirectML, Level Zero, OpenVINO), tested now. Loading OpenVINO
+/// the first time takes a moment, so it runs off the UI thread.
+#[tauri::command]
+async fn npu_runtimes(state: State<'_, Arc<AppState>>, luid: Option<String>) -> Result<npu::NpuRuntimes, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(windows)]
+        {
+            npu::runtimes(&state.hardware, luid.as_deref())
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (state, luid);
+            npu::NpuRuntimes::default()
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Runs the NPU workloads through OpenVINO, streaming progress and each result. Shares the CPU
+/// benchmark's lock and stop flag, so only one benchmark runs at a time.
+#[tauri::command]
+async fn bench_npu(state: State<'_, Arc<AppState>>, request: npu::NpuBenchRequest, on_event: Channel<npu::NpuBenchEvent>) -> Result<npu::NpuBenchOutput, String> {
+    if state.bench_busy.swap(true, Ordering::SeqCst) {
+        return Err("A benchmark is already running.".into());
+    }
+    state.bench_cancel.store(false, Ordering::SeqCst);
+    let st = state.inner().clone();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        {
+            npu::bench(&st.hardware, &request, st.bench_cancel.clone(), move |e| {
+                let _ = on_event.send(e);
+            })
+        }
+        #[cfg(not(all(windows, target_arch = "x86_64")))]
+        {
+            let _ = (st, request, on_event);
+            Err::<npu::NpuBenchOutput, String>("NPU benchmarks need Windows on x64.".into())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string());
+    state.bench_busy.store(false, Ordering::SeqCst);
+    out?
 }
 
 #[tauri::command]
@@ -161,6 +211,8 @@ pub fn run() {
             profile_ollama,
             bench_cpu,
             bench_cancel,
+            npu_runtimes,
+            bench_npu,
             session_save,
             sessions_list,
             session_load,
