@@ -6,6 +6,7 @@ import { cpuSimdSupported, cpuThreads, runCpuSuite } from "../cpu/suite";
 import { isDesktop } from "../desktop/native";
 import { NATIVE_STATS, runNativeSuite } from "../desktop/nativeBench";
 import { newId, saveProfile } from "../state/store";
+import { holdStill } from "./particles/engine";
 
 /** What the Measure screen can measure: the GPU, the CPU through WebAssembly, or (desktop app) the CPU natively. */
 export type MeasureTarget = Backend | "native";
@@ -110,6 +111,16 @@ export async function runMeasurement(
   target: MeasureTarget = "webgpu",
   native?: { threads?: number; cpuName: string },
 ): Promise<MeasureOutcome> {
+  // Nothing animates while the device is measured, so drawing never competes with the benchmarks.
+  const release = holdStill();
+  try {
+    return await measure(caps, opts, target, native);
+  } finally {
+    release();
+  }
+}
+
+async function measure(caps: Capabilities, opts: Omit<SuiteOptions, "streamMiB">, target: MeasureTarget, native?: { threads?: number; cpuName: string }): Promise<MeasureOutcome> {
   if (target === "native") return runNative(caps, opts, native?.threads, native?.cpuName ?? "");
   const backend: Backend = target;
   if (backend === "webgpu" && caps.gpu.kind !== "ok") return { output: null, profile: null, error: { kind: "unsupported", message: caps.gpu.reason } };

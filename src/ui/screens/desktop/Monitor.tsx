@@ -4,7 +4,11 @@ import { isStale, metricIndex, refreshCatalog, seriesOf, useTelemetry } from "..
 import { sig } from "../../format";
 import { Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Series } from "../../components/TimeSeries";
-import { gpuLuids, metricById, metricsIn, npuLuids, TRACE } from "./common";
+import { Glyph } from "../../icons/Glyph";
+import { CpuMark, GpuMark, gpuLuids, metricById, metricsIn, NpuMark, npuLuids, TRACE } from "./common";
+
+/** Chart icons sit in the caption, at its text size. */
+const ICON = 16;
 
 const WINDOWS = [
   { value: "60", label: "1 min" },
@@ -21,7 +25,7 @@ const INTERVALS = [
 /** Every metric this PC provides, as time series on one clock. */
 export function Monitor() {
   const t = useTelemetry();
-  const { catalog, samples } = t;
+  const { catalog, samples, hardware: hw } = t;
   const [win, setWin] = useState("60");
   const [paused, setPaused] = useState(false);
   const end = samples.at(-1)?.tMs ?? 0;
@@ -79,23 +83,25 @@ export function Monitor() {
       )}
 
       <div class="charts-grid">
-        <TimeSeries title="CPU utilisation" unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["cpu.util"])} />
-        <TimeSeries title="CPU clock (average over cores)" unit="GHz" endMs={end} windowMs={windowMs} series={series(["cpu.freq"], ["Effective frequency"])} />
+        <TimeSeries title="CPU utilisation" icon={<CpuMark hw={hw} size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["cpu.util"])} />
+        <TimeSeries title="CPU clock (average over cores)" icon={<CpuMark hw={hw} size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} series={series(["cpu.freq"], ["Effective frequency"])} />
         <TimeSeries
           title="Power (RAPL through Windows)"
+          icon={<Glyph name="power" size={ICON} />}
           unit="W"
           endMs={end}
           windowMs={windowMs}
           series={series(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])}
           empty="This PC does not expose processor power."
         />
-        <TimeSeries title="Memory in use" unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["mem.used_pct"])} />
-        <TimeSeries title="Hard page faults (memory pressure)" unit="pages/s" endMs={end} windowMs={windowMs} series={series(["mem.hard_faults"], ["Hard faults"])} />
+        <TimeSeries title="Memory in use" icon={<Glyph name="memory" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["mem.used_pct"])} />
+        <TimeSeries title="Hard page faults (memory pressure)" icon={<Glyph name="memory" size={ICON} />} unit="pages/s" endMs={end} windowMs={windowMs} series={series(["mem.hard_faults"], ["Hard faults"])} />
         {gpuLuids(catalog).map((luid) => {
           const engines = metricsIn(catalog, "gpu").filter((m) => m.id.startsWith(`gpu.${luid}.`) && !m.id.endsWith(".util"));
           return (
             <TimeSeries
               title={`${metricById(catalog, `gpu.${luid}.util`)?.label.replace(" busiest engine", "") ?? "GPU"} engines`}
+              icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
               unit="%"
               yMax={100}
               endMs={end}
@@ -112,6 +118,7 @@ export function Monitor() {
           .map((luid) => (
             <TimeSeries
               title={`${metricById(catalog, `gpu.${luid}.clock`)!.label.replace(/ clock$/, "")} clock (Intel driver)`}
+              icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
               unit="MHz"
               endMs={end}
               windowMs={windowMs}
@@ -123,6 +130,7 @@ export function Monitor() {
           .map((luid) => (
             <TimeSeries
               title="GPU power (Intel driver)"
+              icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
               unit="W"
               endMs={end}
               windowMs={windowMs}
@@ -132,6 +140,7 @@ export function Monitor() {
         {gpuLuids(catalog).map((luid) => (
           <TimeSeries
             title="GPU memory in use"
+            icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
             unit="GB"
             endMs={end}
             windowMs={windowMs}
@@ -145,6 +154,7 @@ export function Monitor() {
             <>
               <TimeSeries
                 title={`${name} (NPU) busy`}
+                icon={<NpuMark hw={hw} luid={luid} size={ICON} />}
                 unit="%"
                 yMax={100}
                 endMs={end}
@@ -153,18 +163,19 @@ export function Monitor() {
               />
               <TimeSeries
                 title={`${name} (NPU) memory in use`}
+                icon={<NpuMark hw={hw} luid={luid} size={ICON} />}
                 unit="GB"
                 endMs={end}
                 windowMs={windowMs}
                 series={series([`npu.${luid}.mem.shared`, `npu.${luid}.mem.dedicated`], ["Shared (system RAM)", "Dedicated"])}
               />
-              {metricById(catalog, `npu.${luid}.clock`) && <TimeSeries title={`${name} (NPU) clock`} unit="MHz" endMs={end} windowMs={windowMs} series={series([`npu.${luid}.clock`], ["Frequency"])} />}
+              {metricById(catalog, `npu.${luid}.clock`) && <TimeSeries title={`${name} (NPU) clock`} icon={<NpuMark hw={hw} luid={luid} size={ICON} />} unit="MHz" endMs={end} windowMs={windowMs} series={series([`npu.${luid}.clock`], ["Frequency"])} />}
             </>
           );
         })}
-        {zones.length > 0 && <TimeSeries title="Thermal zones" unit="°C" endMs={end} windowMs={windowMs} series={series(zones.map((z) => z.id))} />}
-        <TimeSeries title="Disk" unit="MB/s" endMs={end} windowMs={windowMs} series={series(["disk.read", "disk.write"], ["Read", "Write"])} />
-        <TimeSeries title="Network" unit="MB/s" endMs={end} windowMs={windowMs} series={series(["net.rx", "net.tx"], ["Received", "Sent"])} />
+        {zones.length > 0 && <TimeSeries title="Thermal zones" icon={<Glyph name="thermal" size={ICON} />} unit="°C" endMs={end} windowMs={windowMs} series={series(zones.map((z) => z.id))} />}
+        <TimeSeries title="Disk" icon={<Glyph name="storage" size={ICON} />} unit="MB/s" endMs={end} windowMs={windowMs} series={series(["disk.read", "disk.write"], ["Read", "Write"])} />
+        <TimeSeries title="Network" icon={<Glyph name="network" size={ICON} />} unit="MB/s" endMs={end} windowMs={windowMs} series={series(["net.rx", "net.tx"], ["Received", "Sent"])} />
       </div>
 
       <section class="panel" aria-labelledby="cost-h">
@@ -173,7 +184,7 @@ export function Monitor() {
           Each sample took on average <b>{sig(avg, 2)} ms</b> of Roofline Lab's time over this window, at one sample every {interval} ms: about{" "}
           <b>{sig((avg / interval) * 100, 2)}%</b> of one CPU core. Lower the interval only while you need the detail.
         </p>
-        <TimeSeries title="Collector time per sample" unit="ms" endMs={end} windowMs={windowMs} height={110} series={series(["app.collector"], ["Collector"])} />
+        <TimeSeries title="Collector time per sample" icon={<Glyph name="monitor" size={ICON} />} unit="ms" endMs={end} windowMs={windowMs} height={110} series={series(["app.collector"], ["Collector"])} />
       </section>
     </>
   );

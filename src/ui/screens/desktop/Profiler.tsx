@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { observe, phaseOf, stat, weightBytesPerToken, type Observation } from "../../../desktop/analysis";
-import { native, type ModelFacts, type OllamaStatus, type ProfileEvent, type ProfileResult, type SessionMeta } from "../../../desktop/native";
+import { native, type HardwareInfo, type ModelFacts, type OllamaStatus, type ProfileEvent, type ProfileResult, type SessionMeta } from "../../../desktop/native";
 import { metricIndex, seriesOf, useTelemetry } from "../../../desktop/telemetry";
 import { promptFor } from "../../../engine/prompts";
 import { profileBackend, type DeviceProfile } from "../../../bench/types";
@@ -14,7 +14,9 @@ import { Field, Notice, Segmented } from "../../components/bits";
 import { toast } from "../../components/Toasts";
 import { bestDecode } from "../../../desktop/records";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
-import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
+import { Glyph } from "../../icons/Glyph";
+import { holdStill } from "../../particles/engine";
+import { CpuMark, GpuMark, gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
 import { CalibrationPanel } from "./CalibrationPanel";
 import { CompareSessions } from "./Compare";
 import { saveReport } from "./report";
@@ -85,8 +87,11 @@ function bands(r: ProfileResult): Band[] {
   return r.phases.filter((p) => p.name !== "tail" && p.name !== "baseline").map((p) => ({ label: p.name, startMs: p.startMs, endMs: p.endMs, color: PHASE_COLOR[p.name]! }));
 }
 
-function RunCharts(props: { r: ProfileResult }) {
-  const { r } = props;
+/** Chart icons sit in the caption, at its text size. */
+const ICON = 16;
+
+function RunCharts(props: { r: ProfileResult; hw: HardwareInfo | null }) {
+  const { r, hw } = props;
   const end = r.phases.at(-1)?.endMs ?? r.doneMs;
   const start = r.phases[0]?.startMs ?? r.requestMs;
   const windowMs = Math.max(5000, end - start);
@@ -99,14 +104,15 @@ function RunCharts(props: { r: ProfileResult }) {
   const luid = gpuLuids(r.catalog)[0];
   return (
     <div class="charts-grid">
-      <TimeSeries title="CPU utilisation" unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
-      <TimeSeries title="CPU clock" unit="GHz" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.freq"], ["Effective"])} />
-      <TimeSeries title="Processor power" unit="W" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])} />
-      <TimeSeries title="Memory" unit="GB available" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["mem.available"], ["Available"])} />
-      <TimeSeries title="Disk read" unit="MB/s" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["disk.read"], ["Read"])} />
+      <TimeSeries title="CPU utilisation" icon={<CpuMark hw={hw} size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
+      <TimeSeries title="CPU clock" icon={<CpuMark hw={hw} size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.freq"], ["Effective"])} />
+      <TimeSeries title="Processor power" icon={<Glyph name="power" size={ICON} />} unit="W" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])} />
+      <TimeSeries title="Memory" icon={<Glyph name="memory" size={ICON} />} unit="GB available" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["mem.available"], ["Available"])} />
+      <TimeSeries title="Disk read" icon={<Glyph name="storage" size={ICON} />} unit="MB/s" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["disk.read"], ["Read"])} />
       {luid && (
         <TimeSeries
           title="GPU"
+          icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
           unit="%"
           yMax={100}
           endMs={end}
@@ -171,7 +177,7 @@ function PhaseTable(props: { r: ProfileResult }) {
   );
 }
 
-function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | null; frozen: boolean; hasNative: boolean; cal: ShownCalibration | null }) {
+function Result(props: { s: Session; hw: HardwareInfo | null; onSave?: () => void; saved?: SessionMeta | null; frozen: boolean; hasNative: boolean; cal: ShownCalibration | null }) {
   const { result: r, facts, observations } = props.s;
   const s = props.s;
   const e = r.engine;
@@ -200,10 +206,12 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
             value={load ? (load.endMs - load.startMs >= 1000 ? (load.endMs - load.startMs) / 1e3 : load.endMs - load.startMs) : null}
             unit={load && load.endMs - load.startMs >= 1000 ? "s" : "ms"}
             sub={<>Ollama counts {dur(e.loadMs / 1e3)} of loading</>}
+            icon={<Glyph name="timer" />}
           />
-          <Tile label="Prefill" value={e.prefillTps} unit="tok/s" sub={<>{e.promptTokens} prompt tokens in {sig(e.promptMs, 3)} ms</>} />
-          <Tile label="Decode" value={e.decodeTps} unit="tok/s" sub={<>{e.evalTokens} tokens in {sig(e.evalMs / 1e3, 3)} s</>} />
+          <Tile label="Prefill" value={e.prefillTps} unit="tok/s" sub={<>{e.promptTokens} prompt tokens in {sig(e.promptMs, 3)} ms</>} icon={<Glyph name="prefill" />} />
+          <Tile label="Decode" value={e.decodeTps} unit="tok/s" sub={<>{e.evalTokens} tokens in {sig(e.evalMs / 1e3, 3)} s</>} icon={<Glyph name="decode" />} />
           <Tile
+            icon={<Glyph name="layers" />}
             label="Placement"
             value={placement && placement.sizeBytes ? (100 * placement.sizeVramBytes) / placement.sizeBytes : null}
             unit="% on GPU"
@@ -255,7 +263,7 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
             </span>
           ))}
         </div>
-        <RunCharts r={r} />
+        <RunCharts r={r} hw={props.hw} />
         <PhaseTable r={r} />
       </section>
 
@@ -358,6 +366,8 @@ export function Profiler() {
   const calibration = useOllamaCalibration(nativeProfile);
 
   const run = async () => {
+    // Nothing animates while the run is recorded, so drawing never shows up in the measurements.
+    const release = holdStill();
     setRunning(true);
     setError(null);
     setSession(null);
@@ -404,6 +414,7 @@ export function Profiler() {
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     }
+    release();
     setRunning(false);
   };
 
@@ -498,6 +509,7 @@ export function Profiler() {
           <div class="charts-grid">
             <TimeSeries
               title="CPU utilisation"
+              icon={<CpuMark hw={hw} size={ICON} />}
               unit="%"
               yMax={100}
               endMs={liveEnd}
@@ -507,6 +519,7 @@ export function Profiler() {
             />
             <TimeSeries
               title="Package power"
+              icon={<Glyph name="power" size={ICON} />}
               unit="W"
               endMs={liveEnd}
               windowMs={60_000}
@@ -534,6 +547,7 @@ export function Profiler() {
       {session && (
         <Result
           s={session}
+          hw={hw}
           saved={saved}
           frozen={frozen}
           hasNative={Boolean(nativeProfile)}

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useId } from "preact/hooks";
 import { sig } from "../format";
 import { useWidth } from "./useWidth";
@@ -50,6 +51,8 @@ export function TimeSeries(props: {
   empty?: string;
   /** Label of the right edge: "now" for live charts, "end" for recordings. */
   endLabel?: string;
+  /** The part the chart is about: its maker's logo or a glyph, before the title. */
+  icon?: ComponentChildren;
 }) {
   const H = props.height ?? 150;
   const titleId = useId();
@@ -78,7 +81,10 @@ export function TimeSeries(props: {
   return (
     <figure class="screen ts">
       <div class="screen-caption">
-        <span>{props.title}</span>
+        <span class="caption-title">
+          {props.icon}
+          <span>{props.title}</span>
+        </span>
         {props.caption && <span>{props.caption}</span>}
       </div>
       {empty && (

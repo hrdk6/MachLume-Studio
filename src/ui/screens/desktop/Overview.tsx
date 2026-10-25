@@ -9,7 +9,10 @@ import { useAppState } from "../../../state/store";
 import { bytes, rate, sig, watts } from "../../format";
 import { href } from "../../router";
 import { Notice } from "../../components/bits";
-import { gpuLuids, metricById, metricsIn, npuLuids, Spark, Tile } from "./common";
+import { Glyph, type GlyphName } from "../../icons/Glyph";
+import { Particles } from "../../components/Particles";
+import { DISK_FULL, heat, NET_FULL, POWER_SPAN, share, throughput, withinRange } from "../../particles/load";
+import { CpuMark, GpuMark, gpuLuids, metricById, metricsIn, NpuMark, npuLuids, rangeOf, Spark, Tile } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 interface Step {
@@ -68,11 +71,14 @@ function useSetup(): { steps: Step[]; next: Step | undefined; sessions: SavedSes
 
 const day = (ms?: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "");
 
-function Record(props: { label: string; best: Best | null; unit: string; digits?: number; empty: string }) {
+function Record(props: { label: string; glyph: GlyphName; best: Best | null; unit: string; digits?: number; empty: string }) {
   const b = props.best;
   return (
     <div class="record">
-      <span class="record-label">{props.label}</span>
+      <span class="record-label">
+        <Glyph name={props.glyph} size={18} />
+        {props.label}
+      </span>
       <span class="record-value">
         {b ? sig(b.value, props.digits ?? 3) : "–"}
         <small>{props.unit}</small>
@@ -110,9 +116,9 @@ function Bests(props: { sessions: SavedSession[]; ollama: OllamaStatus | null; p
         <>
           <p class="small muted">From {bests.runs} saved runs on this PC. Each counts only runs of this model, so they compare like with like.</p>
           <div class="records">
-            <Record label="Fastest generation" best={bests.decode} unit="tok/s" empty="No runs yet" />
-            <Record label="Fastest prompt processing" best={bests.prefill} unit="tok/s" empty="Needs a run with the model already loaded" />
-            <Record label="Least energy per token" best={bests.energy} unit="J" empty="Needs package power" />
+            <Record label="Fastest generation" glyph="decode" best={bests.decode} unit="tok/s" empty="No runs yet" />
+            <Record label="Fastest prompt processing" glyph="prefill" best={bests.prefill} unit="tok/s" empty="Needs a run with the model already loaded" />
+            <Record label="Least energy per token" glyph="power" best={bests.energy} unit="J" empty="Needs package power" />
           </div>
         </>
       )}
@@ -185,6 +191,7 @@ export function Overview() {
     .some((m) => (latest(t, m.id) ?? 0) > 0);
   const setup = useSetup();
   const collector = samples.slice(-20).map((s) => s.collectorUs / 1e3);
+  const power = rangeOf(samples, metricIndex(catalog, "power.package"));
   const avgCost = collector.length ? collector.reduce((a, b) => a + b, 0) / collector.length : null;
 
   return (
@@ -221,6 +228,8 @@ export function Overview() {
           sub={<>at {sig(latest(t, "cpu.freq") ?? NaN, 3)} GHz average</>}
           spark={spark("cpu.util", "var(--comp)", 100)}
           title={metricById(catalog, "cpu.util")?.source}
+          icon={<CpuMark hw={hw} />}
+          activity={<Particles seed="cpu" load={share(latest(t, "cpu.util"))} color="var(--comp)" />}
         />
         <Tile
           label="CPU package power"
@@ -230,6 +239,16 @@ export function Overview() {
           spark={spark("power.package", "var(--comp)")}
           unavailable={metricById(catalog, "power.package") ? undefined : unavailable("CPU package power")}
           title={metricById(catalog, "power.package")?.note ?? undefined}
+          icon={<Glyph name="power" />}
+          activity={
+            metricById(catalog, "power.package") && (
+              <Particles
+                seed="power"
+                load={withinRange(latest(t, "power.package"), power?.[0], power?.[1], POWER_SPAN)}
+                color="var(--comp)"
+              />
+            )
+          }
         />
         <Tile
           label="Memory in use"
@@ -241,6 +260,8 @@ export function Overview() {
             </>
           }
           spark={spark("mem.used_pct", "var(--mem)", 100)}
+          icon={<Glyph name="memory" />}
+          activity={<Particles seed="memory" load={share(latest(t, "mem.used_pct"))} color="var(--mem)" />}
         />
         {gpuLuids(catalog).map((luid) => {
           const util = metricById(catalog, `gpu.${luid}.util`);
@@ -259,6 +280,8 @@ export function Overview() {
               }
               spark={spark(`gpu.${luid}.util`, "var(--meas)", 100)}
               title={util?.note ?? undefined}
+              icon={<GpuMark hw={hw} luid={luid} />}
+              activity={<Particles seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} color="var(--meas)" />}
             />
           );
         })}
@@ -277,6 +300,8 @@ export function Overview() {
               }
               spark={spark(`npu.${luid}.util`, "var(--meas)", 100)}
               title={util?.note ?? undefined}
+              icon={<NpuMark hw={hw} luid={luid} />}
+              activity={<Particles seed={`npu.${luid}`} load={share(latest(t, `npu.${luid}.util`))} color="var(--meas)" />}
             />
           );
         })}
@@ -288,6 +313,8 @@ export function Overview() {
             sub={throttling ? "Throttling reported by the firmware" : "No throttling reported"}
             spark={spark(z.id, "var(--bad)")}
             title={z.note ?? undefined}
+            icon={<Glyph name="thermal" />}
+            activity={<Particles seed={z.id} load={heat(latest(t, z.id))} color="var(--bad)" />}
           />
         ))}
         <Tile
@@ -296,6 +323,14 @@ export function Overview() {
           unit="MB/s"
           sub={<>read {rate(latest(t, "disk.read"))}, write {rate(latest(t, "disk.write"))}</>}
           spark={spark("disk.read", "var(--mem)")}
+          icon={<Glyph name="storage" />}
+          activity={
+            <Particles
+              seed="disk"
+              load={throughput((latest(t, "disk.read") ?? 0) + (latest(t, "disk.write") ?? 0), DISK_FULL)}
+              color="var(--mem)"
+            />
+          }
         />
         <Tile
           label="Network"
@@ -303,6 +338,14 @@ export function Overview() {
           unit="MB/s"
           sub={<>in {rate(latest(t, "net.rx"))}, out {rate(latest(t, "net.tx"))}</>}
           spark={spark("net.rx", "var(--mem)")}
+          icon={<Glyph name="network" />}
+          activity={
+            <Particles
+              seed="network"
+              load={throughput((latest(t, "net.rx") ?? 0) + (latest(t, "net.tx") ?? 0), NET_FULL)}
+              color="var(--mem)"
+            />
+          }
         />
       </section>
 
@@ -347,6 +390,11 @@ export function Overview() {
         <p class="small faint">
           Sampling every {catalog?.intervalMs ?? "–"} ms. Collecting one sample takes {avgCost === null ? "–" : `${sig(avgCost, 2)} ms`} of Roofline Lab's own time. Nothing
           leaves this PC.
+        </p>
+        <p class="small faint">
+          The particles behind each reading come in from the tile's left edge and follow its load: the busier the part, the more of them, the faster and
+          brighter they move and the further across they reach. Drawing them uses some CPU and power, which shows in these readings: they stop while a
+          benchmark or profiled run is measuring, and the command palette (Ctrl K) turns them off.
         </p>
       </section>
     </>

@@ -1,8 +1,10 @@
 import type { ComponentChildren } from "preact";
-import type { Catalog, MetricInfo, Sample } from "../../../desktop/native";
+import type { Catalog, HardwareInfo, MetricInfo, Sample } from "../../../desktop/native";
 import { metricIndex, seriesOf } from "../../../desktop/telemetry";
+import { cpuIdentity, gpuByLuid, gpuIdentity, npuByLuid, npuIdentity } from "../../../desktop/vendors";
 import { sig } from "../../format";
 import { niceMax } from "../../components/TimeSeries";
+import { HardwareMark } from "../../icons/VendorLogo";
 
 /** Phosphor trace colours for up to six series, in a fixed order. */
 export const TRACE = ["var(--trace-mem)", "var(--trace-comp)", "var(--trace-meas)", "var(--trace-bad)", "var(--scr-ink-2)", "var(--trace-dim)"];
@@ -61,11 +63,29 @@ export function Spark(props: { samples: Sample[]; catalog: Catalog | null; id: s
   );
 }
 
-/** A live readout: label, value with unit, a sub-line and the last minute as a sparkline. */
-export function Tile(props: { label: string; value: number | null; unit: string; digits?: number; sub?: ComponentChildren; spark?: ComponentChildren; title?: string; unavailable?: string }) {
+/**
+ * A live readout: label, value with unit, a sub-line and the last minute as a sparkline. `icon` is
+ * the part's mark (its maker's logo or a glyph); `activity` its particle field, beside the value.
+ */
+export function Tile(props: {
+  label: string;
+  value: number | null;
+  unit: string;
+  digits?: number;
+  sub?: ComponentChildren;
+  spark?: ComponentChildren;
+  title?: string;
+  unavailable?: string;
+  icon?: ComponentChildren;
+  activity?: ComponentChildren;
+  class?: string;
+}) {
   return (
-    <div class="tile" title={props.title}>
-      <span class="tile-label">{props.label}</span>
+    <div class={`tile${props.activity ? " live" : ""}${props.class ? ` ${props.class}` : ""}`} title={props.title}>
+      <span class="tile-label">
+        {props.icon}
+        <span>{props.label}</span>
+      </span>
       {props.unavailable ? (
         <span class="tile-sub">{props.unavailable}</span>
       ) : (
@@ -75,9 +95,41 @@ export function Tile(props: { label: string; value: number | null; unit: string;
         </span>
       )}
       {props.sub && <span class="tile-sub">{props.sub}</span>}
+      {props.activity}
       {props.spark}
     </div>
   );
+}
+
+/** The processor's mark: its maker's logo when CPUID or the brand string names one. */
+export function CpuMark(props: { hw: HardwareInfo | null; size?: number; label?: boolean }) {
+  return <HardwareMark kind="cpu" id={props.hw ? cpuIdentity(props.hw.cpu) : null} size={props.size} label={props.label} />;
+}
+
+/** A graphics adapter's mark, found by the LUID in its metric ids. */
+export function GpuMark(props: { hw: HardwareInfo | null; luid: string | undefined; size?: number }) {
+  const g = gpuByLuid(props.hw, props.luid);
+  return <HardwareMark kind="gpu" id={g ? gpuIdentity(g) : null} size={props.size} />;
+}
+
+/** An NPU's mark, found by the LUID in its metric ids. */
+export function NpuMark(props: { hw: HardwareInfo | null; luid: string | undefined; size?: number }) {
+  const n = npuByLuid(props.hw, props.luid);
+  return <HardwareMark kind="npu" id={n ? npuIdentity(n) : null} size={props.size} />;
+}
+
+/** The lowest and highest reading of a metric in the samples held (the last ten minutes at most). */
+export function rangeOf(samples: Sample[], index: number): [number, number] | null {
+  if (index < 0) return null;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of samples) {
+    const v = s.values[index];
+    if (v === null || v === undefined) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return lo <= hi ? [lo, hi] : null;
 }
 
 /** Mean of a metric over [from, to] on the collector clock, or null. */

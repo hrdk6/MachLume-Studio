@@ -18,6 +18,7 @@ import { Recommend } from "./ui/screens/Recommend";
 import { Fleet } from "./ui/screens/Fleet";
 import { About } from "./ui/screens/About";
 import { Demo } from "./ui/screens/Demo";
+import { Glyph, type GlyphName } from "./ui/icons/Glyph";
 import { isDesktop } from "./desktop/native";
 import { Overview } from "./ui/screens/desktop/Overview";
 import { Hardware } from "./ui/screens/desktop/Hardware";
@@ -25,10 +26,8 @@ import { Monitor } from "./ui/screens/desktop/Monitor";
 import { Profiler } from "./ui/screens/desktop/Profiler";
 import { Models } from "./ui/screens/desktop/Models";
 
-type Glyph = "overview" | "hardware" | "monitor" | "profiler" | "models" | "fleet" | "step" | "theme" | "search" | "info";
-
 /** The desktop app's own screens, first in the nav when the native side is present. */
-const DESKTOP_NAV: { route: Route; label: string; glyph: Glyph }[] = [
+const DESKTOP_NAV: { route: Route; label: string; glyph: GlyphName }[] = [
   { route: "home", label: "Overview", glyph: "overview" },
   { route: "hardware", label: "Hardware", glyph: "hardware" },
   { route: "monitor", label: "Live monitor", glyph: "monitor" },
@@ -36,28 +35,6 @@ const DESKTOP_NAV: { route: Route; label: string; glyph: Glyph }[] = [
   { route: "models", label: "Your models", glyph: "models" },
 ];
 
-function NavGlyph(props: { glyph: Glyph }) {
-  const s = { fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linecap": "square" as const, "stroke-linejoin": "miter" as const };
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-      {props.glyph === "overview" && <path {...s} d="M3 3h6v6H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 11h6v6H3z" />}
-      {props.glyph === "hardware" && <path {...s} d="M6 6h8v8H6zM8 3v3M12 3v3M8 14v3M12 14v3M3 8h3M3 12h3M14 8h3M14 12h3" />}
-      {props.glyph === "monitor" && <path {...s} d="M2 11h3l2-5 3 9 2-6 2 2h4" />}
-      {props.glyph === "profiler" && <path {...s} d="M11 2 5 11h5l-1 7 6-9h-5z" />}
-      {props.glyph === "models" && <path {...s} d="M3 4h14v3H3zM3 9h14v3H3zM3 14h14v3H3z" />}
-      {props.glyph === "fleet" && <path d="M2.5 11.5h3v3h-3zM8.5 5.5h3v3h-3zM14.5 9.5h3v3h-3z" fill="currentColor" />}
-      {props.glyph === "step" && <path {...s} d="M4 10h12M11 5l5 5-5 5" />}
-      {props.glyph === "theme" && (
-        <>
-          <path {...s} d="M3 3h14v14H3z" />
-          <path d="M10 3h7v14h-7z" fill="currentColor" />
-        </>
-      )}
-      {props.glyph === "search" && <path {...s} d="M3 3h10v10H3zM13 13l4 4" />}
-      {props.glyph === "info" && <path {...s} d="M3 3h14v14H3zM10 9v5M10 6v.5" />}
-    </svg>
-  );
-}
 
 /** Four instruments in the top bar, readable from any screen; it opens the Live monitor. */
 function Ticker() {
@@ -192,14 +169,15 @@ export function App() {
   };
 
   const theme = state.settings.theme;
+  const particles = state.settings.particles;
   const commands = useMemo((): Command[] => {
-    const go = (r: Route, label: string, glyph: Glyph, hint?: string, keywords?: string): Command => ({
+    const go = (r: Route, label: string, glyph: GlyphName, hint?: string, keywords?: string): Command => ({
       id: `go-${r}`,
       group: "Go to",
       label,
       hint,
       keywords,
-      icon: <NavGlyph glyph={glyph} />,
+      icon: <Glyph name={glyph} />,
       run: () => navigate(r),
     });
     const out: Command[] = [
@@ -238,9 +216,19 @@ export function App() {
           group: "Do",
           label: t === "system" ? "Follow the system theme" : `Switch to the ${t} theme`,
           keywords: "theme appearance mode colour",
-          icon: <NavGlyph glyph="theme" />,
+          icon: <Glyph name="theme" />,
           run: () => setState((st) => ({ ...st, settings: { ...st.settings, theme: t } })),
         });
+    if (desktop)
+      out.push({
+        id: "particles",
+        group: "Do",
+        label: particles ? "Turn off the activity particles" : "Turn on the activity particles",
+        hint: "Overview, Hardware",
+        keywords: "particles animation motion 3d effects load",
+        icon: <Glyph name="particles" />,
+        run: () => setState((st) => ({ ...st, settings: { ...st.settings, particles: !st.settings.particles } })),
+      });
     for (const m of models)
       out.push({
         id: `profile-${m}`,
@@ -248,11 +236,11 @@ export function App() {
         label: `Profile ${m}`,
         hint: "AI profiler",
         keywords: "ollama run",
-        icon: <NavGlyph glyph="profiler" />,
+        icon: <Glyph name="profiler" />,
         run: () => navigate("profiler", { model: m }),
       });
     return out;
-  }, [desktop, theme, models]);
+  }, [desktop, theme, models, particles]);
 
   return (
     <div class="shell">
@@ -267,7 +255,7 @@ export function App() {
         {desktop && <Ticker />}
         <div class="topbar-actions">
           <button type="button" class="icon-btn palette-open" aria-label="Open the command palette (Ctrl+K)" title="Command palette (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
-            <NavGlyph glyph="search" />
+            <Glyph name="search" />
             <span class="label">
               <kbd>Ctrl K</kbd>
             </span>
@@ -290,7 +278,7 @@ export function App() {
               <li>
                 <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
                   <span class="step" aria-hidden="true">
-                    <NavGlyph glyph={n.glyph} />
+                    <Glyph name={n.glyph} />
                   </span>
                   <span>{n.label}</span>
                 </a>
@@ -302,7 +290,7 @@ export function App() {
               <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
                 {n.step && <span class="led nav-led" data-state={done[n.route] ? "ok" : undefined} aria-hidden="true" />}
                 <span class={`step ${done[n.route] ? "done" : ""}`} aria-hidden="true">
-                  {n.step ?? <NavGlyph glyph="fleet" />}
+                  {n.step ?? <Glyph name="fleet" />}
                 </span>
                 <span>{n.label}</span>
               </a>

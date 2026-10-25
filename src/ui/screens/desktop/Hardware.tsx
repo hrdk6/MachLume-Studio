@@ -1,9 +1,15 @@
 import { useEffect } from "preact/hooks";
 import { latest, useTelemetry } from "../../../desktop/telemetry";
+import { cpuIdentity, gpuIdentity, MAKER, npuIdentity, type Vendor } from "../../../desktop/vendors";
 import { useCaps } from "../../caps";
 import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
+import { Particles } from "../../components/Particles";
+import { Glyph, type GlyphName } from "../../icons/Glyph";
+import { HardwareMark } from "../../icons/VendorLogo";
+import { share } from "../../particles/load";
 import { useRoute } from "../../router";
+import { CpuMark, GpuMark, gpuLuids, metricById, Spark, Tile } from "./common";
 import { NpuSection } from "./NpuPanel";
 
 const GROUP_LABEL: Record<string, string> = {
@@ -22,6 +28,22 @@ const GROUP_LABEL: Record<string, string> = {
   app: "Roofline Lab itself",
 };
 
+const GROUP_GLYPH: Record<string, GlyphName> = {
+  cpu: "cpu",
+  core: "cpu",
+  memory: "memory",
+  power: "power",
+  thermal: "thermal",
+  gpu: "gpu",
+  "gpu-memory": "gpu",
+  "gpu-sensor": "gpu",
+  npu: "npu",
+  "npu-memory": "npu",
+  disk: "storage",
+  network: "network",
+  app: "monitor",
+};
+
 /** What this PC is, and which measurements it can provide: every metric with its source, or the reason it is missing. */
 export function Hardware() {
   const t = useTelemetry();
@@ -36,6 +58,9 @@ export function Hardware() {
   if (!hw || !catalog) return <p class="small muted">Reading the hardware…</p>;
   const hybrid = new Set(hw.cpu.logicalClasses).size > 1;
   const groups = [...new Set(catalog.metrics.map((m) => m.group))];
+  const cpu = cpuIdentity(hw.cpu);
+  // The makers whose logos this screen shows, for the trademark note.
+  const makers = [...new Set([cpu.vendor, ...hw.gpus.map((g) => gpuIdentity(g).vendor), ...hw.npus.map((n) => npuIdentity(n).vendor)].filter((v): v is Vendor => v !== null))];
   return (
     <>
       <div class="page-head">
@@ -56,7 +81,33 @@ export function Hardware() {
       )}
 
       <section class="panel" aria-labelledby="cpu-h">
-        <h2 id="cpu-h">{hw.cpu.brand || "CPU"}</h2>
+        <header class="hw-head">
+          <div>
+            <span class="hw-brand">
+              <CpuMark hw={hw} label />
+              {cpu.line ?? "Processor"}
+            </span>
+            <h2 id="cpu-h">{hw.cpu.brand || "CPU"}</h2>
+            <p class="small muted">
+              Central processing unit
+              {cpu.vendor
+                ? `, made by ${MAKER[cpu.vendor]} according to ${cpu.from === "CPUID" ? "CPUID" : "its name, as Windows reports it"}`
+                : hw.cpu.vendor
+                  ? `, CPUID vendor ${hw.cpu.vendor}`
+                  : ""}
+              .
+            </p>
+          </div>
+          <Tile
+            class="hw-now"
+            label="Busy now"
+            value={latest(t, "cpu.util")}
+            unit="%"
+            sub={latest(t, "cpu.freq") !== null ? `at ${sig(latest(t, "cpu.freq")!, 3)} GHz average` : undefined}
+            spark={<Spark samples={t.samples} catalog={catalog} id="cpu.util" color="var(--comp)" max={100} />}
+            activity={<Particles seed="cpu" load={share(latest(t, "cpu.util"))} color="var(--comp)" />}
+          />
+        </header>
         <div class="table-wrap">
           <table>
             <tbody>
@@ -101,14 +152,49 @@ export function Hardware() {
       </section>
 
       <section class="panel" aria-labelledby="mem-h">
-        <h2 id="mem-h">Memory</h2>
-        <p class="small">
-          {bytes(hw.memory.totalBytes)} installed, {sig(latest(t, "mem.available") ?? hw.memory.availableBytes / 1e9, 3)} GB available now.
-        </p>
+        <header class="hw-head">
+          <div>
+            <span class="hw-brand">
+              <span class="mark">
+                <Glyph name="memory" />
+              </span>
+              Memory
+            </span>
+            <h2 id="mem-h">{bytes(hw.memory.totalBytes)} installed</h2>
+            <p class="small muted">{sig(latest(t, "mem.available") ?? hw.memory.availableBytes / 1e9, 3)} GB available now.</p>
+          </div>
+          <Tile
+            class="hw-now"
+            label="In use now"
+            value={latest(t, "mem.used_pct")}
+            unit="%"
+            sub={latest(t, "mem.hard_faults") !== null ? `${sig(latest(t, "mem.hard_faults")!, 3)} hard faults/s` : undefined}
+            spark={<Spark samples={t.samples} catalog={catalog} id="mem.used_pct" color="var(--mem)" max={100} />}
+            activity={<Particles seed="memory" load={share(latest(t, "mem.used_pct"))} color="var(--mem)" />}
+          />
+        </header>
       </section>
 
       <section class="panel" aria-labelledby="gpu-h">
         <h2 id="gpu-h">Graphics adapters</h2>
+        {gpuLuids(catalog).length > 0 && (
+          <div class="tiles hw-tiles">
+            {gpuLuids(catalog).map((luid) => {
+              const util = metricById(catalog, `gpu.${luid}.util`);
+              return (
+                <Tile
+                  label={util?.label.replace(" busiest engine", "") ?? "GPU"}
+                  value={latest(t, `gpu.${luid}.util`)}
+                  unit="%"
+                  sub="busiest engine, now"
+                  icon={<GpuMark hw={hw} luid={luid} />}
+                  spark={<Spark samples={t.samples} catalog={catalog} id={`gpu.${luid}.util`} color="var(--meas)" max={100} />}
+                  activity={<Particles seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} color="var(--meas)" />}
+                />
+              );
+            })}
+          </div>
+        )}
         <div class="table-wrap">
           <table>
             <thead>
@@ -123,7 +209,10 @@ export function Hardware() {
               {hw.gpus.map((g) => (
                 <tr class={g.software ? "faint" : ""}>
                   <th scope="row" class="wrap">
-                    {g.name}
+                    <span class="hw-name">
+                      <HardwareMark kind="gpu" id={gpuIdentity(g)} size={18} />
+                      <span>{g.name}</span>
+                    </span>
                     <div class="small faint">
                       {g.vendor} {g.vendorId.toString(16).padStart(4, "0")}:{g.deviceId.toString(16).padStart(4, "0")}, {g.luid}
                     </div>
@@ -158,14 +247,20 @@ export function Hardware() {
           const ms = catalog.metrics.filter((m) => m.group === g);
           if (g === "core")
             return (
-              <p class="small">
-                <b>{GROUP_LABEL[g]}</b>: {ms.length} metrics from <span class="faint">{ms[0]?.source}</span>
+              <p class="small group-name">
+                <Glyph name={GROUP_GLYPH[g] ?? "monitor"} size={16} />
+                <span>
+                  <b>{GROUP_LABEL[g]}</b>: {ms.length} metrics from <span class="faint">{ms[0]?.source}</span>
+                </span>
               </p>
             );
           return (
             <details class="why" open={g === "cpu" || g === "power"}>
               <summary>
-                {GROUP_LABEL[g] ?? g} ({ms.length})
+                <span class="group-name">
+                  <Glyph name={GROUP_GLYPH[g] ?? "monitor"} size={16} />
+                  {GROUP_LABEL[g] ?? g} ({ms.length})
+                </span>
               </summary>
               <div class="body">
                 <div class="table-wrap">
@@ -215,6 +310,12 @@ export function Hardware() {
           </table>
         </div>
       </section>
+      {makers.length > 0 && (
+        <p class="small faint">
+          {makers.map((v) => MAKER[v]).join(", ")} and their logos are trademarks of their owners. Roofline Lab shows a maker's logo only to identify hardware it detected on this
+          PC; it is not affiliated with or endorsed by them.
+        </p>
+      )}
     </>
   );
 }

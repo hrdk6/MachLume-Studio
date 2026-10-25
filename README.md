@@ -76,7 +76,13 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   - a live readout of CPU, package power, memory, GPU and NPU in the top bar on every screen;
   - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
   - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
-  - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale.
+  - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale;
+  - each CPU, GPU and NPU marked with its maker's logo when discovery identifies the maker (an AMD
+    processor with an NVIDIA GPU gets one of each), and a generic icon otherwise
+    ([logo sources and usage rules](docs/VENDOR_LOGOS.md));
+  - 3D particles behind every live reading that come in from the tile's left edge and grow denser,
+    faster, brighter and further-reaching as the part gets busier. They stand still while anything
+    is being measured, follow reduced motion, and turn off from the command palette.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
 

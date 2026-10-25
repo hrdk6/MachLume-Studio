@@ -7,7 +7,12 @@ import { setState, useAppState } from "../../../state/store";
 import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
 import { toast } from "../../components/Toasts";
-import { Spark } from "./common";
+import { holdStill } from "../../particles/engine";
+import { npuIdentity } from "../../../desktop/vendors";
+import { Particles } from "../../components/Particles";
+import { HardwareMark } from "../../icons/VendorLogo";
+import { share } from "../../particles/load";
+import { Spark, Tile } from "./common";
 
 /** The runtime checks load OpenVINO, so they run once per app session unless asked again. */
 let checked: Promise<NpuRuntimes> | null = null;
@@ -276,6 +281,7 @@ function NpuCard(props: { n: NpuInfo }) {
   const [run, setRun] = useState<{ fraction: number; label: string } | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const brand = npuBrand(n);
+  const id = npuIdentity(n);
   const bench = benchFor(app.npuBench, n);
   const util = n.luid ? `npu.${n.luid}.util` : "";
   const shared = n.luid ? latest(t, `npu.${n.luid}.mem.shared`) : null;
@@ -285,6 +291,8 @@ function NpuCard(props: { n: NpuInfo }) {
   const start = async () => {
     setRunError(null);
     setRun({ fraction: 0, label: "Starting" });
+    // The particle fields on this screen stand still while the NPU is measured.
+    const release = holdStill();
     try {
       const out = await native.benchNpu({}, (e) => {
         if (e.kind === "progress") setRun({ fraction: e.fraction, label: e.label });
@@ -300,17 +308,19 @@ function NpuCard(props: { n: NpuInfo }) {
     } catch (e) {
       setRunError(String((e as Error)?.message ?? e));
     } finally {
+      release();
       setRun(null);
     }
   };
 
   return (
-    <section class="panel npu" data-vendor={brand.vendor} aria-labelledby={`npu-${n.deviceId}`}>
-      <header class="npu-head">
+    <section class="panel npu" aria-labelledby={`npu-${n.deviceId}`}>
+      <header class="hw-head">
         <div>
-          <span class="npu-brand">
-            <span class="npu-mark" aria-hidden="true" />
-            {brand.line}
+          <span class="hw-brand">
+            <HardwareMark kind="npu" id={id} label />
+            {/* With the maker's logo shown, the line drops the maker's name; without it, npuBrand's line names the maker. */}
+            {id.vendor ? (id.line ?? (n.kind === "npu" ? "NPU" : "Compute accelerator")) : brand.line}
           </span>
           <h2 id={`npu-${n.deviceId}`}>{n.name}</h2>
           <p class="small muted">
@@ -320,15 +330,17 @@ function NpuCard(props: { n: NpuInfo }) {
           </p>
         </div>
         {n.luid && (
-          <div class="tile npu-now" title="NPU engine busy now, and the last minute">
-            <span class="tile-label">Busy now</span>
-            <span class="tile-value">
-              {busy === null ? "–" : sig(busy, 2)}
-              <small>%</small>
-            </span>
-            <span class="tile-sub">{shared === null ? "" : `${bytes(shared * 1e9)} of shared memory in use`}</span>
-            <Spark samples={t.samples} catalog={t.catalog} id={util} color="var(--meas)" max={100} />
-          </div>
+          <Tile
+            class="hw-now"
+            title="NPU engine busy now, and the last minute"
+            label="Busy now"
+            value={busy}
+            digits={2}
+            unit="%"
+            sub={shared === null ? undefined : `${bytes(shared * 1e9)} of shared memory in use`}
+            spark={<Spark samples={t.samples} catalog={t.catalog} id={util} color="var(--meas)" max={100} />}
+            activity={<Particles seed={`npu.${n.luid}`} load={share(busy)} color="var(--meas)" />}
+          />
         )}
       </header>
 
