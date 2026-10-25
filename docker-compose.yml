@@ -1,9 +1,0 @@
-services:
-  roofline-lab:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: roofline-lab
-    ports:
-      - "8080:80"
-    restart: unless-stopped
