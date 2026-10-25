@@ -49,6 +49,8 @@ const CAMERA = 6;
 const TRAIL = [0.6, 0.38, 0.22];
 /** How far back the trail reaches, in seconds of the particle's own travel. */
 const TRAIL_S = 0.28;
+/** Keep the field present behind readings without letting near, busy dots dominate a tile. */
+const DOT_SCALE = 0.85;
 
 const clamp01 = (x: number) => (x > 0 ? (x < 1 ? x : 1) : 0);
 const smooth = (x: number) => {
@@ -172,8 +174,8 @@ export function render(pts: Pt[], m: Motion, w: number, h: number, dpr: number, 
     const near = clamp01(0.5 - z2 / 2);
     // Behind the readings: faint when calm, nearly opaque only for near dots at full load.
     const a = at.b * shown * twinkle * (0.3 + 0.7 * near) * (0.5 + 0.5 * V);
-    // A round dot of about 0.8 to 2.8 CSS pixels, never under 1.5 device pixels: fine, and still round.
-    const d = Math.max(1.5, (0.8 + 1.4 * near) * s * (0.9 + 0.35 * L) * dpr);
+    // A round dot of about 0.7 to 2.4 CSS pixels, never under 1.5 device pixels: fine, and still round.
+    const d = Math.max(1.5, DOT_SCALE * (0.8 + 1.4 * near) * s * (0.9 + 0.35 * L) * dpr);
     const sx = cx + x1 * s * R;
     const sy = cy - y1 * s * R;
     dot(sx, sy, d, a);
