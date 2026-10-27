@@ -113,7 +113,7 @@ pub fn start(providers: Vec<Box<dyn Provider>>) -> Shared {
         group: "app".into(),
         unit: "ms".into(),
         source: "Wall time of one collection on the sampler thread (QueryPerformanceCounter)".into(),
-        note: Some("The cost of observing: an upper bound on Roofline Lab's own CPU time per sample.".into()),
+        note: Some("The cost of observing: an upper bound on MachLume Studio's own CPU time per sample.".into()),
     });
     let shared = Arc::new(Mutex::new(Collector {
         catalog,

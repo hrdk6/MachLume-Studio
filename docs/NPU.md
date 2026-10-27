@@ -1,4 +1,4 @@
-# The NPU in Roofline Lab Desktop
+# The NPU in MachLume Studio Desktop
 
 The desktop app treats a neural processing unit (NPU) as its own accelerator, next to the CPU and
 the GPU. It reports three separate facts about each NPU, and never lets one stand in for another:
@@ -95,7 +95,7 @@ The Hardware screen tests each runtime when it opens (`src-tauri/src/npu/`):
 | **DirectML** (Direct3D 12 at feature level 1_0_CORE or 1_0_GENERIC) | **Unavailable.** `D3D12CreateDevice` returns `DXGI_ERROR_UNSUPPORTED`. Intel's driver INF installs its Direct3D 12 user-mode driver only on Windows builds before 26100 (the `_26100` install sections leave out `npu_d3d12_umd.dll`). The registry still names that DLL in a folder from an earlier driver, which no longer exists. DXCore still lists the ML attribute, which is why the app tests instead of trusting attributes |
 | **Intel Level Zero NPU driver** (`ze_loader.dll`, initialised for NPUs only) | **Ready.** API 1.14, driver build 1004778, 2 compute slices. The clock field, which has no unit in the specification, reads 1,600,000,000, so it is taken as hertz |
 | **OpenVINO** (the user's own install; 2026.4.1 from pip here) | **Ready.** Its NPU plugin sees architecture 3720, the same LUID |
-| AMD Ryzen AI Software, Qualcomm AI Engine Direct | Named on those PCs with the reason they cannot be used: Roofline Lab does not drive them yet |
+| AMD Ryzen AI Software, Qualcomm AI Engine Direct | Named on those PCs with the reason they cannot be used: MachLume Studio does not drive them yet |
 
 ### The NPU benchmark
 
@@ -105,7 +105,7 @@ for 1.5 s. Its output is checked against the same computation on the CPU, and th
 for it to count as run on the NPU:
 
 1. OpenVINO's `EXECUTION_DEVICES` for the compiled model is `NPU`.
-2. Windows counted NPU engine time for Roofline Lab's own process during the timed loop.
+2. Windows counted NPU engine time for MachLume Studio's own process during the timed loop.
 3. The output matches the CPU reference (a relative error of 2% is allowed for FP16 rounding).
 
 Release build, development PC ([evidence](evidence/desktop-npu-bench.json)):

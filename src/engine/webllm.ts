@@ -18,8 +18,8 @@ export function cacheBackend(): Promise<"cache" | "indexeddb"> {
     backend = (async () => {
       try {
         const probe = (async () => {
-          await caches.open("roofline-lab-probe");
-          await caches.delete("roofline-lab-probe");
+          await caches.open("machlume-studio-probe");
+          await caches.delete("machlume-studio-probe");
         })();
         await Promise.race([probe, new Promise((_, reject) => setTimeout(() => reject(new Error("Cache API timed out")), 3000))]);
         return "cache" as const;

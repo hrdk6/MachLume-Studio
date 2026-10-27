@@ -1,5 +1,5 @@
 {
-  "name": "Roofline Lab",
+  "name": "MachLume Studio",
   "short_name": "Roofline",
   "description": "Measure your GPU's ceilings, predict LLM speed with a roofline model, and check the prediction with a real model.",
   "start_url": "./",

@@ -1,6 +1,6 @@
 # The performance model
 
-This is the model behind every prediction in Roofline Lab. It is deliberately small: about 300 lines
+This is the model behind every prediction in MachLume Studio. It is deliberately small: about 300 lines
 of pure functions in [`src/model/`](../src/model/), with no fitted constants in the pure prediction.
 Equation tags such as (A1) and (D3) appear in the code's doc comments next to the function that
 implements them. Sections 1–9 describe the GPU engine (WebLLM); section 10 gives the changes for the

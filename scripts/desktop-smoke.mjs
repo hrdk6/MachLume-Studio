@@ -14,10 +14,10 @@ const out = arg("out", "");
 const routes = (arg("routes", "home,hardware,monitor,models,profiler,measure,predict,verify,recommend,fleet")).split(",");
 
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-// Only the Roofline Lab page: other WebView2 apps can share a debug port.
+// Only the MachLume Studio page: other WebView2 apps can share a debug port.
 const page = browser.contexts().flatMap((c) => c.pages()).find((p) => /localhost:5173|tauri\.localhost/.test(p.url()));
 if (!page) {
-  console.error("Roofline Lab window not found on this debug port.");
+  console.error("MachLume Studio window not found on this debug port.");
   process.exit(2);
 }
 const errors = [];

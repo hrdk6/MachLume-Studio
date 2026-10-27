@@ -1,6 +1,6 @@
 //! Runs the native CPU benchmarks once and prints them: `cargo run --release --example bench [threads] [window_ms]`.
 
-use roofline_lab_lib::bench::{self, BenchEvent, BenchRequest};
+use machlume_studio_lib::bench::{self, BenchEvent, BenchRequest};
 use std::sync::atomic::AtomicBool;
 
 fn main() {

@@ -92,10 +92,10 @@ pub fn report_name(name: &str) -> String {
     let edge = |c: char| c == '.' || c == ' ';
     let stem = cleaned.trim_matches(edge);
     let stem = stem.strip_suffix(".html").unwrap_or(stem).trim_matches(edge);
-    format!("{}.html", if stem.is_empty() { "Roofline Lab report" } else { stem })
+    format!("{}.html", if stem.is_empty() { "MachLume Studio report" } else { stem })
 }
 
-/// Writes an exported report into `dir` (the user's Downloads\Roofline Lab) without overwriting an
+/// Writes an exported report into `dir` (the user's Downloads\MachLume Studio) without overwriting an
 /// existing file, and returns the path it wrote.
 pub fn save_report(dir: &Path, name: &str, html: &str) -> Result<PathBuf, String> {
     if html.len() > MAX_REPORT_BYTES {
@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(report_name("../../x"), "x.html");
         assert_eq!(report_name("C:\\a"), "C- a.html");
         assert_eq!(report_name("report.html"), "report.html");
-        assert_eq!(report_name("  "), "Roofline Lab report.html");
+        assert_eq!(report_name("  "), "MachLume Studio report.html");
         let dir = std::env::temp_dir().join(format!("roofline-reports-test-{}", std::process::id()));
         let a = save_report(&dir, "run", "<p>1</p>").unwrap();
         let b = save_report(&dir, "run", "<p>2</p>").unwrap();

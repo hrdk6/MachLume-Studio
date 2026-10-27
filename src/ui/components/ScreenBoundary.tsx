@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useErrorBoundary } from "preact/hooks";
 import { Notice } from "./bits";
 
-const ISSUES = "https://github.com/hrdk6/RooflineLab/issues/new";
+const ISSUES = "https://github.com/hrdk6/MachLume-Studio/issues/new";
 
 /**
  * Catches a crash inside one screen so the rest of the app (navigation, other screens, saved data)

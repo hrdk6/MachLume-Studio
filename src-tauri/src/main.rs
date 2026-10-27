@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-  roofline_lab_lib::run();
+  machlume_studio_lib::run();
 }

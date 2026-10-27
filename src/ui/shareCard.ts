@@ -39,7 +39,7 @@ export function shareCardSvg(profile: DeviceProfile, run: VerifiedRun | null): s
 <rect width="1200" height="630" fill="#000000"/>
 <rect x="1" y="1" width="1198" height="628" fill="none" stroke="#2e2e2e" stroke-width="2"/>
 <g font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" fill="#ededed">
-<text x="60" y="90" font-size="44" font-weight="700">Roofline Lab</text>
+<text x="60" y="90" font-size="44" font-weight="700">MachLume Studio</text>
 <text x="60" y="140" font-size="26" fill="#a3a3a3">${esc(profile.label)}</text>
 <text x="60" y="215" font-size="24">Matmul ${sig(comp)} GFLOP/s</text>
 <text x="60" y="255" font-size="24">Memory ${sig(bw)} GB/s (GEMV ${sig(c.bwGemvF32)} GB/s)</text>
@@ -73,15 +73,15 @@ export async function shareCardPng(svg: string, scale = 2): Promise<Blob> {
 
 /** Share via the Web Share API when files are supported, otherwise download the PNG. */
 export async function shareOrDownload(blob: Blob): Promise<"shared" | "downloaded"> {
-  const file = new File([blob], "roofline-lab.png", { type: "image/png" });
+  const file = new File([blob], "machlume-studio.png", { type: "image/png" });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {
-    await nav.share({ files: [file], title: "Roofline Lab result" });
+    await nav.share({ files: [file], title: "MachLume Studio result" });
     return "shared";
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "roofline-lab.png";
+  a.download = "machlume-studio.png";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   return "downloaded";

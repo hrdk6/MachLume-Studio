@@ -1,5 +1,5 @@
 //! OpenVINO's C API (openvino/c/openvino.h), loaded at run time from an OpenVINO the user installed,
-//! for example with `pip install openvino`. Nothing of OpenVINO ships with Roofline Lab. Only the
+//! for example with `pip install openvino`. Nothing of OpenVINO ships with MachLume Studio. Only the
 //! functions below are used; their signatures follow the 2026.4 headers, and the element-type
 //! numbers used (F16 = 3, U8 = 16) are the same from 2025.3 on. A tensor's byte size is checked
 //! after creation, so an OpenVINO that numbers them differently fails cleanly instead of misreading.

@@ -3,7 +3,7 @@
 //!   cargo run --example probe -- facts llama3:latest   (model facts from Ollama)
 //!   cargo run --example probe -- igcl     (every Intel GPU sensor item the driver reports, raw)
 
-use roofline_lab_lib::{hardware, telemetry, workload};
+use machlume_studio_lib::{hardware, telemetry, workload};
 use std::time::Duration;
 
 fn main() {

@@ -1,4 +1,4 @@
-/* Roofline Lab service worker: offline app shell only.
+/* MachLume Studio service worker: offline app shell only.
  * The precache list and version are injected at build time (vite.config.ts).
  * Never caches /api (fleet data must be live) or cross-origin requests (model
  * weights are cached by WebLLM in its own cache). */

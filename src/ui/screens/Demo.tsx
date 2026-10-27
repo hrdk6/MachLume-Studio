@@ -276,7 +276,7 @@ export function Demo(props: { autostart: boolean }) {
                 onClick={async () => {
                   try {
                     const how = await shareOrDownload(await shareCardPng(shareCardSvg(profile, run)));
-                    setShareMsg(how === "shared" ? "Shared." : "Saved roofline-lab.png.");
+                    setShareMsg(how === "shared" ? "Shared." : "Saved machlume-studio.png.");
                   } catch (e) {
                     setShareMsg(`Could not create the image: ${(e as Error).message}`);
                   }

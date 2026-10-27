@@ -20,7 +20,7 @@ const url = arg("url", "http://localhost:4173");
 const backend = arg("backend", "webgpu");
 const engine = arg("engine", "chromium");
 const channel = arg("channel", engine === "chromium" ? "chrome" : undefined);
-const profileDir = arg("profile-dir", join(tmpdir(), `roofline-lab-pw-${engine}`));
+const profileDir = arg("profile-dir", join(tmpdir(), `machlume-studio-pw-${engine}`));
 const buckets = arg("buckets", "all");
 const quant = arg("quant", "");
 
@@ -42,7 +42,7 @@ if (process.argv.includes("--safari-like"))
 page.on("console", (m) => {
   if (m.type() === "error") console.error("[page]", m.text());
 });
-const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("roofline-lab:v1") || "{}"));
+const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("machlume-studio:v1") || "{}"));
 
 // 1. Measure once (fresh ceilings for this browser).
 await page.goto(`${url}/#/measure`);
@@ -50,15 +50,15 @@ await page.getByRole("status").filter({ hasText: /WebGPU ready|No WebGPU/ }).wai
 // Start from an empty run list so the evidence file holds only this invocation's runs
 // (downloaded model weights stay cached in the profile).
 await page.evaluate(() => {
-  const s = JSON.parse(localStorage.getItem("roofline-lab:v1") || "null");
-  if (s) localStorage.setItem("roofline-lab:v1", JSON.stringify({ ...s, runs: [], profiles: [], activeProfileId: null }));
+  const s = JSON.parse(localStorage.getItem("machlume-studio:v1") || "null");
+  if (s) localStorage.setItem("machlume-studio:v1", JSON.stringify({ ...s, runs: [], profiles: [], activeProfileId: null }));
 });
 await page.reload();
 await page.getByRole("status").filter({ hasText: /WebGPU ready|No WebGPU/ }).waitFor();
 const before = (await state()).profiles?.[0]?.id ?? null;
 if (backend === "cpu") await page.getByRole("button", { name: "CPU (WebAssembly)" }).click();
 await page.getByRole("button", { name: /^Measure the (GPU|CPU)/ }).click();
-await page.waitForFunction((prev) => (JSON.parse(localStorage.getItem("roofline-lab:v1") || "{}").profiles?.[0]?.id ?? null) !== prev, before, { timeout: 300_000 });
+await page.waitForFunction((prev) => (JSON.parse(localStorage.getItem("machlume-studio:v1") || "{}").profiles?.[0]?.id ?? null) !== prev, before, { timeout: 300_000 });
 const profile = (await state()).profiles[0];
 const c = profile.ceilings;
 console.log(
@@ -81,7 +81,7 @@ for (const id of models) {
   if (await confirm.isVisible().catch(() => false)) await confirm.click();
   const t0 = Date.now();
   const result = await Promise.race([
-    page.waitForFunction((k) => (JSON.parse(localStorage.getItem("roofline-lab:v1") || "{}").runs?.length ?? 0) > k, n, { timeout: 900_000 }).then(() => "ok"),
+    page.waitForFunction((k) => (JSON.parse(localStorage.getItem("machlume-studio:v1") || "{}").runs?.length ?? 0) > k, n, { timeout: 900_000 }).then(() => "ok"),
     page.getByText(/Run failed|Run stopped/).waitFor({ timeout: 900_000 }).then(() => "failed"),
   ]);
   if (result !== "ok") {

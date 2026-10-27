@@ -250,7 +250,7 @@ export function App() {
       <header class="topbar">
         <a class="brand" href={href("home")}>
           <Logo />
-          Roofline Lab
+          MachLume Studio
         </a>
         {desktop && <Ticker />}
         <div class="topbar-actions">
@@ -301,7 +301,7 @@ export function App() {
       <main id="main" tabIndex={-1}>
         {updateReady && (
           <div class="update-bar" role="status">
-            <span>A new version of Roofline Lab is ready.</span>
+            <span>A new version of MachLume Studio is ready.</span>
             <button class="btn small" type="button" onClick={() => location.reload()}>
               Reload
             </button>

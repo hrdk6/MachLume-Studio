@@ -28,7 +28,7 @@ export function Home() {
         <div class="hero-text">
           <h1 class="hero-title">How fast will an LLM run on this device, and why?</h1>
           <p class="lede">
-            Roofline Lab measures your device from inside the browser, predicts LLM speed from those measurements, then runs a real model to check
+            MachLume Studio measures your device from inside the browser, predicts LLM speed from those measurements, then runs a real model to check
             the prediction. When the prediction is wrong, it shows by how much and the likely reason. It works on the GPU through WebGPU and on any
             CPU through WebAssembly.
           </p>

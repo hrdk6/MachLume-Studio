@@ -42,7 +42,7 @@ drawing's measured bounds (`getBBox`, recorded in `LOGOS` in
 - **How:** in one colour, the colour of the surrounding text, at the logo's own proportions. In
   this app colour carries meaning (blue is a measurement, teal memory-bound, amber compute-bound),
   so brand colours would read as data. Each logo is sized by eye to match the 20-unit icon set.
-- **Never** as Roofline Lab's own branding, never combined with other marks, and always next to the
+- **Never** as MachLume Studio's own branding, never combined with other marks, and always next to the
   device's own name. The Hardware screen ends with a trademark notice naming the makers shown.
 
 ## What the makers say (checked 2026-10-25)

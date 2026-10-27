@@ -155,7 +155,7 @@ fn runtimes_here(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
                 id: "directml".into(),
                 label: "DirectML (Direct3D 12)".into(),
                 status: "ready".into(),
-                detail: format!("Direct3D 12 can open the NPU at feature level {level}, which DirectML and Windows ML's DirectML provider need. Roofline Lab does not run DirectML work itself."),
+                detail: format!("Direct3D 12 can open the NPU at feature level {level}, which DirectML and Windows ML's DirectML provider need. MachLume Studio does not run DirectML work itself."),
                 facts: vec![fact("Feature level", level)],
             },
             Err(why) => RuntimeCheck { id: "directml".into(), label: "DirectML (Direct3D 12)".into(), status: "unavailable".into(), detail: why, facts: vec![] },
@@ -192,15 +192,15 @@ fn runtimes_here(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
                 id: "openvino".into(),
                 label: "OpenVINO".into(),
                 status: "not-installed".into(),
-                detail: format!("{e} Install it (for example `pip install openvino`) to run work on the NPU; Roofline Lab finds it in Python's package folders or through INTEL_OPENVINO_DIR."),
+                detail: format!("{e} Install it (for example `pip install openvino`) to run work on the NPU; MachLume Studio finds it in Python's package folders or through INTEL_OPENVINO_DIR."),
                 facts: vec![],
             },
         });
     } else {
         let (label, detail) = match n.vendor.as_str() {
-            "AMD" => ("AMD Ryzen AI Software", "AMD's NPUs run models through Ryzen AI Software (ONNX Runtime with the VitisAI execution provider). Roofline Lab does not drive it yet, so it cannot run work on this NPU."),
-            "Qualcomm" => ("Qualcomm AI Engine Direct", "Qualcomm's Hexagon NPU runs models through Qualcomm AI Engine Direct (ONNX Runtime's QNN execution provider). Roofline Lab does not drive it yet, so it cannot run work on this NPU."),
-            _ => ("Vendor runtime", "Roofline Lab knows no runtime for this vendor's NPU."),
+            "AMD" => ("AMD Ryzen AI Software", "AMD's NPUs run models through Ryzen AI Software (ONNX Runtime with the VitisAI execution provider). MachLume Studio does not drive it yet, so it cannot run work on this NPU."),
+            "Qualcomm" => ("Qualcomm AI Engine Direct", "Qualcomm's Hexagon NPU runs models through Qualcomm AI Engine Direct (ONNX Runtime's QNN execution provider). MachLume Studio does not drive it yet, so it cannot run work on this NPU."),
+            _ => ("Vendor runtime", "MachLume Studio knows no runtime for this vendor's NPU."),
         };
         out.checks.push(RuntimeCheck { id: "vendor".into(), label: label.into(), status: "not-supported".into(), detail: detail.into(), facts: vec![] });
     }

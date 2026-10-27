@@ -92,14 +92,14 @@ export function executionStage(rt: NpuRuntimes | null, bench: NpuBenchOutput | n
     return {
       lamp: "ok",
       title: "Ran work, verified",
-      detail: `${done.length} workload${done.length === 1 ? "" : "s"} ran on it on ${date}: OpenVINO named the NPU as the device, and Windows counted ${fmt(own / 1e3)} s of NPU time for Roofline Lab.`,
+      detail: `${done.length} workload${done.length === 1 ? "" : "s"} ran on it on ${date}: OpenVINO named the NPU as the device, and Windows counted ${fmt(own / 1e3)} s of NPU time for MachLume Studio.`,
     };
   }
   if (!rt) return { lamp: "live", title: "Checking", detail: "Testing which runtimes can open the NPU." };
   const ov = rt.checks.find((c) => c.id === "openvino");
   if (ov?.status === "ready") return { lamp: "warn", title: "Ready, not yet run", detail: "OpenVINO can open it. Run the NPU benchmark to see it work, and to measure it." };
   const ready = rt.checks.find((c) => c.status === "ready" && c.id !== "level-zero");
-  if (ready) return { lamp: "warn", title: "Reachable, not run", detail: `${ready.label} can open it, but Roofline Lab does not run work through it.` };
+  if (ready) return { lamp: "warn", title: "Reachable, not run", detail: `${ready.label} can open it, but MachLume Studio does not run work through it.` };
   const why = ov ?? rt.checks.find((c) => c.id === "vendor") ?? rt.checks[0];
   return { lamp: "off", title: "Cannot run work yet", detail: why?.detail ?? "No runtime can open this NPU." };
 }

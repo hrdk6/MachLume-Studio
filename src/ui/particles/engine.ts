@@ -10,7 +10,7 @@
  * One animation loop serves every field, at 8 to 24 frames a second by load. It stops while no field is
  * on screen, while the window is hidden, under reduced motion (fields then show a still frame that
  * still follows the load), and while a measurement runs (holdStill), so the animation never adds
- * load to what Roofline Lab is measuring. The maths is pure and unit-tested in test/unit/particles.test.ts.
+ * load to what MachLume Studio is measuring. The maths is pure and unit-tested in test/unit/particles.test.ts.
  */
 
 /** One particle's own randomness: where it starts, its height and depth, its speed, when it shows. */

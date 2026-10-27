@@ -34,7 +34,7 @@ export function wllamaNeedsCompat(): boolean {
 async function privateStorageUsable(): Promise<boolean> {
   try {
     const dir = await navigator.storage.getDirectory();
-    const h = await dir.getFileHandle("roofline-lab-probe", { create: true });
+    const h = await dir.getFileHandle("machlume-studio-probe", { create: true });
     await dir.removeEntry(h.name);
     return true;
   } catch {

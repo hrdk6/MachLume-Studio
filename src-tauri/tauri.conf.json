@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Roofline Lab",
+  "productName": "MachLume Studio",
   "version": "0.2.0",
-  "identifier": "app.rooflinelab.desktop",
+  "identifier": "app.machlumestudio.desktop",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Roofline Lab",
+        "title": "MachLume Studio",
         "width": 1320,
         "height": 880,
         "minWidth": 380,

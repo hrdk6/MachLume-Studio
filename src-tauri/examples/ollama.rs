@@ -1,7 +1,7 @@
-//! Prints what Roofline Lab reads about an Ollama model and Ollama's engine configuration:
+//! Prints what MachLume Studio reads about an Ollama model and Ollama's engine configuration:
 //! `cargo run --example ollama -- llama3:latest`.
 
-use roofline_lab_lib::workload;
+use machlume_studio_lib::workload;
 
 fn main() {
     let name = std::env::args().nth(1).unwrap_or_else(|| "llama3:latest".into());

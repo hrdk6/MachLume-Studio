@@ -1,5 +1,5 @@
 {
-  "name": "roofline-lab",
+  "name": "machlume-studio",
   "version": "1.0.0",
   "private": true,
   "description": "Measure your device's GPU ceilings in the browser, predict LLM inference speed with a roofline model, then run a real model to check the prediction.",

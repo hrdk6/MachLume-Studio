@@ -181,7 +181,7 @@ export function Monitor() {
       <section class="panel" aria-labelledby="cost-h">
         <h2 id="cost-h">The cost of watching</h2>
         <p class="small">
-          Each sample took on average <b>{sig(avg, 2)} ms</b> of Roofline Lab's time over this window, at one sample every {interval} ms: about{" "}
+          Each sample took on average <b>{sig(avg, 2)} ms</b> of MachLume Studio's time over this window, at one sample every {interval} ms: about{" "}
           <b>{sig((avg / interval) * 100, 2)}%</b> of one CPU core. Lower the interval only while you need the detail.
         </p>
         <TimeSeries title="Collector time per sample" icon={<Glyph name="monitor" size={ICON} />} unit="ms" endMs={end} windowMs={windowMs} height={110} series={series(["app.collector"], ["Collector"])} />

@@ -1,6 +1,6 @@
-# Roofline Lab
+# MachLume Studio
 
-Roofline Lab measures the device it runs on from inside the browser, predicts how fast a language model
+MachLume Studio measures the device it runs on from inside the browser, predicts how fast a language model
 will run there with a roofline model, then runs a real model on the same device to check the prediction.
 When the prediction is wrong, it shows by how much and which measured cause explains it.
 
@@ -21,7 +21,7 @@ automated tests. Real phones have not been tested yet; see [Browser support](#br
 
 ## Desktop app (Windows, preview)
 
-**Download:** [Roofline Lab Desktop 0.2.0 (preview)](https://github.com/hrdk6/RooflineLab/releases/tag/desktop-v0.2.0)
+**Download:** [MachLume Studio Desktop 0.2.0 (preview)](https://github.com/hrdk6/MachLume-Studio/releases/tag/desktop-v0.2.0)
 is an unsigned installer, so Windows SmartScreen asks once.
 
 The desktop app is the same UI in a native Tauri 2 shell, with a Rust core that reads the PC's own
@@ -154,7 +154,7 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
 - For the NPU it loads Level Zero and Direct3D 12 from System32. When you open the Hardware screen it
   also loads OpenVINO, from your own install.
 - It talks only to Ollama on `127.0.0.1` and, when you choose to share, to the Fleet API.
-- Recorded sessions stay in its data folder. Exported reports go to `Downloads\Roofline Lab`, never
+- Recorded sessions stay in its data folder. Exported reports go to `Downloads\MachLume Studio`, never
   over an existing file.
 - The UI can call only the 18 commands its capability file allows.
 

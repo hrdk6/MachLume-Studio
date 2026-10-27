@@ -1,4 +1,4 @@
-/* Roofline Lab: a measuring instrument.
+/* MachLume Studio: a measuring instrument.
    Surfaces are one colour (true black in the dark theme, white in the light one) and every structure
    is a 1px rule: no gradients, glows, shadows, blur or rounded corners. Every chart is a black display
    in both themes, its traces drawn at the window's own pixel size. One family, Archivo, whose width

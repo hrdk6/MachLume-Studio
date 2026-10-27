@@ -361,8 +361,8 @@ impl PdhProvider {
             }
         }
 
-        b.missing("DRAM bandwidth (live)", "memory", "Uncore performance counters", "Needs a kernel driver, which Roofline Lab does not install. Benchmarks measure it instead.");
-        b.missing("CPU die temperature and fan speed", "thermal", "Embedded controller / MSRs", "Needs a kernel driver, which Roofline Lab does not install.");
+        b.missing("DRAM bandwidth (live)", "memory", "Uncore performance counters", "Needs a kernel driver, which MachLume Studio does not install. Benchmarks measure it instead.");
+        b.missing("CPU die temperature and fan speed", "thermal", "Embedded controller / MSRs", "Needs a kernel driver, which MachLume Studio does not install.");
 
         PdhProvider { query, counters: b.counters, metrics: b.metrics, unavailable: b.unavailable, derived }
     }

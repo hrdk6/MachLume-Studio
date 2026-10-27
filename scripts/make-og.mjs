@@ -15,7 +15,7 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, dev
 await page.goto(url);
 await page.evaluate((profile) => {
   const state = { v: 1, profiles: [profile], activeProfileId: profile.id, runs: [], settings: { theme: "dark", ramGB: null, benchReps: 7, benchBudgetS: 45 }, submissions: [], inFlightRun: null };
-  localStorage.setItem("roofline-lab:v1", JSON.stringify(state));
+  localStorage.setItem("machlume-studio:v1", JSON.stringify(state));
 }, evidence.profile);
 await page.reload();
 await page.locator(".hero-plot svg").first().waitFor();

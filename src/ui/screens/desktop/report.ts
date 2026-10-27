@@ -1,7 +1,7 @@
 /**
  * Exports what is on screen as one self-contained HTML file: the rendered panels (charts are inline
  * SVG already) with the app's stylesheet copied in, so the report opens in any browser, offline.
- * The native side writes it under Downloads\Roofline Lab (report_save).
+ * The native side writes it under Downloads\MachLume Studio (report_save).
  */
 import { native } from "../../../desktop/native";
 
@@ -39,7 +39,7 @@ export function reportHtml(root: HTMLElement, title: string, subtitle: string): 
 <main class="report">
 <header class="report-head page-head"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p></header>
 ${clone.innerHTML}
-<p class="small faint">Exported from Roofline Lab Desktop on ${escapeHtml(new Date().toLocaleString())}. Everything in this report was measured or computed on this PC.</p>
+<p class="small faint">Exported from MachLume Studio Desktop on ${escapeHtml(new Date().toLocaleString())}. Everything in this report was measured or computed on this PC.</p>
 </main>
 </body>
 </html>`;

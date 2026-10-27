@@ -13,7 +13,7 @@ where noted, or the project's own pages. Anything I could not confirm is marked 
 - **No on-device measurement.** Its numbers are modeled from documented assumptions and sourced specs.
 - **No validation against real runs.** The README calls its outputs "optimistic resource estimates, not benchmarks or
   validated deployments" and says most effective matrix ceilings are "explicitly illustrative assumptions".
-- One point it shares with this project: it states that "Q4 storage does not imply Q4 arithmetic." Roofline Lab
+- One point it shares with this project: it states that "Q4 storage does not imply Q4 arithmetic." MachLume Studio
   separates bytes per weight (storage) from the dequantization and compute cost in the same way.
 
 ## RooflineBench, arXiv 2602.11506: https://arxiv.org/abs/2602.11506 (abstract + HTML full text)
@@ -29,7 +29,7 @@ where noted, or the project's own pages. Anything I could not confirm is marked 
 - It defines a "Relative Inference Potential" (the distance to the ridge point or to the compute roof). Its findings
   are that OI shifts with sequence length, OI drops as model depth grows, and MLA can unlock unused potential.
 - **It does not predict and then verify.** It places measured runs on a measured roofline, and it runs natively, not in
-  a browser. Roofline Lab borrows the same idea of measuring the ceilings rather than trusting datasheets.
+  a browser. MachLume Studio borrows the same idea of measuring the ceilings rather than trusting datasheets.
 
 ## "Llamas on the Web" (LlamaWeb), arXiv 2605.20706: https://arxiv.org/abs/2605.20706 (abstract + HTML full text)
 
@@ -63,12 +63,12 @@ where noted, or the project's own pages. Anything I could not confirm is marked 
   (MatMul, Softmax, and so on). The post describes no ceiling measurement and no whole-model prediction.
 - **"Measuring and Reducing WebGPU Dispatch Overhead for LLM Inference"**, arXiv 2608.08730 (abstract): at batch
   size 1, per-dispatch overhead rather than kernel quality is the bottleneck, and naive single-operation timing
-  conflates dispatch with synchronization. Roofline Lab's dispatch benchmark therefore fits a **slope over N
+  conflates dispatch with synchronization. MachLume Studio's dispatch benchmark therefore fits a **slope over N
   dispatches** and reports the sync round-trip separately.
 - **Roofline Labs** (roofline-labs.pages.dev, an unrelated company with a similar name): scores native serving runs
   as a percentage of a bandwidth roofline. It is not browser-based and does not predict and then verify.
 
-## Where Roofline Lab fits
+## Where MachLume Studio fits
 
 I did not find a tool or paper that does the whole loop **in the browser on the user's own device**: (1) measure
 achievable compute, bandwidth, and dispatch ceilings, (2) predict TTFT and decode speed from those ceilings before

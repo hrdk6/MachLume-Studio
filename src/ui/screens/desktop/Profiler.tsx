@@ -430,7 +430,7 @@ export function Profiler() {
       <div class="page-head">
         <h1>AI profiler</h1>
         <p>
-          Runs a model you have in Ollama while Roofline Lab records the hardware, then lines the two up: what the CPU, memory, power and GPU did during
+          Runs a model you have in Ollama while MachLume Studio records the hardware, then lines the two up: what the CPU, memory, power and GPU did during
           loading, prefill and decode. Everything stays on this PC.
         </p>
       </div>

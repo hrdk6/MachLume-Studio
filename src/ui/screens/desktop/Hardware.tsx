@@ -25,7 +25,7 @@ const GROUP_LABEL: Record<string, string> = {
   "npu-memory": "NPU memory",
   disk: "Disk",
   network: "Network",
-  app: "Roofline Lab itself",
+  app: "MachLume Studio itself",
 };
 
 const GROUP_GLYPH: Record<string, GlyphName> = {
@@ -312,7 +312,7 @@ export function Hardware() {
       </section>
       {makers.length > 0 && (
         <p class="small faint">
-          {makers.map((v) => MAKER[v]).join(", ")} and their logos are trademarks of their owners. Roofline Lab shows a maker's logo only to identify hardware it detected on this
+          {makers.map((v) => MAKER[v]).join(", ")} and their logos are trademarks of their owners. MachLume Studio shows a maker's logo only to identify hardware it detected on this
           PC; it is not affiliated with or endorsed by them.
         </p>
       )}

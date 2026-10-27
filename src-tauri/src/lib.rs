@@ -1,4 +1,4 @@
-//! Roofline Lab Desktop: the native side. The UI (the same TypeScript app as the website) calls these
+//! MachLume Studio Desktop: the native side. The UI (the same TypeScript app as the website) calls these
 //! commands; every command is listed in capabilities/default.json, and nothing else is reachable.
 
 pub mod bench;
@@ -174,11 +174,11 @@ fn session_load(state: State<'_, Arc<AppState>>, id: String) -> Result<serde_jso
     session::load(&state.sessions_dir, &id)
 }
 
-/// Saves an exported report (a self-contained HTML page made by the UI) under Downloads\Roofline Lab
+/// Saves an exported report (a self-contained HTML page made by the UI) under Downloads\MachLume Studio
 /// and returns its path. Nothing else is written outside the app's own folder.
 #[tauri::command]
 fn report_save(app: tauri::AppHandle, name: String, html: String) -> Result<String, String> {
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?.join("Roofline Lab");
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?.join("MachLume Studio");
     session::save_report(&dir, &name, &html).map(|p| p.display().to_string())
 }
 
@@ -194,7 +194,7 @@ pub fn run() {
     let shared = telemetry::start(providers);
     tauri::Builder::default()
         .setup(move |app| {
-            // Sessions live in the app's own data folder (%APPDATA%/app.rooflinelab.desktop/sessions on Windows).
+            // Sessions live in the app's own data folder (%APPDATA%/app.machlumestudio.desktop/sessions on Windows).
             let sessions_dir = app.path().app_data_dir()?.join("sessions");
             app.manage(Arc::new(AppState { hardware: hw, telemetry: shared, sessions_dir, bench_cancel: Arc::new(AtomicBool::new(false)), bench_busy: AtomicBool::new(false) }));
             Ok(())
@@ -220,5 +220,5 @@ pub fn run() {
             report_save,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Roofline Lab");
+        .expect("error while running MachLume Studio");
 }

@@ -28,7 +28,7 @@ const before = await total();
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const ctx = await browser.newContext();
 await ctx.addInitScript((s) => {
-  if (!localStorage.getItem("roofline-lab:v1")) localStorage.setItem("roofline-lab:v1", JSON.stringify(s));
+  if (!localStorage.getItem("machlume-studio:v1")) localStorage.setItem("machlume-studio:v1", JSON.stringify(s));
 }, state);
 const page = await ctx.newPage();
 const errors = [];
@@ -37,7 +37,7 @@ await page.goto(`${url}/#/fleet`);
 
 await page.getByRole("button", { name: "Share anonymously" }).click();
 await page.getByText(/Shared\. The delete token/).waitFor({ timeout: 20_000 });
-const subs = await page.evaluate(() => JSON.parse(localStorage.getItem("roofline-lab:v1")).submissions);
+const subs = await page.evaluate(() => JSON.parse(localStorage.getItem("machlume-studio:v1")).submissions);
 check(subs.length === 1 && subs[0].deleteToken.length > 20, "share stored an id and a delete token in this browser only");
 check((await total()) === before + 1, `aggregate total rose from ${before} to ${before + 1}`);
 

@@ -401,6 +401,6 @@ export const native = {
     ch.onmessage = onEvent;
     return invoke<NpuBenchOutput>("bench_npu", { request, onEvent: ch });
   },
-  /** Saves an HTML report under Downloads\Roofline Lab; returns the path written. */
+  /** Saves an HTML report under Downloads\MachLume Studio; returns the path written. */
   reportSave: (name: string, html: string) => call<string>("report_save", { name, html }),
 };

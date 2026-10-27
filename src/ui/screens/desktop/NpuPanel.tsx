@@ -255,7 +255,7 @@ function Results(props: { bench: NpuBenchOutput }) {
                 <td class="num">{r.latency ? `${sig(r.latency.median, 3)} ms` : "–"}</td>
                 <td class="num">{r.gops === null ? "–" : r.gops >= 1000 ? `${sig(r.gops / 1e3, 3)} TOPS` : `${sig(r.gops, 3)} GOPS`}</td>
                 <td class="num">{r.weightGbs === null ? "–" : `${sig(r.weightGbs, 3)} GB/s`}</td>
-                <td class="num" title="NPU engine time Windows attributes to Roofline Lab, per inference, and its share of the timed wall time">
+                <td class="num" title="NPU engine time Windows attributes to MachLume Studio, per inference, and its share of the timed wall time">
                   {r.ownBusyMs === null ? "–" : `${sig(r.ownBusyMs, 3)} ms`}
                   {r.busyShare !== null && <div class="small faint">{sig(r.busyShare * 100, 2)}% of the time</div>}
                 </td>

@@ -24,7 +24,7 @@ const MODELS = [
 const QUANTS = ["q0f32", "q0f16", "q4f32_1", "q4f16_1"];
 
 async function getJson(url) {
-  const r = await fetch(url, { headers: { "User-Agent": "roofline-lab-data-script" } });
+  const r = await fetch(url, { headers: { "User-Agent": "machlume-studio-data-script" } });
   if (!r.ok) return { error: r.status };
   return r.json();
 }

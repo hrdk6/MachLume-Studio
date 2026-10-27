@@ -45,9 +45,9 @@ test("the CPU benchmarks run to completion and feed Predict and Recommend", asyn
   await page.goto("/");
   // Short settings keep the test quick; the measurement itself is the real one.
   await page.evaluate(() => {
-    const s = JSON.parse(localStorage.getItem("roofline-lab:v1") ?? "null") ?? { v: 1, profiles: [], activeProfileId: null, runs: [], submissions: [], inFlightRun: null };
+    const s = JSON.parse(localStorage.getItem("machlume-studio:v1") ?? "null") ?? { v: 1, profiles: [], activeProfileId: null, runs: [], submissions: [], inFlightRun: null };
     s.settings = { theme: "system", ramGB: null, benchReps: 3, benchBudgetS: 20 };
-    localStorage.setItem("roofline-lab:v1", JSON.stringify(s));
+    localStorage.setItem("machlume-studio:v1", JSON.stringify(s));
   });
   await page.goto("/#/measure");
   await page.getByRole("button", { name: "CPU (WebAssembly)" }).click();
@@ -71,7 +71,7 @@ test("a screen error is contained and offers recovery", async ({ page }) => {
   // A corrupted saved profile must not take the whole app down.
   await page.evaluate(() => {
     localStorage.setItem(
-      "roofline-lab:v1",
+      "machlume-studio:v1",
       JSON.stringify({ v: 1, profiles: [{ id: "x", source: "measured", label: "broken" }], activeProfileId: "x", runs: [], settings: {}, submissions: [], inFlightRun: null }),
     );
   });

@@ -1,7 +1,7 @@
 /** Fired on window when a newer version of the app has taken over (the app shows a reload bar). */
 export const UPDATE_EVENT = "roofline:update-ready";
 
-const RELOAD_KEY = "roofline-lab:reloaded-for-update";
+const RELOAD_KEY = "machlume-studio:reloaded-for-update";
 
 /**
  * After a deploy, the lazily loaded chunks of the old version (Verify's engines, for example) no

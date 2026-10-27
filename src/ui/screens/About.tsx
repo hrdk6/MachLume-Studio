@@ -4,7 +4,7 @@ import { WLLAMA_VERSION } from "../../engine/wllama";
 import { clearAllLocalData } from "../../state/store";
 import { Notice } from "../components/bits";
 
-const REPO = "https://github.com/hrdk6/RooflineLab";
+const REPO = "https://github.com/hrdk6/MachLume-Studio";
 
 export function About() {
   const [cleared, setCleared] = useState(false);

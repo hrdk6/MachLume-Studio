@@ -100,7 +100,7 @@ export function Fleet() {
       <div class="page-head">
         <h1>Fleet</h1>
         <p>
-          Opt-in, anonymous results from devices that ran Roofline Lab. Only aggregates are shown, and only for groups with at least{" "}
+          Opt-in, anonymous results from devices that ran MachLume Studio. Only aggregates are shown, and only for groups with at least{" "}
           {summary?.minGroupN ?? 3} submissions. Nothing is shared unless you press the button below.
         </p>
       </div>

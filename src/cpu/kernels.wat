@@ -1,4 +1,4 @@
-;; CPU microbenchmark kernels for Roofline Lab (WebAssembly SIMD, 128-bit).
+;; CPU microbenchmark kernels for MachLume Studio (WebAssembly SIMD, 128-bit).
 ;;
 ;; Compiled to kernels.wasm by scripts/build-cpu-wasm.mjs. Each kernel mirrors the inner loop that
 ;; llama.cpp's WebAssembly build (ggml-cpu, -msimd128, no relaxed SIMD) runs for the same work, so the

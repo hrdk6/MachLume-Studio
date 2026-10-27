@@ -1,4 +1,4 @@
-# Roofline Lab: web build plan (history)
+# MachLume Studio: web build plan (history)
 
 Written 2026-10-24, after the recon in Step 1. This file is the plan. What actually happened is recorded in the
 status notes at the bottom and in the commit history.

@@ -388,7 +388,7 @@ export function Overview() {
           </li>
         </ul>
         <p class="small faint">
-          Sampling every {catalog?.intervalMs ?? "–"} ms. Collecting one sample takes {avgCost === null ? "–" : `${sig(avgCost, 2)} ms`} of Roofline Lab's own time. Nothing
+          Sampling every {catalog?.intervalMs ?? "–"} ms. Collecting one sample takes {avgCost === null ? "–" : `${sig(avgCost, 2)} ms`} of MachLume Studio's own time. Nothing
           leaves this PC.
         </p>
         <p class="small faint">

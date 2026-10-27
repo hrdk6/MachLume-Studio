@@ -38,13 +38,13 @@ const TYPES = {
 };
 
 async function fetchRange(url, start, end) {
-  const r = await fetch(url, { headers: { Range: `bytes=${start}-${end}`, "User-Agent": "roofline-lab-data-script" }, redirect: "follow" });
+  const r = await fetch(url, { headers: { Range: `bytes=${start}-${end}`, "User-Agent": "machlume-studio-data-script" }, redirect: "follow" });
   if (!r.ok && r.status !== 206) throw new Error(`${url}: HTTP ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
 }
 
 async function fileSize(url) {
-  const r = await fetch(url, { method: "HEAD", headers: { "User-Agent": "roofline-lab-data-script" }, redirect: "follow" });
+  const r = await fetch(url, { method: "HEAD", headers: { "User-Agent": "machlume-studio-data-script" }, redirect: "follow" });
   return Number(r.headers.get("x-linked-size") ?? r.headers.get("content-length"));
 }
 

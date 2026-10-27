@@ -1,6 +1,6 @@
-# Roofline Lab Desktop: architecture
+# MachLume Studio Desktop: architecture
 
-Roofline Lab Desktop observes the hardware of the PC it runs on, profiles AI workloads on it, predicts
+MachLume Studio Desktop observes the hardware of the PC it runs on, profiles AI workloads on it, predicts
 their performance with the roofline model and explains the difference with measured evidence:
 
 **Observe the hardware → profile the workload → predict → verify → explain → recommend.**
@@ -313,7 +313,7 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
   telemetry query is called. Struct sizes are checked at compile time against igcl_api.h 1.1, and the
   driver writes into buffers with slack after them. A driver reporting another major version is refused.
 - **What is written:** sessions in the app's data folder, and reports the user exports, to
-  `Downloads\Roofline Lab`. Report names are reduced to letters, digits, spaces, dots, dashes and
+  `Downloads\MachLume Studio`. Report names are reduced to letters, digits, spaces, dots, dashes and
   underscores, with no leading dots, so they cannot leave that folder. An existing file is never overwritten, and a report is
   capped at 32 MB.
 - **The command surface (18):**

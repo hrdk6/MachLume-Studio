@@ -1,5 +1,5 @@
 /**
- * Roofline Lab's one icon set. Every glyph is drawn on the same 20-unit grid with a 1.6 stroke,
+ * MachLume Studio's one icon set. Every glyph is drawn on the same 20-unit grid with a 1.6 stroke,
  * square caps and mitred corners, in the text colour, so icons share one weight wherever they sit.
  * Small solid squares stand in for chips and nodes. Hardware that discovery identifies shows its
  * maker's logo instead (VendorLogo); these glyphs are the fallback and everything else.

@@ -219,7 +219,7 @@ fn open() -> Result<(Api, Vec<Device>), String> {
     }
     let api = Api { handle, close, telemetry };
     if args.supported_version >> 16 != CTL_IMPL_VERSION >> 16 {
-        return Err(format!("The driver's IGCL is version {}.{}; Roofline Lab reads version 1.x layouts only.", args.supported_version >> 16, args.supported_version & 0xffff));
+        return Err(format!("The driver's IGCL is version {}.{}; MachLume Studio reads version 1.x layouts only.", args.supported_version >> 16, args.supported_version & 0xffff));
     }
     let mut count = 0u32;
     let r = unsafe { enumerate(handle, &mut count, std::ptr::null_mut()) };

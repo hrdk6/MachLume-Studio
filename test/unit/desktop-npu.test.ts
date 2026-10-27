@@ -147,8 +147,8 @@ describe("NPU stages", () => {
     const missing: NpuRuntimes = { ...runtimes, openvino: null, checks: [runtimes.checks[0]!, { id: "openvino", label: "OpenVINO", status: "not-installed", detail: "OpenVINO is not installed.", facts: [] }] };
     expect(executionStage(missing, null)).toMatchObject({ lamp: "off", detail: "OpenVINO is not installed." });
     // AMD and Qualcomm: the vendor runtime is named, not driven.
-    const amd: NpuRuntimes = { ...runtimes, openvino: null, checks: [runtimes.checks[0]!, { id: "vendor", label: "AMD Ryzen AI Software", status: "not-supported", detail: "Roofline Lab does not drive it yet.", facts: [] }] };
-    expect(executionStage(amd, null).detail).toBe("Roofline Lab does not drive it yet.");
+    const amd: NpuRuntimes = { ...runtimes, openvino: null, checks: [runtimes.checks[0]!, { id: "vendor", label: "AMD Ryzen AI Software", status: "not-supported", detail: "MachLume Studio does not drive it yet.", facts: [] }] };
+    expect(executionStage(amd, null).detail).toBe("MachLume Studio does not drive it yet.");
   });
 
   it("a benchmark from another NPU does not count for this one", () => {

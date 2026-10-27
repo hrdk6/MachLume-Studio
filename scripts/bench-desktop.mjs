@@ -51,18 +51,18 @@ const env = await page.evaluate(() => ({ isolated: crossOriginIsolated, cores: n
 console.log(`${engine} ${version}: cross-origin isolated ${env.isolated}, ${env.cores} logical cores`);
 const profiles = [];
 for (let i = 0; i < runs; i++) {
-  const before = await page.evaluate(() => JSON.parse(localStorage.getItem("roofline-lab:v1") || "{}").profiles?.[0]?.id ?? null);
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem("machlume-studio:v1") || "{}").profiles?.[0]?.id ?? null);
   await page.getByRole("button", { name: /^Measure the (GPU|CPU)/ }).click();
   // Wait until a new profile is stored, or the run reports a problem.
   const outcome = await Promise.race([
-    page.waitForFunction((prev) => (JSON.parse(localStorage.getItem("roofline-lab:v1") || "{}").profiles?.[0]?.id ?? null) !== prev, before, { timeout: 300_000 }).then(() => "ok"),
+    page.waitForFunction((prev) => (JSON.parse(localStorage.getItem("machlume-studio:v1") || "{}").profiles?.[0]?.id ?? null) !== prev, before, { timeout: 300_000 }).then(() => "ok"),
     page.getByText(/Benchmark stopped|Incomplete measurement/).waitFor({ timeout: 300_000 }).then(() => "failed"),
   ]).catch((e) => `timeout: ${e.message}`);
   if (outcome !== "ok") {
     console.error(`run ${i + 1} ${outcome}\n${(await page.locator("main").innerText()).slice(0, 2000)}`);
     break;
   }
-  const p = await page.evaluate(() => JSON.parse(localStorage.getItem("roofline-lab:v1")).profiles[0]);
+  const p = await page.evaluate(() => JSON.parse(localStorage.getItem("machlume-studio:v1")).profiles[0]);
   profiles.push(p);
   const c = p.ceilings;
   const f = (x, d = 1) => (x === undefined ? "n/a" : x.toFixed(d));

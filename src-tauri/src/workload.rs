@@ -17,7 +17,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
         .timeout_connect(Some(Duration::from_secs(2)))
         // Loopback only: never route through a system proxy.
         .proxy(None)
-        .user_agent("roofline-lab-desktop")
+        .user_agent("machlume-studio-desktop")
         .build()
         .into()
 }

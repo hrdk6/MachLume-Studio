@@ -1,6 +1,6 @@
 # Methodology
 
-How every measured number in Roofline Lab is produced, what can go wrong, and what was done about it.
+How every measured number in MachLume Studio is produced, what can go wrong, and what was done about it.
 The code is in [`src/bench/`](../src/bench/) (Measure) and [`src/engine/`](../src/engine/) (Verify).
 
 ## 1. Measure: microbenchmarks

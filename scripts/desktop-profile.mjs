@@ -22,7 +22,7 @@ const shots = arg("shots", "");
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
 const page = browser.contexts().flatMap((c) => c.pages()).find((p) => /localhost:5173|tauri\.localhost/.test(p.url()));
 if (!page) {
-  console.error("Roofline Lab window not found on this debug port.");
+  console.error("MachLume Studio window not found on this debug port.");
   process.exit(2);
 }
 await page.evaluate(() => (location.hash = "#/profiler"));
