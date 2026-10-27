@@ -105,7 +105,7 @@ export function Hardware() {
             unit="%"
             sub={latest(t, "cpu.freq") !== null ? `at ${sig(latest(t, "cpu.freq")!, 3)} GHz average` : undefined}
             spark={<Spark samples={t.samples} catalog={catalog} id="cpu.util" color="var(--comp)" max={100} />}
-            activity={<Particles seed="cpu" load={share(latest(t, "cpu.util"))} color="var(--comp)" />}
+            activity={<Particles kind="cpu" seed="cpu" load={share(latest(t, "cpu.util"))} />}
           />
         </header>
         <div class="table-wrap">
@@ -170,7 +170,7 @@ export function Hardware() {
             unit="%"
             sub={latest(t, "mem.hard_faults") !== null ? `${sig(latest(t, "mem.hard_faults")!, 3)} hard faults/s` : undefined}
             spark={<Spark samples={t.samples} catalog={catalog} id="mem.used_pct" color="var(--mem)" max={100} />}
-            activity={<Particles seed="memory" load={share(latest(t, "mem.used_pct"))} color="var(--mem)" />}
+            activity={<Particles kind="memory" seed="memory" load={share(latest(t, "mem.used_pct"))} />}
           />
         </header>
       </section>
@@ -189,7 +189,7 @@ export function Hardware() {
                   sub="busiest engine, now"
                   icon={<GpuMark hw={hw} luid={luid} />}
                   spark={<Spark samples={t.samples} catalog={catalog} id={`gpu.${luid}.util`} color="var(--meas)" max={100} />}
-                  activity={<Particles seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} color="var(--meas)" />}
+                  activity={<Particles kind="gpu" seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} />}
                 />
               );
             })}

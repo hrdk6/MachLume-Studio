@@ -339,7 +339,7 @@ function NpuCard(props: { n: NpuInfo }) {
             unit="%"
             sub={shared === null ? undefined : `${bytes(shared * 1e9)} of shared memory in use`}
             spark={<Spark samples={t.samples} catalog={t.catalog} id={util} color="var(--meas)" max={100} />}
-            activity={<Particles seed={`npu.${n.luid}`} load={share(busy)} color="var(--meas)" />}
+            activity={<Particles kind="npu" seed={`npu.${n.luid}`} load={share(busy)} />}
           />
         )}
       </header>

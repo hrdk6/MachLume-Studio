@@ -255,7 +255,7 @@ export function Overview() {
           spark={spark("cpu.util", "var(--comp)", 100)}
           title={metricById(catalog, "cpu.util")?.source}
           icon={<CpuMark hw={hw} badge={BADGE} />}
-          activity={<Particles seed="cpu" load={share(latest(t, "cpu.util"))} color="var(--comp)" />}
+          activity={<Particles kind="cpu" seed="cpu" load={share(latest(t, "cpu.util"))} />}
         />
         <Tile
           label="CPU package power"
@@ -268,11 +268,7 @@ export function Overview() {
           icon={<Glyph name="power" />}
           activity={
             metricById(catalog, "power.package") && (
-              <Particles
-                seed="power"
-                load={withinRange(latest(t, "power.package"), power?.[0], power?.[1], POWER_SPAN)}
-                color="var(--comp)"
-              />
+              <Particles kind="power" seed="power" load={withinRange(latest(t, "power.package"), power?.[0], power?.[1], POWER_SPAN)} />
             )
           }
         />
@@ -287,7 +283,7 @@ export function Overview() {
           }
           spark={spark("mem.used_pct", "var(--mem)", 100)}
           icon={<Glyph name="memory" />}
-          activity={<Particles seed="memory" load={share(latest(t, "mem.used_pct"))} color="var(--mem)" />}
+          activity={<Particles kind="memory" seed="memory" load={share(latest(t, "mem.used_pct"))} />}
         />
         {gpuLuids(catalog).map((luid) => {
           const util = metricById(catalog, `gpu.${luid}.util`);
@@ -307,7 +303,7 @@ export function Overview() {
               spark={spark(`gpu.${luid}.util`, "var(--meas)", 100)}
               title={util?.note ?? undefined}
               icon={<GpuMark hw={hw} luid={luid} />}
-              activity={<Particles seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} color="var(--meas)" />}
+              activity={<Particles kind="gpu" seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} />}
             />
           );
         })}
@@ -327,7 +323,7 @@ export function Overview() {
               spark={spark(`npu.${luid}.util`, "var(--meas)", 100)}
               title={util?.note ?? undefined}
               icon={<NpuMark hw={hw} luid={luid} />}
-              activity={<Particles seed={`npu.${luid}`} load={share(latest(t, `npu.${luid}.util`))} color="var(--meas)" />}
+              activity={<Particles kind="npu" seed={`npu.${luid}`} load={share(latest(t, `npu.${luid}.util`))} />}
             />
           );
         })}
@@ -340,7 +336,7 @@ export function Overview() {
             spark={spark(z.id, "var(--bad)")}
             title={z.note ?? undefined}
             icon={<Glyph name="thermal" />}
-            activity={<Particles seed={z.id} load={heat(latest(t, z.id))} color="var(--bad)" />}
+            activity={<Particles kind="thermal" seed={z.id} load={heat(latest(t, z.id))} />}
           />
         ))}
         <Tile
@@ -351,11 +347,7 @@ export function Overview() {
           spark={spark("disk.read", "var(--mem)")}
           icon={<Glyph name="storage" />}
           activity={
-            <Particles
-              seed="disk"
-              load={throughput((latest(t, "disk.read") ?? 0) + (latest(t, "disk.write") ?? 0), DISK_FULL)}
-              color="var(--mem)"
-            />
+            <Particles kind="io" seed="disk" load={throughput((latest(t, "disk.read") ?? 0) + (latest(t, "disk.write") ?? 0), DISK_FULL)} />
           }
         />
         <Tile
@@ -366,11 +358,7 @@ export function Overview() {
           spark={spark("net.rx", "var(--mem)")}
           icon={<Glyph name="network" />}
           activity={
-            <Particles
-              seed="network"
-              load={throughput((latest(t, "net.rx") ?? 0) + (latest(t, "net.tx") ?? 0), NET_FULL)}
-              color="var(--mem)"
-            />
+            <Particles kind="io" seed="network" load={throughput((latest(t, "net.rx") ?? 0) + (latest(t, "net.tx") ?? 0), NET_FULL)} />
           }
         />
       </section>
