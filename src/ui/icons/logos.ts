@@ -5,8 +5,10 @@
  *
  * A part gets its product family's artwork when discovery's name for it says the family and the
  * family has artwork of its own (Intel Arc, GeForce), else its maker's logo, else nothing, and the
- * UI shows the generic glyph. Adding a maker or a family is one entry in FILES, LOGOS and one of the
- * two maps below, plus the file and its line in SOURCES.json; no component changes.
+ * UI shows the generic glyph. Where there is room, a processor shows its badge instead, the sticker
+ * on the PC, when its name gives the badge's family, tier and generation (BADGES). Adding a maker or
+ * a family is one entry in FILES, LOGOS and one of the two maps below, a badge one row in BADGES,
+ * plus the file and its line in SOURCES.json; no component changes.
  */
 import type { Family, Identity, Vendor } from "../../desktop/vendors";
 import amd from "./vendor/amd.svg";
@@ -78,10 +80,79 @@ export const VENDOR_LOGO: Partial<Record<Vendor, LogoKey>> = { intel: "intel", a
 export const FAMILY_LOGO: Partial<Record<Family, LogoKey>> = { arc: "intel-arc", "geforce-rtx": "geforce", "geforce-gtx": "geforce", geforce: "geforce" };
 
 export interface Found {
-  key: LogoKey;
+  key: string;
   logo: Logo;
-  /** "family" when the artwork is the product family's own, "vendor" when it is the maker's. */
-  level: "family" | "vendor";
+  /**
+   * "badge" for the product's own badge (its tier and generation), "family" for the product family's
+   * artwork, "vendor" for the maker's logo.
+   */
+  level: "badge" | "family" | "vendor";
+}
+
+/**
+ * Processor badges: the stickers on PCs, as Intel's own specification pages show them for each
+ * family, tier and generation (each file's page is in SOURCES.json). They are Intel's images, as
+ * Intel's image service serves them, 512 px square; a badge is the same on white and on black.
+ * AMD and Qualcomm publish no badges that could be sourced, so their processors keep their makers'
+ * logos. A badge appears only when the processor's name gives its family, tier and generation.
+ */
+const BADGE_FILES = import.meta.glob<string>("./vendor/intel-badge-*.png", { eager: true, import: "default" });
+
+interface BadgeSpec {
+  file: string;
+  name: string;
+  vendor: Vendor;
+  family: Family;
+  /** The tier the name must give ("5", "X9", "i7"); null for a badge that covers its whole family. */
+  tier: string | null;
+  /** The generations or series it is shown for; null for every one. */
+  generations: number[] | null;
+  /** Pixel size of the file. */
+  px: [number, number];
+}
+
+const intelBadge = (file: string, name: string, family: Family, tier: string | null, generations: number[] | null, px: [number, number] = [512, 512]): BadgeSpec => ({ file, name, vendor: "intel", family, tier, generations, px });
+
+export const BADGES: BadgeSpec[] = [
+  intelBadge("intel-badge-core-ultra-5.png", "Intel Core Ultra 5", "core-ultra", "5", [1, 2]),
+  intelBadge("intel-badge-core-ultra-7.png", "Intel Core Ultra 7", "core-ultra", "7", [1, 2]),
+  intelBadge("intel-badge-core-ultra-9.png", "Intel Core Ultra 9", "core-ultra", "9", [1, 2]),
+  intelBadge("intel-badge-core-ultra-5-series-3.png", "Intel Core Ultra 5 (Series 3)", "core-ultra", "5", [3]),
+  intelBadge("intel-badge-core-ultra-7-series-3.png", "Intel Core Ultra 7 (Series 3)", "core-ultra", "7", [3]),
+  intelBadge("intel-badge-core-ultra-9-series-3.png", "Intel Core Ultra 9 (Series 3)", "core-ultra", "9", [3]),
+  intelBadge("intel-badge-core-ultra-x7-series-3.png", "Intel Core Ultra X7 (Series 3)", "core-ultra", "X7", [3]),
+  intelBadge("intel-badge-core-ultra-x9-series-3.png", "Intel Core Ultra X9 (Series 3)", "core-ultra", "X9", [3]),
+  // Intel's pages show these from the 11th generation on; earlier Core processors have no badge there.
+  intelBadge("intel-badge-core-i3.png", "Intel Core i3", "core", "i3", [11, 12, 13, 14]),
+  intelBadge("intel-badge-core-i5.png", "Intel Core i5", "core", "i5", [11, 12, 13, 14]),
+  intelBadge("intel-badge-core-i7.png", "Intel Core i7", "core", "i7", [11, 12, 13, 14]),
+  intelBadge("intel-badge-core-i9.png", "Intel Core i9", "core", "i9", [11, 12, 13, 14], [512, 511]),
+  intelBadge("intel-badge-core-3-series-1.png", "Intel Core 3", "core", "3", [1]),
+  intelBadge("intel-badge-core-5-series-1.png", "Intel Core 5", "core", "5", [1]),
+  intelBadge("intel-badge-core-7-series-1.png", "Intel Core 7", "core", "7", [1]),
+  intelBadge("intel-badge-processor.png", "Intel Processor", "intel-processor", null, null),
+];
+
+/** A badge as a logo: one image for both surfaces, `height` 1 so the mark size is its height in pixels. */
+function badgeLogo(b: BadgeSpec): Logo {
+  const src = BADGE_FILES[`./vendor/${b.file}`] ?? "";
+  const drawing: Drawing = { file: b.file, src, view: b.px, box: [0, 0, b.px[0], b.px[1]] };
+  return { name: b.name, vendor: b.vendor, light: { drawing }, dark: { drawing }, height: 1 };
+}
+
+/** The badge for exactly this processor: its maker, family, tier and generation all as the badge says. */
+export function badgeFor(id: Identity | null | undefined, badges: BadgeSpec[] = BADGES): Found | null {
+  if (!id?.vendor || !id.family) return null;
+  const b = badges.find(
+    (x) =>
+      x.vendor === id.vendor &&
+      x.family === id.family &&
+      (x.tier === null || x.tier === id.tier) &&
+      (x.generations === null || (id.generation != null && x.generations.includes(id.generation))),
+  );
+  if (!b) return null;
+  const logo = badgeLogo(b);
+  return logo.light.drawing.src ? { key: b.file.replace(/\.png$/, ""), logo, level: "badge" } : null;
 }
 
 /** The most specific artwork that discovery's findings support, or null for the generic glyph. */
@@ -103,5 +174,5 @@ export function logoSize(logo: Logo, size: number): { width: number; height: num
   return { width: (height * w) / h, height };
 }
 
-/** Every bundled drawing, for the tests that check the files against SOURCES.json. */
-export const DRAWINGS: Drawing[] = Object.values(FILES);
+/** Every bundled drawing, logos and badges, for the tests that check the files against SOURCES.json. */
+export const DRAWINGS: Drawing[] = [...Object.values(FILES), ...BADGES.map((b) => badgeLogo(b).light.drawing)];

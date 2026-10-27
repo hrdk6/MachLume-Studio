@@ -68,7 +68,7 @@ export function Spark(props: { samples: Sample[]; catalog: Catalog | null; id: s
  * the part's mark (its maker's logo or a glyph); `activity` its particle field, beside the value.
  */
 export function Tile(props: {
-  label: string;
+  label: ComponentChildren;
   value: number | null;
   unit: string;
   digits?: number;
@@ -104,9 +104,16 @@ export function Tile(props: {
 /** Marks at the head of a part's section (Hardware): the maker's logo or the part's glyph, a little larger than in lists. */
 export const BRAND = 24;
 
-/** The processor's mark: its maker's logo when CPUID or the brand string names one. */
-export function CpuMark(props: { hw: HardwareInfo | null; size?: number; label?: boolean }) {
-  return <HardwareMark kind="cpu" id={props.hw ? cpuIdentity(props.hw.cpu) : null} size={props.size} label={props.label} />;
+/** Badge heights, in pixels: beside a tile's label (about its two lines), and at the head of a part's section. */
+export const BADGE = 40;
+export const BADGE_HEAD = 60;
+
+/**
+ * The processor's mark: its maker's logo when CPUID or the brand string names one. With `badge`
+ * (a height), the processor's own badge when its name gives the badge's family, tier and generation.
+ */
+export function CpuMark(props: { hw: HardwareInfo | null; size?: number; label?: boolean; badge?: number }) {
+  return <HardwareMark kind="cpu" id={props.hw ? cpuIdentity(props.hw.cpu) : null} size={props.size} label={props.label} badge={props.badge} />;
 }
 
 /** A part named in running text, its mark before the name and glued to its first word. */
@@ -118,9 +125,19 @@ export function PartName(props: { mark: ComponentChildren; name: string }) {
         {props.mark}
         {first}
       </span>
-      {rest.length > 0 && ` ${rest.join(" ")}`}
+      {rest.length > 0 && (
+        <>
+          {" "}
+          <ModelName name={rest.join(" ")} />
+        </>
+      )}
     </span>
   );
+}
+
+/** A device's name whose model numbers ("i7-1165G7") never break across lines at their hyphen. */
+export function ModelName(props: { name: string }) {
+  return <>{props.name.split(/(\S+-\S+)/).map((p, i) => (i % 2 ? <span class="keep">{p}</span> : p))}</>;
 }
 
 /** A graphics adapter's mark, found by the LUID in its metric ids. */

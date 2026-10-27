@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GpuAdapter, HardwareInfo, NpuInfo } from "../../src/desktop/native";
-import { cpuIdentity, gpuByLuid, gpuIdentity, makersOf, npuByLuid, npuIdentity, prettyName, vendorOf } from "../../src/desktop/vendors";
+import { cpuIdentity, cpuName, gpuByLuid, gpuIdentity, makersOf, npuByLuid, npuIdentity, prettyName, vendorOf } from "../../src/desktop/vendors";
 import { LOGOS, logoFor } from "../../src/ui/icons/logos";
 
 function gpu(over: Partial<GpuAdapter>): GpuAdapter {
@@ -65,7 +65,8 @@ describe("hardware vendors", () => {
     expect(cpuIdentity({ vendor: "AuthenticAMD", brand: "AMD Ryzen AI 9 HX 370 w/ Radeon 890M" })).toMatchObject({ family: "ryzen-ai", line: "Ryzen™ AI" });
     expect(cpuIdentity({ vendor: "AuthenticAMD", brand: "AMD Ryzen Threadripper PRO 5995WX 64-Cores" })).toMatchObject({ family: "ryzen-threadripper", line: "Ryzen™ Threadripper™" });
     expect(cpuIdentity({ vendor: "GenuineIntel", brand: "Intel(R) Xeon(R) w5-2455X" })).toMatchObject({ family: "xeon", line: "Xeon®" });
-    expect(cpuIdentity({ vendor: "GenuineIntel", brand: "Intel(R) N100" })).toMatchObject({ vendor: "intel", family: null, line: null });
+    expect(cpuIdentity({ vendor: "GenuineIntel", brand: "Intel(R) N100" })).toMatchObject({ vendor: "intel", family: "intel-processor", line: "Processor N-series" });
+    expect(cpuIdentity({ vendor: "GenuineIntel", brand: "Intel(R) Pentium(R) Silver N5030 CPU @ 1.10GHz" })).toMatchObject({ family: "pentium" });
     expect(gpuIdentity(gpu({ name: "Intel(R) Iris(R) Xe Graphics" }))).toEqual({ vendor: "intel", family: "iris-xe", line: "Iris® Xe" });
     expect(gpuIdentity(gpu({ name: "Intel(R) UHD Graphics 770" }))).toEqual({ vendor: "intel", family: "uhd-graphics", line: "UHD Graphics" });
     expect(gpuIdentity(gpu({ name: "Intel(R) Graphics" }))).toEqual({ vendor: "intel", family: null, line: null });
@@ -123,9 +124,58 @@ describe("hardware vendors", () => {
     expect(prettyName("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics")).toBe("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics");
     expect(prettyName(undefined)).toBe("");
   });
+
+  it("names a processor for labels without its clock or core-count suffix", () => {
+    expect(cpuName("Intel(R) Core(TM) Ultra 5 225H")).toBe("Intel® Core™ Ultra 5 225H");
+    expect(cpuName("Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz")).toBe("Intel® Core™ i7-10750H");
+    expect(cpuName("11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz")).toBe("11th Gen Intel® Core™ i7-1165G7");
+    expect(cpuName("AMD Ryzen 9 7950X 16-Core Processor")).toBe("AMD Ryzen 9 7950X");
+    expect(cpuName("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics")).toBe("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics");
+    expect(cpuName("Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Oryon(TM) CPU")).toBe("Snapdragon® X Elite - X1E78100 - Qualcomm® Oryon™");
+    expect(cpuName("")).toBe("");
+  });
 });
 
 /** The eight hardware combinations the branding must handle, end to end from discovery's data to the artwork shown. */
+describe("processor tiers and generations, as Intel's naming gives them", () => {
+  const tier = (brand: string) => {
+    const { tier: t, generation: g } = cpuIdentity({ vendor: "GenuineIntel", brand });
+    return [t, g];
+  };
+
+  it("reads Core Ultra tiers and the series from the processor number", () => {
+    expect(tier("Intel(R) Core(TM) Ultra 5 225H")).toEqual(["5", 2]);
+    expect(tier("Intel(R) Core(TM) Ultra 7 155H")).toEqual(["7", 1]);
+    expect(tier("Intel(R) Core(TM) Ultra 7 258V")).toEqual(["7", 2]);
+    expect(tier("Intel(R) Core(TM) Ultra 9 285K")).toEqual(["9", 2]);
+    expect(tier("Intel(R) Core(TM) Ultra 7 165UL")).toEqual(["7", 1]);
+    expect(tier("Intel(R) Core(TM) Ultra X9 388H")).toEqual(["X9", 3]);
+    expect(tier("Intel(R) Core(TM) Ultra 5 338H")).toEqual(["5", 3]);
+  });
+
+  it("reads Core i generations from the name's prefix, or from a five-digit processor number", () => {
+    expect(tier("11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz")).toEqual(["i7", 11]);
+    expect(tier("12th Gen Intel(R) Core(TM) i5-1235U")).toEqual(["i5", 12]);
+    expect(tier("13th Gen Intel(R) Core(TM) i9-13900K")).toEqual(["i9", 13]);
+    expect(tier("Intel(R) Core(TM) i7-14700K")).toEqual(["i7", 14]);
+    expect(tier("Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz")).toEqual(["i7", 10]);
+    expect(tier("Intel(R) Core(TM) i7-8550U CPU @ 1.80GHz")).toEqual(["i7", 8]);
+  });
+
+  it("reads the 2023 Core tiers and their series", () => {
+    expect(tier("Intel(R) Core(TM) 5 120U")).toEqual(["5", 1]);
+    expect(tier("Intel(R) Core(TM) 7 150U")).toEqual(["7", 1]);
+    expect(tier("Intel(R) Core(TM) 5 210H")).toEqual(["5", 2]);
+  });
+
+  it("gives nothing it cannot read: no tier, no generation", () => {
+    expect(tier("Intel(R) Core(TM) Ultra 5")).toEqual([null, null]);
+    expect(tier("Intel(R) Xeon(R) w5-2455X")).toEqual([null, null]);
+    expect(tier("Intel(R) N100")).toEqual([null, null]);
+    expect(cpuIdentity({ vendor: "AuthenticAMD", brand: "AMD Ryzen 7 7840HS w/ Radeon 780M Graphics" })).toMatchObject({ tier: null, generation: null });
+  });
+});
+
 describe("branding scenarios", () => {
   it("1. Intel CPU with Intel integrated graphics: the Intel logo for both, Iris Xe named in text", () => {
     const hw = pc({ vendor: "GenuineIntel", brand: "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz" }, [gpu({ name: "Intel(R) Iris(R) Xe Graphics" })]);

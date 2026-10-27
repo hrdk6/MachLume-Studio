@@ -9,7 +9,7 @@ import { Glyph, type GlyphName } from "../../icons/Glyph";
 import { HardwareMark } from "../../icons/VendorLogo";
 import { share } from "../../particles/load";
 import { useRoute } from "../../router";
-import { BRAND, CpuMark, GpuMark, gpuLuids, metricById, Spark, Tile } from "./common";
+import { BADGE_HEAD, BRAND, CpuMark, GpuMark, gpuLuids, metricById, Spark, Tile } from "./common";
 import { NpuSection } from "./NpuPanel";
 
 const GROUP_LABEL: Record<string, string> = {
@@ -84,7 +84,7 @@ export function Hardware() {
         <header class="hw-head">
           <div>
             <span class="hw-brand">
-              <CpuMark hw={hw} size={BRAND} label />
+              <CpuMark hw={hw} size={BRAND} badge={BADGE_HEAD} label />
               {cpu.line ?? "Processor"}
             </span>
             <h2 id="cpu-h">{prettyName(hw.cpu.brand) || "CPU"}</h2>

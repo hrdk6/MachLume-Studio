@@ -28,7 +28,9 @@ export interface Scenario {
   gpus: Gpu[];
   npus?: Npu[];
   /** The artwork each part should show, in discovery's order: a logo key, or "glyph". */
-  marks: { cpu: string; gpus: string[]; npus?: string[] };
+  marks: { cpu: string; gpus: string[]; npus?: string[]; cpuBadge?: string };
+  /** The processor's tile label. */
+  cpuLabel: string;
 }
 
 const L = (n: number) => `luid_0x00000000_0x${n.toString(16).padStart(8, "0")}`;
@@ -41,32 +43,37 @@ export const SCENARIOS: Scenario[] = [
     id: "1-intel-integrated",
     cpu: { vendor: "GenuineIntel", brand: "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz" },
     gpus: [{ name: "Intel(R) Iris(R) Xe Graphics", vendor: "Intel", vendorId: 0x8086, deviceId: 0x9a49, luid: L(0x1001), integrated: true }],
-    marks: { cpu: "intel", gpus: ["intel"] },
+    marks: { cpu: "intel", gpus: ["intel"], cpuBadge: "intel-badge-core-i7" },
+    cpuLabel: "11th Gen Intel® Core™ i7-1165G7",
   },
   {
     id: "2-intel-arc",
     cpu: { vendor: "GenuineIntel", brand: "Intel(R) Core(TM) Ultra 5 225H" },
     gpus: [ARC],
     npus: [AI_BOOST],
-    marks: { cpu: "intel", gpus: ["intel-arc"], npus: ["intel"] },
+    marks: { cpu: "intel", gpus: ["intel-arc"], npus: ["intel"], cpuBadge: "intel-badge-core-ultra-5" },
+    cpuLabel: "Intel® Core™ Ultra 5 225H",
   },
   {
     id: "3-amd-nvidia",
     cpu: { vendor: "AuthenticAMD", brand: "AMD Ryzen 9 7950X 16-Core Processor" },
     gpus: [{ name: "NVIDIA GeForce RTX 4080", vendor: "NVIDIA", vendorId: 0x10de, deviceId: 0x2704, luid: L(0x2001) }],
     marks: { cpu: "amd", gpus: ["geforce"] },
+    cpuLabel: "AMD Ryzen 9 7950X",
   },
   {
     id: "4-intel-radeon",
     cpu: { vendor: "GenuineIntel", brand: "13th Gen Intel(R) Core(TM) i7-13700K" },
     gpus: [{ name: "AMD Radeon RX 7800 XT", vendor: "AMD", vendorId: 0x1002, deviceId: 0x747e, luid: L(0x3001) }],
-    marks: { cpu: "intel", gpus: ["amd"] },
+    marks: { cpu: "intel", gpus: ["amd"], cpuBadge: "intel-badge-core-i7" },
+    cpuLabel: "13th Gen Intel® Core™ i7-13700K",
   },
   {
     id: "5-unknown-gpu",
-    cpu: { vendor: "GenuineIntel", brand: "Intel(R) Core(TM) i5-12400" },
+    cpu: { vendor: "GenuineIntel", brand: "12th Gen Intel(R) Core(TM) i5-12400" },
     gpus: [{ name: "Virtual Display Adapter", vendor: "Unknown", vendorId: 0x1234, deviceId: 0x1111, luid: L(0x4001) }],
-    marks: { cpu: "intel", gpus: ["glyph"] },
+    marks: { cpu: "intel", gpus: ["glyph"], cpuBadge: "intel-badge-core-i5" },
+    cpuLabel: "12th Gen Intel® Core™ i5-12400",
   },
   {
     id: "6-npu-generic-name",
@@ -74,6 +81,7 @@ export const SCENARIOS: Scenario[] = [
     gpus: [{ name: "AMD Radeon(TM) 780M Graphics", vendor: "AMD", vendorId: 0x1002, deviceId: 0x1900, luid: L(0x5001), integrated: true }],
     npus: [{ name: "NPU Compute Accelerator Device", vendor: "AMD", vendorId: 0x1022, deviceId: 0x1502, luid: L(0x5002) }],
     marks: { cpu: "amd", gpus: ["amd"], npus: ["amd"] },
+    cpuLabel: "AMD Ryzen 7 8840U w/ Radeon 780M Graphics",
   },
   {
     id: "7-unknown-everything",
@@ -81,13 +89,15 @@ export const SCENARIOS: Scenario[] = [
     gpus: [{ name: "", vendor: "Unknown", vendorId: 0, deviceId: 0, luid: L(0x6001) }, SOFTWARE],
     npus: [{ name: "Compute Accelerator", vendor: "Unknown", vendorId: 0x1e3f, deviceId: 1, luid: L(0x6002), kind: "accelerator" }],
     marks: { cpu: "glyph", gpus: ["glyph", "glyph"], npus: ["glyph"] },
+    cpuLabel: "CPU",
   },
   {
     id: "8-several-gpus",
     cpu: { vendor: "GenuineIntel", brand: "Intel(R) Core(TM) Ultra 9 285H" },
     gpus: [ARC, { name: "NVIDIA GeForce RTX 4070 Laptop GPU", vendor: "NVIDIA", vendorId: 0x10de, deviceId: 0x2860, luid: L(0x7001) }, SOFTWARE],
     npus: [AI_BOOST],
-    marks: { cpu: "intel", gpus: ["intel-arc", "geforce", "glyph"], npus: ["intel"] },
+    marks: { cpu: "intel", gpus: ["intel-arc", "geforce", "glyph"], npus: ["intel"], cpuBadge: "intel-badge-core-ultra-9" },
+    cpuLabel: "Intel® Core™ Ultra 9 285H",
   },
   {
     id: "9-snapdragon",
@@ -95,6 +105,7 @@ export const SCENARIOS: Scenario[] = [
     gpus: [{ name: "Qualcomm(R) Adreno(TM) X1-85 GPU", vendor: "Qualcomm", vendorId: 0x4d4f4351, deviceId: 0x36334330, luid: L(0x8001), integrated: true }],
     npus: [{ name: "Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Hexagon(TM) NPU", vendor: "Qualcomm", vendorId: 0x4d4f4351, deviceId: 0x0d0a, luid: L(0x8002) }],
     marks: { cpu: "qualcomm", gpus: ["qualcomm"], npus: ["qualcomm"] },
+    cpuLabel: "Snapdragon® X Elite - X1E78100 - Qualcomm® Oryon™",
   },
 ];
 

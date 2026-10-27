@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { SavedSession } from "../../../desktop/calibration";
 import { native, type HardwareInfo, type OllamaStatus } from "../../../desktop/native";
-import { gpuIdentity, npuIdentity, prettyName } from "../../../desktop/vendors";
+import { cpuName, gpuIdentity, npuIdentity, prettyName } from "../../../desktop/vendors";
 import { experiments, personalBests, type Best } from "../../../desktop/records";
 import { isStale, latest, metricIndex, useTelemetry } from "../../../desktop/telemetry";
 import { MIN_RUNS_FOR_CALIBRATION } from "../../../model/calibrate";
@@ -15,7 +15,7 @@ import { Glyph, type GlyphName } from "../../icons/Glyph";
 import { HardwareMark } from "../../icons/VendorLogo";
 import { Particles } from "../../components/Particles";
 import { DISK_FULL, heat, NET_FULL, POWER_SPAN, share, throughput, withinRange } from "../../particles/load";
-import { CpuMark, GpuMark, gpuLuids, metricById, metricsIn, NpuMark, npuLuids, PartName, rangeOf, Spark, Tile } from "./common";
+import { BADGE, CpuMark, GpuMark, gpuLuids, metricById, metricsIn, ModelName, NpuMark, npuLuids, PartName, rangeOf, Spark, Tile } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 interface Step {
@@ -190,7 +190,7 @@ function ThisPc(props: { hw: HardwareInfo }) {
   const npus = hw.npus.filter((n) => n.kind === "npu");
   return (
     <>
-      <PartName mark={<CpuMark hw={hw} size={18} />} name={prettyName(hw.cpu.brand) || "An unnamed processor"} />
+      <PartName mark={<CpuMark hw={hw} size={18} />} name={cpuName(hw.cpu.brand) || "An unnamed processor"} />
       {gpus.length > 0 && (
         <>
           {" with "}
@@ -248,13 +248,13 @@ export function Overview() {
 
       <section class="tiles" aria-label="Live summary">
         <Tile
-          label="CPU"
+          label={<ModelName name={cpuName(hw?.cpu.brand) || "CPU"} />}
           value={latest(t, "cpu.util")}
           unit="%"
           sub={<>at {sig(latest(t, "cpu.freq") ?? NaN, 3)} GHz average</>}
           spark={spark("cpu.util", "var(--comp)", 100)}
           title={metricById(catalog, "cpu.util")?.source}
-          icon={<CpuMark hw={hw} />}
+          icon={<CpuMark hw={hw} badge={BADGE} />}
           activity={<Particles seed="cpu" load={share(latest(t, "cpu.util"))} color="var(--comp)" />}
         />
         <Tile

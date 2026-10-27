@@ -28,6 +28,7 @@ export type Family =
   | "ryzen"
   | "epyc"
   | "athlon"
+  | "intel-processor"
   | "snapdragon"
   // graphics
   | "arc"
@@ -52,6 +53,13 @@ export interface Identity {
   family: Family | null;
   /** The family as its maker writes it, with the maker's marks ("Core™ Ultra", "GeForce RTX™"). */
   line: string | null;
+  /** A processor's tier within its family, as its name says it: "5" in Core Ultra 5, "X9", "i7". */
+  tier?: string | null;
+  /**
+   * The family's generation or series, as Intel's naming encodes it: Series 2 for a Core Ultra 5 225H
+   * (the processor number's first digit), 13 for a "13th Gen" Core i7.
+   */
+  generation?: number | null;
 }
 
 /** The makers' names as they write them. */
@@ -90,6 +98,18 @@ export function prettyName(name: string | null | undefined): string {
     .trim();
 }
 
+/**
+ * A processor's name for labels: its brand string with the maker's marks as symbols, without the
+ * clock ("@ 2.80GHz") or a closing "CPU", "Processor" or "16-Core Processor". The Hardware screen
+ * keeps the whole string.
+ */
+export function cpuName(brand: string | null | undefined): string {
+  return prettyName(brand)
+    .replace(/\s*@\s*[\d.]+\s*GHz$/i, "")
+    .replace(/\s+(\d+-Core Processor|CPU|Processor)$/i, "")
+    .trim();
+}
+
 /** The vendor a brand string names outright, or null when it names none or more than one. */
 function brandVendor(brand: string): Vendor | null {
   const named = [/\bintel\b/i.test(brand) && "intel", /\bamd\b/i.test(brand) && "amd", /\b(snapdragon|qualcomm)\b/i.test(brand) && "qualcomm"].filter(Boolean) as Vendor[];
@@ -112,6 +132,8 @@ const CPU_LINES: Record<Vendor, Line[]> = {
     [/\bpentium\b/i, "pentium", "Pentium®"],
     [/\bceleron\b/i, "celeron", "Celeron®"],
     [/\batom\b/i, "atom", "Atom®"],
+    // "Intel(R) N100", which Intel sells as the Intel® Processor N100
+    [/\bintel\b\W*(\(r\)|®)?\s*(processor\s+)?n\d{2,3}\b/i, "intel-processor", "Processor N-series"],
   ],
   amd: [
     [/\bthreadripper\b/i, "ryzen-threadripper", "Ryzen™ Threadripper™"],
@@ -143,6 +165,26 @@ const GPU_LINES: Record<Vendor, Line[]> = {
 };
 
 /**
+ * Tier and generation from an Intel processor's name, by Intel's own naming: "Core Ultra 5 225H" is
+ * tier 5 of Series 2 (the processor number's first digit), "Core 7 150U" tier 7 of Series 1, and
+ * "13th Gen ... Core i7-13700K" a 13th-generation i7. Names without the "Gen" prefix (14th-generation
+ * desktop parts among them) give it in the processor number: the first two digits of five, the first
+ * of four or three. Nothing when the name does not say.
+ */
+function intelTier(brand: string, family: Family | null): Pick<Identity, "tier" | "generation"> {
+  let m: RegExpExecArray | null;
+  if (family === "core-ultra" && (m = /\bultra\s+(x?[3579])\s+(?:processor\s+)?([1-9])\d{2}[a-z]{0,2}\b/i.exec(brand))) return { tier: m[1]!.toUpperCase(), generation: Number(m[2]) };
+  if (family !== "core") return { tier: null, generation: null };
+  if ((m = /\bcore\b\W*(?:\(tm\)|™)?\s*(i[3579])\s*-\s*(\d{3,5})/i.exec(brand))) {
+    const gen = /\b(\d{1,2})th gen\b/i.exec(brand);
+    const num = m[2]!;
+    return { tier: m[1]!.toLowerCase(), generation: gen ? Number(gen[1]) : Number(num.length === 5 ? num.slice(0, 2) : num[0]) };
+  }
+  if ((m = /\bcore\b\W*(?:\(tm\)|™)?\s*([357])\s+(?:processor\s+)?([1-9])\d{2}[a-z]{0,2}\b/i.exec(brand))) return { tier: m[1]!, generation: Number(m[2]) };
+  return { tier: null, generation: null };
+}
+
+/**
  * The processor's maker from CPUID's vendor string ("GenuineIntel", "AuthenticAMD"), or from the
  * brand string when CPUID has none (an Arm PC running this x64 build reports Windows' own name).
  * When the two disagree, neither is trusted. `from` says which source identified it.
@@ -153,7 +195,10 @@ export function cpuIdentity(cpu: Pick<HardwareInfo["cpu"], "vendor" | "brand">):
   if (fromCpuid && fromBrand && fromCpuid !== fromBrand) return { vendor: null, family: null, line: null, from: null };
   const vendor = fromCpuid ?? fromBrand;
   if (!vendor) return { vendor: null, family: null, line: null, from: null };
-  return { vendor, ...familyOf(cpu.brand ?? "", CPU_LINES[vendor]), from: fromCpuid ? "CPUID" : "brand" };
+  const brand = cpu.brand ?? "";
+  const fam = familyOf(brand, CPU_LINES[vendor]);
+  const tier = vendor === "intel" ? intelTier(brand, fam.family) : { tier: null, generation: null };
+  return { vendor, ...fam, ...tier, from: fromCpuid ? "CPUID" : "brand" };
 }
 
 /** A graphics adapter's maker from its PCI vendor ID; the software rasterizer has none. */

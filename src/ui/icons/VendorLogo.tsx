@@ -10,7 +10,7 @@ import { useState } from "preact/hooks";
 import type { Identity } from "../../desktop/vendors";
 import { MAKER } from "../../desktop/vendors";
 import { Glyph } from "./Glyph";
-import { logoFor, logoSize, type Face, type Logo } from "./logos";
+import { badgeFor, logoFor, logoSize, type Face, type Found, type Logo } from "./logos";
 
 const px = (v: number) => `${+v.toFixed(2)}px`;
 
@@ -49,18 +49,21 @@ export function VendorLogo(props: { logo: Logo; size?: number; label?: boolean; 
 /**
  * The mark for a CPU, GPU or NPU: its product family's artwork when discovery's name for it says
  * the family and the family has artwork, else its maker's logo, else the generic glyph for that kind
- * of part. Never breaks on missing data: no identity, no artwork, or a file that fails to load all
- * end in the glyph.
+ * of part. With `badge` (a height in pixels, for places with room for one), a processor whose name
+ * gives its family, tier and generation shows its badge, the sticker on the PC, instead. Never breaks
+ * on missing data: no identity, no artwork, or files that fail to load step down to the next
+ * candidate, and finally to the glyph.
  */
-export function HardwareMark(props: { kind: "cpu" | "gpu" | "npu"; id: Identity | null | undefined; size?: number; label?: boolean }) {
-  const found = logoFor(props.id);
-  const [failed, setFailed] = useState<string | null>(null);
-  const shown = found && failed !== found.key ? found : null;
+export function HardwareMark(props: { kind: "cpu" | "gpu" | "npu"; id: Identity | null | undefined; size?: number; label?: boolean; badge?: number }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const candidates = [props.badge ? badgeFor(props.id) : null, logoFor(props.id)].filter((c): c is Found => c !== null && !failed.includes(c.key));
+  const shown = candidates[0] ?? null;
+  const size = shown?.level === "badge" ? props.badge : props.size;
   const maker = props.id?.vendor ? MAKER[props.id.vendor] : undefined;
   return (
     <span class="mark" title={shown?.logo.name ?? maker} data-level={shown?.level ?? "generic"} data-logo={shown?.key}>
       {shown ? (
-        <VendorLogo logo={shown.logo} size={props.size} label={props.label} onError={() => setFailed(shown.key)} />
+        <VendorLogo key={shown.key} logo={shown.logo} size={size} label={props.label} onError={() => setFailed((f) => [...f, shown.key])} />
       ) : (
         <Glyph name={props.kind} size={props.size} title={props.label ? maker : undefined} />
       )}

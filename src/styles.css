@@ -1700,6 +1700,10 @@ details.why .src {
     display: block;
   }
 }
+/* A product badge (the sticker on the PC) sets its own height, larger than the glyph's slot. */
+span.mark[data-level="badge"] {
+  height: auto;
+}
 /* A one-colour logo in its owner's black or white version. */
 .logo img[data-tone="black"] {
   filter: brightness(0);
@@ -1742,7 +1746,8 @@ p.group-name {
 }
 /* A part named in running text: its mark sits on the text's baseline area, glued to the first word
    so a line never ends on a lone logo. */
-.part-lead {
+.part-lead,
+.keep {
   white-space: nowrap;
 }
 .part .mark {

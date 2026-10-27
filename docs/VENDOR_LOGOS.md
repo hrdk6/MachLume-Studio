@@ -20,7 +20,7 @@ Two files decide it:
 
 | Discovery finds | Example name | Shows |
 |---|---|---|
-| An Intel processor | Intel(R) Core(TM) Ultra 5 225H | Intel logo; "Core™ Ultra" in text |
+| An Intel processor | Intel(R) Core(TM) Ultra 5 225H | **its badge** (Core Ultra 5) where there is room, otherwise the Intel logo; "Core™ Ultra" in text |
 | An AMD processor | AMD Ryzen 9 7950X 16-Core Processor | AMD logo; "Ryzen™" in text |
 | A Qualcomm processor | Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Oryon(TM) CPU | Qualcomm logo; "Snapdragon®" in text |
 | An Intel Arc GPU | Intel(R) Arc(TM) 130T GPU (8GB) | **Intel Arc logo** |
@@ -46,16 +46,51 @@ In every case:
 Where they appear:
 
 - **Overview:** the sentence naming the PC's parts (including an NPU when one is identified), and the
-  live tiles.
-- **Hardware:** the CPU and NPU section headers (a little larger), the GPU tiles, and the adapter
-  table, where the logos have a column of their own so the names line up.
+  live tiles. The processor's tile is named after the processor and carries its badge (40 px).
+- **Hardware:** the CPU and NPU section headers (a little larger; the processor's badge at 60 px),
+  the GPU tiles, and the adapter table, where the logos have a column of their own so the names
+  line up.
 - **Live monitor and AI profiler:** the caption of each device's first chart. Its other charts carry
   the part's glyph and name, so a logo is not repeated down the page.
 - Memory, storage, power, network and temperatures keep the generic glyphs.
 
+## Processor badges
+
+A badge is the sticker on the PC: "intel CORE ULTRA 5", "intel CORE i7". The app shows one beside a
+processor where there is room (its Overview tile, the head of its Hardware section) and the maker's
+logo everywhere else. It shows a badge only when the processor's name gives everything the badge
+says, read by Intel's own naming in `vendors.ts`:
+
+| Badge | Shown for | Read from the name |
+|---|---|---|
+| Core Ultra 5, 7, 9 | Series 1 and 2 | "Core(TM) Ultra 5 225H": tier 5, Series 2 (the processor number's first digit) |
+| Core Ultra 5, 7, 9, X7, X9 (Series 3) | Series 3 | "Core(TM) Ultra X9 388H": tier X9, Series 3 |
+| Core i3, i5, i7, i9 | 11th to 14th generation | "13th Gen ... Core(TM) i7-13700K", or a five-digit number ("i7-14700K": 14) |
+| Core 3, 5, 7 | Series 1 | "Core(TM) 5 120U": tier 5, Series 1 |
+| Intel Inside (Intel Processor) | the N-series | "Intel(R) N100" |
+
+Each of these is the badge Intel's own specification page shows for that kind of processor: the
+page for the Core Ultra 5 225H shows the Core Ultra 5 badge, the one for the i7-14700K the Core i7
+badge, and so on. `SOURCES.json` records, for each badge, those pages. Where Intel's pages show no
+badge (10th-generation and earlier Core processors), or a badge was not found on them (the Core 3,
+5 and 7 of Series 2, Xeon, Pentium, Celeron), the processor keeps the Intel logo.
+
+The files are Intel's own images, as Intel's image service (`intelcorp.scene7.com`, the one its
+pages load them from) serves them: each request crops the master image to the badge's solid edges
+and renders it at 512 × 512 px, about ten times the largest size the app draws, so badges stay sharp
+on high-density screens. The exact request is the file's `copy` in `SOURCES.json`; the file is what
+it returned, byte for byte. Intel states no licence for them.
+
+**AMD, Qualcomm and NVIDIA publish no badges anywhere they could be taken from.** amd.com shows no
+Ryzen or Radeon badges, Qualcomm none for Snapdragon, and NVIDIA none for GeForce RTX; the copies
+elsewhere come from sticker sellers and logo-collection sites. So AMD and Qualcomm processors show
+their makers' logos with the family in text ("Ryzen™", "Snapdragon®"), and GPUs keep the Intel Arc
+lockup and the GeForce badge. Adding a maker's badges later is one row each in `BADGES`
+(`logos.ts`), plus the file and its record.
+
 ## What is bundled
 
-Eight files in [`src/ui/icons/vendor/`](../src/ui/icons/vendor). Each is an unchanged copy of the file
+Eight logo files and sixteen badges in [`src/ui/icons/vendor/`](../src/ui/icons/vendor). Each is an unchanged copy of the file
 downloaded on 2026-10-27. [`SOURCES.json`](../src/ui/icons/vendor/SOURCES.json) beside them records,
 for each file, the maker's own publication of the artwork, where the copy came from, its copyright
 status and its SHA-256. `test/unit/vendor-logos.test.ts` fails if a file changes, or appears without
@@ -71,6 +106,7 @@ a record; `.gitattributes` stops Git rewriting their line endings.
 | `geforce.svg` | GeForce badge (2022) | GeForce GPUs | NVIDIA (credited on Commons, no URL recorded) | Public domain in the US |
 | `amd.svg` | AMD logo | AMD parts | amd.com's site header | Not stated by AMD; Commons treats it as public domain in the US |
 | `qualcomm.svg` | Qualcomm logo, Qualcomm Blue | Qualcomm parts | A Qualcomm keynote PDF | Public domain in the US |
+| `intel-badge-*.png` (16) | Intel processor badges, 512 px | Intel processors, where there is room | Intel's specification pages, through Intel's image service | Intel's artwork; no licence stated |
 
 Six of the copies come from Wikimedia Commons, which hosts only files it considers free to reuse and
 records where each came from: intel.com refuses scripted downloads, and Commons keeps the provenance
@@ -104,7 +140,8 @@ mark remains a trademark of its owner; no copyright status above changes that.**
 
 | Brand | Why not | Shown instead |
 |---|---|---|
-| Intel Core Ultra and Core badges | The copies available outside Intel's partner programme come from a fan wiki, of unknown fidelity. The badges also encode tier and generation, which would have to be read from the model number. | Intel logo, "Core™ Ultra" or "Core™" |
+| Fan-wiki and Commons copies of Intel's badges | Replaced by the badges Intel's own pages use, from Intel's image service. | |
+| AMD Ryzen and Ryzen AI, Snapdragon, GeForce RTX and Radeon badges | No source from the makers; the copies found come from sticker sellers and logo-collection sites. | The makers' logos and the family in text |
 | Intel Iris Xe and UHD Graphics badges | The available copies record no source. | Intel logo and the family |
 | Intel AI Boost | Intel publishes no separate logo for it. | Intel logo, "AI Boost" |
 | AMD Ryzen, Ryzen AI, Radeon | The copies found were redrawn or traced by third parties, came from a fan wiki, or were outdated (the 2012 Radeon logo). amd.com's product pages show only the AMD logo, and AMD's brand library is an interactive portal. | AMD logo and the family |
@@ -156,7 +193,8 @@ mark remains a trademark of its owner; no copyright status above changes that.**
 
 Identifying hardware by its maker's name is the kind of truthful reference Intel's guidelines
 allow. Showing the makers' **logos** is different: Intel and NVIDIA ask for written permission for
-any third-party use, and AMD's licence covers products that contain AMD processors. A file's
+any third-party use, and AMD's licence covers products that contain AMD processors. Intel's
+processor badges are Intel logos too, licensed to PC makers through Intel's programmes. A file's
 copyright status (above) does not grant that permission. So:
 
 1. For a public release of the desktop app, either get written permission from each maker, or remove

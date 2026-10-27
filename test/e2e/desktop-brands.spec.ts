@@ -42,14 +42,17 @@ test.describe("hardware branding on the desktop screens", () => {
       await expect(page.locator(".page-head .part").first()).toBeVisible();
       await settle(page);
       expect(await marks(page, ".page-head .part .mark")).toEqual([s.marks.cpu, ...shownGpus, ...realNpus.map((x) => x.mark)]);
-      expect(await marks(page, ".tiles .tile-label .mark")).toEqual([s.marks.cpu, ...shownGpus, ...realNpus.map((x) => x.mark)]);
+      // the tiles have room for the processor's badge, the sticker on the PC, when it has one
+      expect(await marks(page, ".tiles .tile-label .mark")).toEqual([s.marks.cpuBadge ?? s.marks.cpu, ...shownGpus, ...realNpus.map((x) => x.mark)]);
+      // the processor's tile is named after it
+      await expect(page.locator(".tiles .tile").first().locator(".tile-label")).toHaveText(s.cpuLabel);
       if (shots) await page.screenshot({ path: `${shots}/${s.id}-overview.png` });
 
       // Hardware: the processor's section, every adapter, every NPU card
       await page.goto("/#/hardware");
       await expect(page.locator("#cpu-h")).toBeVisible();
       await settle(page);
-      expect(await marks(page, "section[aria-labelledby=cpu-h] .hw-brand .mark")).toEqual([s.marks.cpu]);
+      expect(await marks(page, "section[aria-labelledby=cpu-h] .hw-brand .mark")).toEqual([s.marks.cpuBadge ?? s.marks.cpu]);
       expect(await marks(page, "section[aria-labelledby=gpu-h] tbody .mark-cell .mark")).toEqual(s.marks.gpus);
       expect(await marks(page, "section[aria-labelledby=gpu-h] .tile-label .mark")).toEqual(shownGpus);
       expect(await marks(page, "#npu .hw-brand .mark")).toEqual(npus);
