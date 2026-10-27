@@ -1,7 +1,10 @@
 /**
- * Who made each part of this PC, from what hardware discovery reported: the CPUID vendor and brand
- * string for the processor, the PCI vendor ID for every graphics adapter and NPU. Each part is
- * identified on its own, so an AMD processor next to an NVIDIA GPU gets one of each. Nothing is
+ * Who made each part of this PC, and which of the maker's product families it belongs to, from what
+ * hardware discovery reported: the CPUID vendor and brand string for the processor, the PCI vendor
+ * ID for every graphics adapter and NPU, and each device's own name. Each part is identified on its
+ * own, so an AMD processor next to an NVIDIA GPU gets one of each, and a GPU's maker is never taken
+ * from the processor's. The maker and the family are separate findings: a family is read from the
+ * device's name only once its maker is known, and only from that maker's own families. Nothing is
  * inferred from a model number: a vendor discovery does not name, or sources that disagree, leave
  * the part unidentified, and the UI shows a generic icon. Pure functions, unit-tested in
  * test/unit/desktop-vendors.test.ts.
@@ -11,15 +14,56 @@ import { npuBrand } from "./npu";
 
 export type Vendor = "intel" | "amd" | "nvidia" | "qualcomm";
 
+/** Product families as stable keys; the UI gives a family its own artwork by key (ui/icons/logos.ts). */
+export type Family =
+  // processors
+  | "core-ultra"
+  | "core"
+  | "xeon"
+  | "pentium"
+  | "celeron"
+  | "atom"
+  | "ryzen-threadripper"
+  | "ryzen-ai"
+  | "ryzen"
+  | "epyc"
+  | "athlon"
+  | "snapdragon"
+  // graphics
+  | "arc"
+  | "iris-xe"
+  | "iris"
+  | "uhd-graphics"
+  | "geforce-rtx"
+  | "geforce-gtx"
+  | "geforce"
+  | "quadro"
+  | "nvidia-rtx"
+  | "radeon"
+  | "adreno"
+  // NPUs
+  | "ai-boost"
+  | "hexagon";
+
 export interface Identity {
   /** The maker, when discovery names it; null when it does not. */
   vendor: Vendor | null;
-  /** The product line with the maker's own marks ("Core™ Ultra", "GeForce RTX™"), only when the device's name says it. */
+  /** The product family, only when the maker is known and the device's own name says it. */
+  family: Family | null;
+  /** The family as its maker writes it, with the maker's marks ("Core™ Ultra", "GeForce RTX™"). */
   line: string | null;
 }
 
 /** The makers' names as they write them. */
 export const MAKER: Record<Vendor, string> = { intel: "Intel", amd: "AMD", nvidia: "NVIDIA", qualcomm: "Qualcomm" };
+
+/** Each maker's own wording for the notice that goes with its names and logos. */
+export const TRADEMARKS: Record<Vendor, string> = {
+  intel: "Intel, the Intel logo, Intel Arc and other Intel marks are trademarks of Intel Corporation or its subsidiaries.",
+  amd: "AMD, the AMD Arrow logo, Radeon, Ryzen and combinations thereof are trademarks of Advanced Micro Devices, Inc.",
+  nvidia: "NVIDIA, the NVIDIA logo and GeForce are trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries.",
+  qualcomm: "Qualcomm, Snapdragon, Hexagon and Adreno are trademarks or registered trademarks of Qualcomm Incorporated.",
+};
 
 /** The vendor names hardware discovery reports (hardware.rs `vendor_name`, from PCI and ACPI IDs). */
 export function vendorOf(name: string | null | undefined): Vendor | null {
@@ -37,53 +81,65 @@ export function vendorOf(name: string | null | undefined): Vendor | null {
   }
 }
 
+/** A device's name with its maker's marks as symbols: "Intel(R) Core(TM) Ultra 5 225H" reads "Intel® Core™ Ultra 5 225H". */
+export function prettyName(name: string | null | undefined): string {
+  return (name ?? "")
+    .replace(/\(R\)/gi, "®")
+    .replace(/\(TM\)/gi, "™")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** The vendor a brand string names outright, or null when it names none or more than one. */
 function brandVendor(brand: string): Vendor | null {
   const named = [/\bintel\b/i.test(brand) && "intel", /\bamd\b/i.test(brand) && "amd", /\b(snapdragon|qualcomm)\b/i.test(brand) && "qualcomm"].filter(Boolean) as Vendor[];
   return named.length === 1 ? named[0]! : null;
 }
 
-/** The first product line whose pattern the name matches; lines are checked most specific first. */
-function lineOf(name: string, lines: [RegExp, string][]): string | null {
-  return lines.find(([re]) => re.test(name))?.[1] ?? null;
+type Line = [pattern: RegExp, family: Family, line: string];
+
+/** The first family whose pattern the name matches; families are checked most specific first. */
+function familyOf(name: string, lines: Line[]): Pick<Identity, "family" | "line"> {
+  const hit = lines.find(([re]) => re.test(name));
+  return hit ? { family: hit[1], line: hit[2] } : { family: null, line: null };
 }
 
-const CPU_LINES: Record<Vendor, [RegExp, string][]> = {
+const CPU_LINES: Record<Vendor, Line[]> = {
   intel: [
-    [/\bcore\b\W*(\(tm\)|™)?\s*ultra\b/i, "Core™ Ultra"],
-    [/\bcore\b/i, "Core™"],
-    [/\bxeon\b/i, "Xeon®"],
-    [/\bpentium\b/i, "Pentium®"],
-    [/\bceleron\b/i, "Celeron®"],
-    [/\batom\b/i, "Atom®"],
+    [/\bcore\b\W*(\(tm\)|™)?\s*ultra\b/i, "core-ultra", "Core™ Ultra"],
+    [/\bcore\b/i, "core", "Core™"],
+    [/\bxeon\b/i, "xeon", "Xeon®"],
+    [/\bpentium\b/i, "pentium", "Pentium®"],
+    [/\bceleron\b/i, "celeron", "Celeron®"],
+    [/\batom\b/i, "atom", "Atom®"],
   ],
   amd: [
-    [/\bthreadripper\b/i, "Ryzen™ Threadripper™"],
-    [/\bryzen\b\W*(\(tm\)|™)?\s*ai\b/i, "Ryzen™ AI"],
-    [/\bryzen\b/i, "Ryzen™"],
-    [/\bepyc\b/i, "EPYC™"],
-    [/\bathlon\b/i, "Athlon™"],
+    [/\bthreadripper\b/i, "ryzen-threadripper", "Ryzen™ Threadripper™"],
+    [/\bryzen\b\W*(\(tm\)|™)?\s*ai\b/i, "ryzen-ai", "Ryzen™ AI"],
+    [/\bryzen\b/i, "ryzen", "Ryzen™"],
+    [/\bepyc\b/i, "epyc", "EPYC™"],
+    [/\bathlon\b/i, "athlon", "Athlon™"],
   ],
-  qualcomm: [[/\bsnapdragon\b/i, "Snapdragon®"]],
+  qualcomm: [[/\bsnapdragon\b/i, "snapdragon", "Snapdragon®"]],
   nvidia: [],
 };
 
-const GPU_LINES: Record<Vendor, [RegExp, string][]> = {
+const GPU_LINES: Record<Vendor, Line[]> = {
   intel: [
-    [/\barc\b/i, "Arc™"],
-    [/\biris\b\W*(\(r\)|®)?\s*xe\b/i, "Iris® Xe"],
-    [/\biris\b/i, "Iris®"],
-    [/\buhd graphics\b/i, "UHD Graphics"],
+    [/\barc\b/i, "arc", "Arc™"],
+    [/\biris\b\W*(\(r\)|®)?\s*xe\b/i, "iris-xe", "Iris® Xe"],
+    [/\biris\b/i, "iris", "Iris®"],
+    [/\buhd graphics\b/i, "uhd-graphics", "UHD Graphics"],
   ],
   nvidia: [
-    [/\bgeforce rtx\b/i, "GeForce RTX™"],
-    [/\bgeforce gtx\b/i, "GeForce® GTX"],
-    [/\bgeforce\b/i, "GeForce®"],
-    [/\bquadro\b/i, "Quadro®"],
-    [/\brtx\b/i, "RTX™"],
+    [/\bgeforce rtx\b/i, "geforce-rtx", "GeForce RTX™"],
+    [/\bgeforce gtx\b/i, "geforce-gtx", "GeForce® GTX"],
+    [/\bgeforce\b/i, "geforce", "GeForce®"],
+    [/\bquadro\b/i, "quadro", "Quadro®"],
+    [/\brtx\b/i, "nvidia-rtx", "RTX™"],
   ],
-  amd: [[/\bradeon\b/i, "Radeon™"]],
-  qualcomm: [[/\badreno\b/i, "Adreno™"]],
+  amd: [[/\bradeon\b/i, "radeon", "Radeon™"]],
+  qualcomm: [[/\badreno\b/i, "adreno", "Adreno™"]],
 };
 
 /**
@@ -94,27 +150,31 @@ const GPU_LINES: Record<Vendor, [RegExp, string][]> = {
 export function cpuIdentity(cpu: Pick<HardwareInfo["cpu"], "vendor" | "brand">): Identity & { from: "CPUID" | "brand" | null } {
   const fromCpuid: Vendor | null = cpu.vendor === "GenuineIntel" ? "intel" : cpu.vendor === "AuthenticAMD" ? "amd" : null;
   const fromBrand = brandVendor(cpu.brand ?? "");
-  if (fromCpuid && fromBrand && fromCpuid !== fromBrand) return { vendor: null, line: null, from: null };
+  if (fromCpuid && fromBrand && fromCpuid !== fromBrand) return { vendor: null, family: null, line: null, from: null };
   const vendor = fromCpuid ?? fromBrand;
-  return { vendor, line: vendor ? lineOf(cpu.brand ?? "", CPU_LINES[vendor]) : null, from: fromCpuid ? "CPUID" : fromBrand ? "brand" : null };
+  if (!vendor) return { vendor: null, family: null, line: null, from: null };
+  return { vendor, ...familyOf(cpu.brand ?? "", CPU_LINES[vendor]), from: fromCpuid ? "CPUID" : "brand" };
 }
 
 /** A graphics adapter's maker from its PCI vendor ID; the software rasterizer has none. */
 export function gpuIdentity(g: Pick<GpuAdapter, "vendor" | "name" | "software">): Identity {
   const vendor = g.software ? null : vendorOf(g.vendor);
-  return { vendor, line: vendor ? lineOf(g.name, GPU_LINES[vendor]) : null };
+  return vendor ? { vendor, ...familyOf(g.name ?? "", GPU_LINES[vendor]) } : { vendor: null, family: null, line: null };
 }
 
 /**
  * An NPU's maker from its PCI or ACPI vendor ID. The product line is the vendor's name for its NPU
  * (npuBrand), given only for a device identified as an NPU, not for another compute accelerator.
+ * Each of these makers sells one NPU line, so a device the vendor's own driver IDs or DXCore call an
+ * NPU belongs to it; Intel's is named AI Boost only when the device's name says so.
  */
 export function npuIdentity(n: Pick<NpuInfo, "vendor" | "name" | "kind">): Identity {
   const vendor = vendorOf(n.vendor);
-  if (!vendor || n.kind !== "npu") return { vendor, line: null };
+  if (!vendor || n.kind !== "npu") return { vendor, family: null, line: null };
   // npuBrand writes the maker first ("Intel® AI Boost"); the logo stands for it here.
   const line = npuBrand(n).line.replace(/^(Intel®|AMD|Qualcomm®)\s+/, "");
-  return { vendor, line };
+  const family: Family | null = vendor === "amd" ? "ryzen-ai" : vendor === "qualcomm" ? "hexagon" : /ai boost/i.test(n.name ?? "") ? "ai-boost" : null;
+  return { vendor, family, line };
 }
 
 /** The graphics adapter whose LUID a metric id carries (gpu.<luid>.util). */
@@ -125,4 +185,10 @@ export function gpuByLuid(hw: Pick<HardwareInfo, "gpus"> | null, luid: string | 
 /** The NPU whose LUID a metric id carries (npu.<luid>.util). */
 export function npuByLuid(hw: Pick<HardwareInfo, "npus"> | null, luid: string | undefined): NpuInfo | undefined {
   return luid ? hw?.npus.find((n) => n.luid === luid) : undefined;
+}
+
+/** Every maker this PC's identified parts come from, processor first, for the trademark notice. */
+export function makersOf(hw: Pick<HardwareInfo, "cpu" | "gpus" | "npus">): Vendor[] {
+  const all = [cpuIdentity(hw.cpu).vendor, ...hw.gpus.map((g) => gpuIdentity(g).vendor), ...hw.npus.map((n) => npuIdentity(n).vendor)];
+  return [...new Set(all.filter((v): v is Vendor => v !== null))];
 }

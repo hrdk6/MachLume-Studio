@@ -77,9 +77,12 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
   - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
   - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale;
-  - each CPU, GPU and NPU marked with its maker's logo when discovery identifies the maker (an AMD
-    processor with an NVIDIA GPU gets one of each), and a generic icon otherwise
-    ([logo sources and usage rules](docs/VENDOR_LOGOS.md));
+  - each CPU, GPU and NPU marked with its maker's own logo, in the maker's colours, when discovery
+    identifies the maker, and with its product family's logo when the device's name says the family
+    and the family has one (Intel Arc, GeForce). Each part is identified on its own (an AMD
+    processor with an NVIDIA GPU gets one of each), and anything unidentified gets a generic icon.
+    The logos are the makers' files, bundled and never fetched
+    ([sources, licences and usage rules](docs/VENDOR_LOGOS.md));
   - 3D particles behind every live reading that come in from the tile's left edge and grow denser,
     faster, brighter and further-reaching as the part gets busier. They stand still while anything
     is being measured, follow reduced motion, and turn off from the command palette.

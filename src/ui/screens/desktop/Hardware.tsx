@@ -1,6 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { latest, useTelemetry } from "../../../desktop/telemetry";
-import { cpuIdentity, gpuIdentity, MAKER, npuIdentity, type Vendor } from "../../../desktop/vendors";
+import { cpuIdentity, gpuIdentity, MAKER, makersOf, prettyName, TRADEMARKS } from "../../../desktop/vendors";
 import { useCaps } from "../../caps";
 import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
@@ -9,7 +9,7 @@ import { Glyph, type GlyphName } from "../../icons/Glyph";
 import { HardwareMark } from "../../icons/VendorLogo";
 import { share } from "../../particles/load";
 import { useRoute } from "../../router";
-import { CpuMark, GpuMark, gpuLuids, metricById, Spark, Tile } from "./common";
+import { BRAND, CpuMark, GpuMark, gpuLuids, metricById, Spark, Tile } from "./common";
 import { NpuSection } from "./NpuPanel";
 
 const GROUP_LABEL: Record<string, string> = {
@@ -59,8 +59,8 @@ export function Hardware() {
   const hybrid = new Set(hw.cpu.logicalClasses).size > 1;
   const groups = [...new Set(catalog.metrics.map((m) => m.group))];
   const cpu = cpuIdentity(hw.cpu);
-  // The makers whose logos this screen shows, for the trademark note.
-  const makers = [...new Set([cpu.vendor, ...hw.gpus.map((g) => gpuIdentity(g).vendor), ...hw.npus.map((n) => npuIdentity(n).vendor)].filter((v): v is Vendor => v !== null))];
+  // The makers whose names and logos this screen shows, for the trademark notice.
+  const makers = makersOf(hw);
   return (
     <>
       <div class="page-head">
@@ -84,10 +84,10 @@ export function Hardware() {
         <header class="hw-head">
           <div>
             <span class="hw-brand">
-              <CpuMark hw={hw} label />
+              <CpuMark hw={hw} size={BRAND} label />
               {cpu.line ?? "Processor"}
             </span>
-            <h2 id="cpu-h">{hw.cpu.brand || "CPU"}</h2>
+            <h2 id="cpu-h">{prettyName(hw.cpu.brand) || "CPU"}</h2>
             <p class="small muted">
               Central processing unit
               {cpu.vendor
@@ -156,7 +156,7 @@ export function Hardware() {
           <div>
             <span class="hw-brand">
               <span class="mark">
-                <Glyph name="memory" />
+                <Glyph name="memory" size={BRAND} />
               </span>
               Memory
             </span>
@@ -183,7 +183,7 @@ export function Hardware() {
               const util = metricById(catalog, `gpu.${luid}.util`);
               return (
                 <Tile
-                  label={util?.label.replace(" busiest engine", "") ?? "GPU"}
+                  label={prettyName(util?.label.replace(" busiest engine", "")) || "GPU"}
                   value={latest(t, `gpu.${luid}.util`)}
                   unit="%"
                   sub="busiest engine, now"
@@ -199,7 +199,9 @@ export function Hardware() {
           <table>
             <thead>
               <tr>
-                <th scope="col">Adapter</th>
+                <th scope="col" colSpan={2}>
+                  Adapter
+                </th>
                 <th scope="col">Type</th>
                 <th scope="col">Dedicated memory</th>
                 <th scope="col">Shared system memory</th>
@@ -208,11 +210,12 @@ export function Hardware() {
             <tbody>
               {hw.gpus.map((g) => (
                 <tr class={g.software ? "faint" : ""}>
+                  {/* The marks have a column of their own, so the adapters' names line up whatever their logos' widths. */}
+                  <td class="mark-cell">
+                    <HardwareMark kind="gpu" id={gpuIdentity(g)} size={18} />
+                  </td>
                   <th scope="row" class="wrap">
-                    <span class="hw-name">
-                      <HardwareMark kind="gpu" id={gpuIdentity(g)} size={18} />
-                      <span>{g.name}</span>
-                    </span>
+                    {prettyName(g.name) || "Unnamed adapter"}
                     <div class="small faint">
                       {g.vendor} {g.vendorId.toString(16).padStart(4, "0")}:{g.deviceId.toString(16).padStart(4, "0")}, {g.luid}
                     </div>
@@ -312,8 +315,8 @@ export function Hardware() {
       </section>
       {makers.length > 0 && (
         <p class="small faint">
-          {makers.map((v) => MAKER[v]).join(", ")} and their logos are trademarks of their owners. MachLume Studio shows a maker's logo only to identify hardware it detected on this
-          PC; it is not affiliated with or endorsed by them.
+          {makers.map((v) => TRADEMARKS[v]).join(" ")} MachLume Studio shows these names and logos only to identify the hardware it detected on this PC; it is not affiliated
+          with or endorsed by {makers.length === 1 ? MAKER[makers[0]!] : "their owners"}.
         </p>
       )}
     </>

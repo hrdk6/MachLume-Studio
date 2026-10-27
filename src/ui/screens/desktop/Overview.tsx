@@ -1,6 +1,8 @@
+import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { SavedSession } from "../../../desktop/calibration";
 import { native, type HardwareInfo, type OllamaStatus } from "../../../desktop/native";
+import { gpuIdentity, npuIdentity, prettyName } from "../../../desktop/vendors";
 import { experiments, personalBests, type Best } from "../../../desktop/records";
 import { isStale, latest, metricIndex, useTelemetry } from "../../../desktop/telemetry";
 import { MIN_RUNS_FOR_CALIBRATION } from "../../../model/calibrate";
@@ -10,9 +12,10 @@ import { bytes, rate, sig, watts } from "../../format";
 import { href } from "../../router";
 import { Notice } from "../../components/bits";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
+import { HardwareMark } from "../../icons/VendorLogo";
 import { Particles } from "../../components/Particles";
 import { DISK_FULL, heat, NET_FULL, POWER_SPAN, share, throughput, withinRange } from "../../particles/load";
-import { CpuMark, GpuMark, gpuLuids, metricById, metricsIn, NpuMark, npuLuids, rangeOf, Spark, Tile } from "./common";
+import { CpuMark, GpuMark, gpuLuids, metricById, metricsIn, NpuMark, npuLuids, PartName, rangeOf, Spark, Tile } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 interface Step {
@@ -174,6 +177,37 @@ function GetStarted(props: { steps: Step[]; next: Step | undefined }) {
   );
 }
 
+/** "A, B and C": parts named in running text. */
+function listed(parts: JSX.Element[]): (JSX.Element | string)[] {
+  return parts.flatMap((p, i) => (i === 0 ? [p] : [i === parts.length - 1 ? " and " : ", ", p]));
+}
+
+/** What this PC is, in one sentence: each part discovery found, with its maker's mark beside its name. */
+function ThisPc(props: { hw: HardwareInfo }) {
+  const { hw } = props;
+  const gpus = hw.gpus.filter((g) => !g.software);
+  // Only devices identified as NPUs: another compute accelerator is not named as one.
+  const npus = hw.npus.filter((n) => n.kind === "npu");
+  return (
+    <>
+      <PartName mark={<CpuMark hw={hw} size={18} />} name={prettyName(hw.cpu.brand) || "An unnamed processor"} />
+      {gpus.length > 0 && (
+        <>
+          {" with "}
+          {listed(gpus.map((g) => <PartName mark={<HardwareMark kind="gpu" id={gpuIdentity(g)} size={18} />} name={prettyName(g.name) || "an unnamed graphics adapter"} />))}
+        </>
+      )}
+      {npus.length > 0 && (
+        <>
+          {", "}
+          {listed(npus.map((n) => <PartName mark={<HardwareMark kind="npu" id={npuIdentity(n)} size={18} />} name={`${prettyName(n.name)}${/\bnpu\b/i.test(n.name) ? "" : " NPU"}`} />))}
+        </>
+      )}
+      , {bytes(hw.memory.totalBytes)} of RAM, {hw.os}.
+    </>
+  );
+}
+
 /** The desktop app's home: what this PC is doing right now, from live measurements only. */
 export function Overview() {
   const t = useTelemetry();
@@ -198,15 +232,7 @@ export function Overview() {
     <>
       <div class="page-head">
         <h1>This PC, live</h1>
-        <p>
-          {hw ? (
-            <>
-              {hw.cpu.brand} with {hw.gpus.filter((g) => !g.software).map((g) => g.name).join(" and ")}, {bytes(hw.memory.totalBytes)} of RAM, {hw.os}.
-            </>
-          ) : (
-            "Reading the hardware…"
-          )}
-        </p>
+        <p>{hw ? <ThisPc hw={hw} /> : "Reading the hardware…"}</p>
       </div>
       {t.error && (
         <Notice kind="bad" title="Telemetry is not running">
@@ -267,7 +293,7 @@ export function Overview() {
           const util = metricById(catalog, `gpu.${luid}.util`);
           return (
             <Tile
-              label={util?.label.replace(" busiest engine", "") ?? "GPU"}
+              label={prettyName(util?.label.replace(" busiest engine", "")) || "GPU"}
               value={latest(t, `gpu.${luid}.util`)}
               unit="%"
               sub={
@@ -290,7 +316,7 @@ export function Overview() {
           const shared = latest(t, `npu.${luid}.mem.shared`);
           return (
             <Tile
-              label={`${util?.label.replace(/ busy$/, "") ?? "NPU"} (NPU)`}
+              label={`${prettyName(util?.label.replace(/ busy$/, "")) || "NPU"} (NPU)`}
               value={latest(t, `npu.${luid}.util`)}
               unit="%"
               sub={

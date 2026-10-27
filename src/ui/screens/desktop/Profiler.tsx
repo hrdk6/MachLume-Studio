@@ -105,7 +105,7 @@ function RunCharts(props: { r: ProfileResult; hw: HardwareInfo | null }) {
   return (
     <div class="charts-grid">
       <TimeSeries title="CPU utilisation" icon={<CpuMark hw={hw} size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
-      <TimeSeries title="CPU clock" icon={<CpuMark hw={hw} size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.freq"], ["Effective"])} />
+      <TimeSeries title="CPU clock" icon={<Glyph name="cpu" size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.freq"], ["Effective"])} />
       <TimeSeries title="Processor power" icon={<Glyph name="power" size={ICON} />} unit="W" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])} />
       <TimeSeries title="Memory" icon={<Glyph name="memory" size={ICON} />} unit="GB available" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["mem.available"], ["Available"])} />
       <TimeSeries title="Disk read" icon={<Glyph name="storage" size={ICON} />} unit="MB/s" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["disk.read"], ["Read"])} />

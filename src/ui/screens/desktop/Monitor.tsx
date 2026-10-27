@@ -1,13 +1,17 @@
 import { useState } from "preact/hooks";
 import { native } from "../../../desktop/native";
 import { isStale, metricIndex, refreshCatalog, seriesOf, useTelemetry } from "../../../desktop/telemetry";
+import { prettyName } from "../../../desktop/vendors";
 import { sig } from "../../format";
 import { Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
 import { CpuMark, GpuMark, gpuLuids, metricById, metricsIn, NpuMark, npuLuids, TRACE } from "./common";
 
-/** Chart icons sit in the caption, at its text size. */
+/**
+ * Chart icons sit in the caption, at its text size. A device's logo marks its first chart; its other
+ * charts carry the part's glyph and its name, so a logo is not repeated down the page.
+ */
 const ICON = 16;
 
 const WINDOWS = [
@@ -40,6 +44,10 @@ export function Monitor() {
   const avg = cost.length ? cost.reduce((a, b) => a + b, 0) / cost.length : 0;
   const interval = catalog?.intervalMs ?? 500;
   const zones = metricsIn(catalog, "thermal").filter((m) => m.id.endsWith(".temp"));
+  const gpus = gpuLuids(catalog);
+  const gpuName = (luid: string) => prettyName(metricById(catalog, `gpu.${luid}.util`)?.label.replace(" busiest engine", "")) || "GPU";
+  // With one GPU "GPU" says which; with several, each chart names its GPU.
+  const gpuTitle = (luid: string) => (gpus.length > 1 ? gpuName(luid) : "GPU");
 
   return (
     <>
@@ -84,7 +92,7 @@ export function Monitor() {
 
       <div class="charts-grid">
         <TimeSeries title="CPU utilisation" icon={<CpuMark hw={hw} size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["cpu.util"])} />
-        <TimeSeries title="CPU clock (average over cores)" icon={<CpuMark hw={hw} size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} series={series(["cpu.freq"], ["Effective frequency"])} />
+        <TimeSeries title="CPU clock (average over cores)" icon={<Glyph name="cpu" size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} series={series(["cpu.freq"], ["Effective frequency"])} />
         <TimeSeries
           title="Power (RAPL through Windows)"
           icon={<Glyph name="power" size={ICON} />}
@@ -96,11 +104,11 @@ export function Monitor() {
         />
         <TimeSeries title="Memory in use" icon={<Glyph name="memory" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["mem.used_pct"])} />
         <TimeSeries title="Hard page faults (memory pressure)" icon={<Glyph name="memory" size={ICON} />} unit="pages/s" endMs={end} windowMs={windowMs} series={series(["mem.hard_faults"], ["Hard faults"])} />
-        {gpuLuids(catalog).map((luid) => {
+        {gpus.map((luid) => {
           const engines = metricsIn(catalog, "gpu").filter((m) => m.id.startsWith(`gpu.${luid}.`) && !m.id.endsWith(".util"));
           return (
             <TimeSeries
-              title={`${metricById(catalog, `gpu.${luid}.util`)?.label.replace(" busiest engine", "") ?? "GPU"} engines`}
+              title={`${gpuName(luid)} engines`}
               icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
               unit="%"
               yMax={100}
@@ -113,34 +121,34 @@ export function Monitor() {
             />
           );
         })}
-        {gpuLuids(catalog)
+        {gpus
           .filter((luid) => metricById(catalog, `gpu.${luid}.clock`))
           .map((luid) => (
             <TimeSeries
-              title={`${metricById(catalog, `gpu.${luid}.clock`)!.label.replace(/ clock$/, "")} clock (Intel driver)`}
-              icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
+              title={`${gpuTitle(luid)} clock (Intel driver)`}
+              icon={<Glyph name="gpu" size={ICON} />}
               unit="MHz"
               endMs={end}
               windowMs={windowMs}
               series={series([`gpu.${luid}.clock`], ["Frequency"])}
             />
           ))}
-        {gpuLuids(catalog)
+        {gpus
           .filter((luid) => metricById(catalog, `gpu.${luid}.power`))
           .map((luid) => (
             <TimeSeries
-              title="GPU power (Intel driver)"
-              icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
+              title={`${gpuTitle(luid)} power (Intel driver)`}
+              icon={<Glyph name="gpu" size={ICON} />}
               unit="W"
               endMs={end}
               windowMs={windowMs}
               series={series([`gpu.${luid}.power`, "power.igpu"], ["Driver energy counter", "RAPL integrated GPU"])}
             />
           ))}
-        {gpuLuids(catalog).map((luid) => (
+        {gpus.map((luid) => (
           <TimeSeries
-            title="GPU memory in use"
-            icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
+            title={`${gpuTitle(luid)} memory in use`}
+            icon={<Glyph name="gpu" size={ICON} />}
             unit="GB"
             endMs={end}
             windowMs={windowMs}
@@ -148,7 +156,8 @@ export function Monitor() {
           />
         ))}
         {npuLuids(catalog).map((luid) => {
-          const name = metricById(catalog, `npu.${luid}.util`)!.label.replace(/ busy$/, "");
+          const label = metricById(catalog, `npu.${luid}.util`)!.label.replace(/ busy$/, "");
+          const name = prettyName(label);
           const engines = metricsIn(catalog, "npu").filter((m) => m.id.startsWith(`npu.${luid}.`) && !m.id.endsWith(".util") && !m.id.endsWith(".clock"));
           return (
             <>
@@ -159,17 +168,17 @@ export function Monitor() {
                 yMax={100}
                 endMs={end}
                 windowMs={windowMs}
-                series={engines.length ? series(engines.map((m) => m.id), engines.map((m) => m.label.replace(`${name} `, ""))) : series([`npu.${luid}.util`], ["Engine running time"])}
+                series={engines.length ? series(engines.map((m) => m.id), engines.map((m) => m.label.replace(`${label} `, ""))) : series([`npu.${luid}.util`], ["Engine running time"])}
               />
               <TimeSeries
                 title={`${name} (NPU) memory in use`}
-                icon={<NpuMark hw={hw} luid={luid} size={ICON} />}
+                icon={<Glyph name="npu" size={ICON} />}
                 unit="GB"
                 endMs={end}
                 windowMs={windowMs}
                 series={series([`npu.${luid}.mem.shared`, `npu.${luid}.mem.dedicated`], ["Shared (system RAM)", "Dedicated"])}
               />
-              {metricById(catalog, `npu.${luid}.clock`) && <TimeSeries title={`${name} (NPU) clock`} icon={<NpuMark hw={hw} luid={luid} size={ICON} />} unit="MHz" endMs={end} windowMs={windowMs} series={series([`npu.${luid}.clock`], ["Frequency"])} />}
+              {metricById(catalog, `npu.${luid}.clock`) && <TimeSeries title={`${name} (NPU) clock`} icon={<Glyph name="npu" size={ICON} />} unit="MHz" endMs={end} windowMs={windowMs} series={series([`npu.${luid}.clock`], ["Frequency"])} />}
             </>
           );
         })}

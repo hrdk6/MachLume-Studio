@@ -1664,13 +1664,48 @@ details.why .src {
   vector-effect: non-scaling-stroke;
 }
 /* ---------- icons ---------- */
-/* One icon set (Glyph: 20-unit grid, 1.6 stroke, square caps) and the makers' logos in one colour,
-   sized by eye to carry the same weight. Icons take the colour of the text they label, a step
-   quieter than the readings. */
+/* One icon set (Glyph: 20-unit grid, 1.6 stroke, square caps), in the colour of the text it labels,
+   a step quieter than the readings. The makers' logos are the one exception to colour meaning
+   something: they keep their owners' colours, small and only beside the name of the part they
+   identify, sized by eye to carry the same weight as a glyph. */
 .glyph,
 .logo {
   display: block;
   flex: none;
+}
+/* Each logo holds its owner's version for white surfaces and for black ones; one is shown. Charts
+   are black displays in both themes, so they always show the black-surface version. */
+.logo .face {
+  display: block;
+  overflow: hidden;
+}
+.logo .face img {
+  display: block;
+  max-width: none;
+}
+.logo .on-dark,
+:root[data-theme="dark"] .logo .on-light,
+.screen .logo .on-light {
+  display: none;
+}
+:root[data-theme="dark"] .logo .on-dark,
+.screen .logo .on-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo .on-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .logo .on-dark {
+    display: block;
+  }
+}
+/* A one-colour logo in its owner's black or white version. */
+.logo img[data-tone="black"] {
+  filter: brightness(0);
+}
+.logo img[data-tone="white"] {
+  filter: brightness(0) invert(1);
 }
 .mark {
   display: inline-flex;
@@ -1704,6 +1739,17 @@ p.group-name {
 }
 .group-name .glyph {
   color: var(--ink-2);
+}
+/* A part named in running text: its mark sits on the text's baseline area, glued to the first word
+   so a line never ends on a lone logo. */
+.part-lead {
+  white-space: nowrap;
+}
+.part .mark {
+  display: inline-flex;
+  margin-right: 0.4em;
+  vertical-align: middle;
+  color: var(--ink);
 }
 
 /* ---------- activity particles ---------- */
@@ -2531,6 +2577,8 @@ p.group-name {
   font-stretch: 104%;
 }
 .hw-brand .mark {
+  min-width: 24px;
+  height: 24px;
   color: var(--ink);
 }
 .tile.hw-now {
@@ -2539,14 +2587,21 @@ p.group-name {
 .hw-tiles {
   margin: 4px 0 14px;
 }
-.hw-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
+/* A table's column of marks: as wide as its widest logo, each mark level with its row's first line. */
+td.mark-cell {
+  width: 1px;
+  padding-right: 12px;
+  vertical-align: top;
 }
-.hw-name .mark {
+td.mark-cell + th {
+  padding-left: 0;
+  text-align: left;
+}
+td.mark-cell .mark {
+  justify-content: flex-start;
   min-width: 18px;
   height: 18px;
+  margin-top: 1px;
 }
 
 /* ---------- NPU ---------- */

@@ -1,78 +1,69 @@
 /**
- * The makers' own logos, bundled with the app (src/ui/icons/vendor, unchanged copies from Simple
- * Icons 16.35.0; sources, licence and each maker's usage rules in docs/VENDOR_LOGOS.md). They are
- * drawn in one colour, the surrounding text colour: in this app colour carries meaning (blue is a
- * measurement), so brand colours would read as data. A logo is shown only for a vendor that
- * hardware discovery identified (desktop/vendors.ts); anything else gets the generic glyph.
+ * The makers' logos, in their owners' colours (ui/icons/logos.ts says which artwork stands for which
+ * hardware; docs/VENDOR_LOGOS.md where it came from). Colour carries meaning everywhere else in this
+ * app, so logos stay small and sit only beside the name of the part they identify, never on a
+ * reading. Each logo is drawn from the owner's file as an image, so its own styles cannot leak into
+ * the page, in the owner's version for the surface it sits on: both versions are in the page and
+ * the stylesheet shows one (charts are black in both themes, so they always get the dark one).
  */
-import type { Identity, Vendor } from "../../desktop/vendors";
+import { useState } from "preact/hooks";
+import type { Identity } from "../../desktop/vendors";
 import { MAKER } from "../../desktop/vendors";
 import { Glyph } from "./Glyph";
-import amd from "./vendor/amd.svg?raw";
-import intel from "./vendor/intel.svg?raw";
-import nvidia from "./vendor/nvidia.svg?raw";
-import qualcomm from "./vendor/qualcomm.svg?raw";
+import { logoFor, logoSize, type Face, type Logo } from "./logos";
 
-interface LogoArt {
-  d: string;
-  /** The drawing's own bounds inside Simple Icons' 24 × 24 box (measured with getBBox), so no padding shrinks it. */
-  box: [number, number, number, number];
-  /**
-   * Height as a share of the mark size. Set by eye so a wide wordmark and a compact symbol carry
-   * about the same weight next to a 20-unit glyph: wordmarks sit at about cap height, symbols taller.
-   */
-  height: number;
-}
+const px = (v: number) => `${+v.toFixed(2)}px`;
 
-const pathOf = (svg: string): string => /<path d="([^"]+)"/.exec(svg)?.[1] ?? "";
-
-/** Deleting a vendor's entry (and its file) removes its logo everywhere: its parts fall back to the glyph. */
-export const LOGOS: Partial<Record<Vendor, LogoArt>> = {
-  intel: { d: pathOf(intel), box: [0, 7.345, 24, 9.311], height: 0.6 },
-  amd: { d: pathOf(amd), box: [0, 9.137, 24, 5.726], height: 0.52 },
-  nvidia: { d: pathOf(nvidia), box: [0, 4.063, 24, 15.874], height: 0.74 },
-  qualcomm: { d: pathOf(qualcomm), box: [1.5761, 0, 20.8478, 24], height: 0.84 },
-};
-
-/** Width and height of a vendor's logo for a mark of the given size, in CSS pixels; null without a logo. */
-export function logoSize(vendor: Vendor, size: number): { width: number; height: number } | null {
-  const a = LOGOS[vendor];
-  if (!a?.d) return null;
-  const height = size * a.height;
-  return { width: (height * a.box[2]) / a.box[3], height };
-}
-
-/** A maker's logo. With `label` it is announced as the maker's name; otherwise it is decorative. */
-export function VendorLogo(props: { vendor: Vendor; size?: number; label?: boolean }) {
-  const a = LOGOS[props.vendor];
-  const dims = logoSize(props.vendor, props.size ?? 20);
-  if (!a || !dims) return null;
-  const { width, height } = dims;
+/** One version of a logo, cropped to its drawing and scaled to `height` without distortion. */
+function Version(props: { face: Face; surface: "light" | "dark"; height: number; alt: string; onError: () => void }) {
+  const { drawing, tone } = props.face;
+  const k = props.height / drawing.box[3];
   return (
-    <svg
-      class="logo"
-      data-vendor={props.vendor}
-      width={+width.toFixed(2)}
-      height={+height.toFixed(2)}
-      viewBox={a.box.join(" ")}
-      role={props.label ? "img" : undefined}
-      aria-label={props.label ? MAKER[props.vendor] : undefined}
-      aria-hidden={props.label ? undefined : "true"}
-    >
-      <path d={a.d} fill="currentColor" />
-    </svg>
+    <span class={`face on-${props.surface}`} style={{ width: px(drawing.box[2] * k), height: px(props.height) }}>
+      <img
+        src={drawing.src}
+        alt={props.alt}
+        data-tone={tone}
+        style={{ width: px(drawing.view[0] * k), height: px(drawing.view[1] * k), margin: `${px(-drawing.box[1] * k)} 0 0 ${px(-drawing.box[0] * k)}` }}
+        decoding="async"
+        draggable={false}
+        onError={props.onError}
+      />
+    </span>
+  );
+}
+
+/** A logo for a mark of the given size. With `label` it is announced by name; otherwise it is decorative. */
+export function VendorLogo(props: { logo: Logo; size?: number; label?: boolean; onError?: () => void }) {
+  const { height } = logoSize(props.logo, props.size ?? 20);
+  const alt = props.label ? props.logo.name : "";
+  const onError = props.onError ?? (() => {});
+  return (
+    <span class="logo" data-vendor={props.logo.vendor}>
+      <Version face={props.logo.light} surface="light" height={height} alt={alt} onError={onError} />
+      <Version face={props.logo.dark} surface="dark" height={height} alt={alt} onError={onError} />
+    </span>
   );
 }
 
 /**
- * The mark for a CPU, GPU or NPU: its maker's logo when discovery identified the maker, otherwise
- * the generic glyph for that kind of part. Never breaks on missing data: no identity is the glyph.
+ * The mark for a CPU, GPU or NPU: its product family's artwork when discovery's name for it says
+ * the family and the family has artwork, else its maker's logo, else the generic glyph for that kind
+ * of part. Never breaks on missing data: no identity, no artwork, or a file that fails to load all
+ * end in the glyph.
  */
 export function HardwareMark(props: { kind: "cpu" | "gpu" | "npu"; id: Identity | null | undefined; size?: number; label?: boolean }) {
-  const vendor = props.id?.vendor ?? null;
+  const found = logoFor(props.id);
+  const [failed, setFailed] = useState<string | null>(null);
+  const shown = found && failed !== found.key ? found : null;
+  const maker = props.id?.vendor ? MAKER[props.id.vendor] : undefined;
   return (
-    <span class="mark" title={vendor ? MAKER[vendor] : undefined}>
-      {vendor && LOGOS[vendor]?.d ? <VendorLogo vendor={vendor} size={props.size} label={props.label} /> : <Glyph name={props.kind} size={props.size} />}
+    <span class="mark" title={shown?.logo.name ?? maker} data-level={shown?.level ?? "generic"} data-logo={shown?.key}>
+      {shown ? (
+        <VendorLogo logo={shown.logo} size={props.size} label={props.label} onError={() => setFailed(shown.key)} />
+      ) : (
+        <Glyph name={props.kind} size={props.size} title={props.label ? maker : undefined} />
+      )}
     </span>
   );
 }

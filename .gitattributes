@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.png binary
 *.woff2 binary
+# The makers' logo files are kept byte for byte as published (hashes in SOURCES.json).
+src/ui/icons/vendor/*.svg -text

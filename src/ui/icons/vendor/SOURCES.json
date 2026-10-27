@@ -1,0 +1,70 @@
+{
+  "about": "Where every bundled logo file came from. Each file is an unchanged copy of the one downloaded from `copy`, byte for byte (sha256 below, checked by test/unit/vendor-logos.test.ts). `origin` is the maker's own publication of that artwork. The rules for adding a logo, and each maker's terms, are in docs/VENDOR_LOGOS.md. Every mark here is a trademark of its owner; no licence below grants trademark rights.",
+  "retrieved": "2026-10-27",
+  "files": {
+    "intel-on-light.svg": {
+      "mark": "Intel logo: Intel Blue (#0068B5) letters, Energy Blue (#04C7FD) dot",
+      "owner": "Intel Corporation",
+      "origin": "https://www.intel.com/content/www/us/en/newsroom/resources/press-kits-intel-overview.html",
+      "copy": "https://commons.wikimedia.org/wiki/File:Intel_logo_2023.svg",
+      "copyright": "Public domain in the United States as a simple text logo (Wikimedia Commons: PD-textlogo); trademarked",
+      "sha256": "1986c2a2d4b3991fc58bce96d18e75e170c59c15a1330c1289db66a7df4e5379"
+    },
+    "intel-on-dark.svg": {
+      "mark": "Intel logo in Energy Blue (#00C7FD), the version intel.com shows on its own dark header",
+      "owner": "Intel Corporation",
+      "origin": "https://www.intel.com/content/www/us/en/homepage.html",
+      "copy": "https://commons.wikimedia.org/wiki/File:Intel_logo_(2020,_light_blue).svg",
+      "copyright": "Public domain in the United States as a simple text logo (Wikimedia Commons: PD-textlogo); trademarked",
+      "sha256": "b2881b29627dc420e8ec7cc5f4b800f342744214c8dacbcc63c29f455326ab26"
+    },
+    "intel-arc.svg": {
+      "mark": "Intel Arc logo (intel. ARC lockup), black",
+      "owner": "Intel Corporation",
+      "origin": "https://xehpg.intel.com/",
+      "copy": "https://commons.wikimedia.org/wiki/File:Intel_Arc_logo_(black).svg",
+      "copyright": "Public domain in the United States as a simple text logo (Wikimedia Commons: PD-textlogo); trademarked",
+      "sha256": "709d6f7a1653db25f8937b6f22da92c907f2a35ebf5dcb06d8cbd05df1327fa2"
+    },
+    "nvidia-on-dark.svg": {
+      "mark": "NVIDIA logo: green (#76B900) eye, white wordmark",
+      "owner": "NVIDIA Corporation",
+      "origin": "NVIDIA's own open-source repository NVIDIA/bionemo-framework (now NVIDIA-BioNeMo/bionemo-recipes), docs/docs/assets/images/logo-white.svg",
+      "copy": "https://raw.githubusercontent.com/NVIDIA/bionemo-framework/main/docs/docs/assets/images/logo-white.svg",
+      "copyright": "Apache License 2.0, the repository's licence (its section 6 grants no trademark rights); trademarked",
+      "sha256": "a21940b345eaf72edd680c5f250a10980c654dfbfb21c6c049d6dbca899bd323"
+    },
+    "nvidia-on-light.svg": {
+      "mark": "NVIDIA logo: green (#76B900) eye, black wordmark",
+      "owner": "NVIDIA Corporation",
+      "origin": "nvidia-on-dark.svg with the wordmark in black, NVIDIA's standard version for light backgrounds; same drawing (every path identical, checked)",
+      "copy": "https://commons.wikimedia.org/wiki/File:NVIDIA_logo.svg",
+      "copyright": "Apache License 2.0, as nvidia-on-dark.svg; trademarked",
+      "sha256": "bb0f6d477d9acbc982070ac20332cd774015062ebd049c0814f7371c63d12a81"
+    },
+    "geforce.svg": {
+      "mark": "NVIDIA GeForce badge (2022)",
+      "owner": "NVIDIA Corporation",
+      "origin": "NVIDIA artwork (an Adobe Illustrator export, layer \"Badges\"); Wikimedia Commons credits NVIDIA but records no source URL",
+      "copy": "https://commons.wikimedia.org/wiki/File:GeForce_(2022).svg",
+      "copyright": "Public domain in the United States as a simple logo (Wikimedia Commons: PD-textlogo); trademarked",
+      "sha256": "332aa58f32fd4553d93f3dfd6d92476dbda9bc68257f18f92a1b90c5ede570e0"
+    },
+    "amd.svg": {
+      "mark": "AMD logo with the AMD Arrow, white",
+      "owner": "Advanced Micro Devices, Inc.",
+      "origin": "https://www.amd.com/content/dam/code/images/header/amd-header-logo.svg",
+      "copy": "https://www.amd.com/content/dam/code/images/header/amd-header-logo.svg",
+      "copyright": "Not stated by AMD; Wikimedia Commons treats the same logo as public domain in the United States (File:AMD_Logo.svg, PD-textlogo); trademarked",
+      "sha256": "637d36ef706c905033ec2de7023b78918bfd2c4e740ad108e2c34461fa17b820"
+    },
+    "qualcomm.svg": {
+      "mark": "Qualcomm logo in Qualcomm Blue (#3253DC)",
+      "owner": "Qualcomm Incorporated",
+      "origin": "https://www.qualcomm.com/media/documents/files/4g-5g-summit-keynote-cristiano-amon.pdf",
+      "copy": "https://commons.wikimedia.org/wiki/File:Qualcomm-Logo.svg",
+      "copyright": "Public domain in the United States as a simple text logo (Wikimedia Commons: PD-textlogo); trademarked",
+      "sha256": "4a3cbd87151061556d69331fcd8a254e0f7f833a695235accdedc20861e4a0f2"
+    }
+  }
+}

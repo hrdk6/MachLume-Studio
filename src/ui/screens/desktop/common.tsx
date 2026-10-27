@@ -101,9 +101,26 @@ export function Tile(props: {
   );
 }
 
+/** Marks at the head of a part's section (Hardware): the maker's logo or the part's glyph, a little larger than in lists. */
+export const BRAND = 24;
+
 /** The processor's mark: its maker's logo when CPUID or the brand string names one. */
 export function CpuMark(props: { hw: HardwareInfo | null; size?: number; label?: boolean }) {
   return <HardwareMark kind="cpu" id={props.hw ? cpuIdentity(props.hw.cpu) : null} size={props.size} label={props.label} />;
+}
+
+/** A part named in running text, its mark before the name and glued to its first word. */
+export function PartName(props: { mark: ComponentChildren; name: string }) {
+  const [first, ...rest] = props.name.split(" ");
+  return (
+    <span class="part">
+      <span class="part-lead">
+        {props.mark}
+        {first}
+      </span>
+      {rest.length > 0 && ` ${rest.join(" ")}`}
+    </span>
+  );
 }
 
 /** A graphics adapter's mark, found by the LUID in its metric ids. */

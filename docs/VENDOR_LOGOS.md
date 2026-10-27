@@ -1,51 +1,136 @@
 # Vendor logos
 
-The desktop app shows a hardware maker's logo next to a CPU, GPU or NPU when hardware discovery
-identifies the maker. This file records where each logo came from, how the app uses it, and what
-each maker says about third-party use. **Read the last section before a public release.**
+The desktop app marks each CPU, GPU and NPU with its maker's logo when hardware discovery identifies
+the maker, and with its product family's logo when the device's name says the family and the family
+has one. This file records what each part shows and when, where every logo file came from, how the
+app draws it, what was left out and why, and what each maker says about third-party use. **Read the
+last section before a public release.**
+
+## What each part shows
+
+Two files decide it:
+
+- [`src/desktop/vendors.ts`](../src/desktop/vendors.ts) reads each part's identity from discovery:
+  - its **maker**: CPUID's vendor string for the processor (its name, as Windows reports it, when
+    CPUID has none), the PCI or ACPI vendor ID for each GPU and NPU;
+  - then its **product family**, from the device's own name, and only among that maker's families.
+- [`src/ui/icons/logos.ts`](../src/ui/icons/logos.ts) maps the identity to artwork: the family's own
+  logo if it has one, otherwise the maker's logo, otherwise none, and the UI draws the generic CPU,
+  GPU or NPU glyph.
+
+| Discovery finds | Example name | Shows |
+|---|---|---|
+| An Intel processor | Intel(R) Core(TM) Ultra 5 225H | Intel logo; "Core™ Ultra" in text |
+| An AMD processor | AMD Ryzen 9 7950X 16-Core Processor | AMD logo; "Ryzen™" in text |
+| A Qualcomm processor | Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Oryon(TM) CPU | Qualcomm logo; "Snapdragon®" in text |
+| An Intel Arc GPU | Intel(R) Arc(TM) 130T GPU (8GB) | **Intel Arc logo** |
+| Another Intel GPU | Intel(R) Iris(R) Xe Graphics | Intel logo; "Iris® Xe" in text |
+| An NVIDIA GeForce GPU | NVIDIA GeForce RTX 4080 | **GeForce badge** |
+| Another NVIDIA GPU | NVIDIA RTX A2000 8GB Laptop GPU | NVIDIA logo; "RTX™" in text |
+| An AMD GPU | AMD Radeon RX 7800 XT | AMD logo; "Radeon™" in text |
+| A Qualcomm GPU | Qualcomm(R) Adreno(TM) X1-85 GPU | Qualcomm logo; "Adreno™" in text |
+| An Intel NPU | Intel(R) AI Boost | Intel logo; "AI Boost" in text |
+| An AMD NPU | NPU Compute Accelerator Device | AMD logo; "Ryzen™ AI NPU" in text |
+| A Qualcomm NPU | … Qualcomm(R) Hexagon(TM) NPU | Qualcomm logo; "Hexagon™ NPU" in text |
+| An unknown vendor ID, the software renderer, or CPUID and the name disagreeing | | the generic glyph |
+
+In every case:
+
+- **Each part is identified on its own.** A GPU's maker is never taken from the processor's.
+- **Nothing is guessed.** A family is read only once the maker is known, and only from that maker's
+  own families; a family's artwork is only ever its own maker's (checked again when the logo is
+  chosen). Nothing is inferred from model numbers or device IDs.
+- **Nothing breaks.** A family without artwork shows its maker's logo; a maker without one, a file
+  that fails to load, or missing data show the glyph.
+
+Where they appear:
+
+- **Overview:** the sentence naming the PC's parts (including an NPU when one is identified), and the
+  live tiles.
+- **Hardware:** the CPU and NPU section headers (a little larger), the GPU tiles, and the adapter
+  table, where the logos have a column of their own so the names line up.
+- **Live monitor and AI profiler:** the caption of each device's first chart. Its other charts carry
+  the part's glyph and name, so a logo is not repeated down the page.
+- Memory, storage, power, network and temperatures keep the generic glyphs.
 
 ## What is bundled
 
-Four files in [`src/ui/icons/vendor/`](../src/ui/icons/vendor). Each is an unchanged copy from
-[Simple Icons](https://simpleicons.org) **16.35.0** (npm package `simple-icons`, downloaded
-2026-10-25):
+Eight files in [`src/ui/icons/vendor/`](../src/ui/icons/vendor). Each is an unchanged copy of the file
+downloaded on 2026-10-27. [`SOURCES.json`](../src/ui/icons/vendor/SOURCES.json) beside them records,
+for each file, the maker's own publication of the artwork, where the copy came from, its copyright
+status and its SHA-256. `test/unit/vendor-logos.test.ts` fails if a file changes, or appears without
+a record; `.gitattributes` stops Git rewriting their line endings.
 
-| File | Mark | Simple Icons' recorded source | SHA-256 |
-|---|---|---|---|
-| `intel.svg` | Intel wordmark | [Intel press kit](https://www.intel.com/content/www/us/en/newsroom/resources/press-kits-intel-overview.html) | `25d0d4387af0999eb5dc79b165ecfd7b972ff43047406da533f3207ac92c0a57` |
-| `amd.svg` | AMD wordmark with arrow | [amd.com](https://www.amd.com) | `c4c2f985dc1427aa7a54e3f80ef5ca35dba911bbed184a0dc6def148c1dfa420` |
-| `nvidia.svg` | NVIDIA eye mark (symbol only, no wordmark) | [nvidia.com](https://www.nvidia.com/en-us) | `b0e4cfc12712c840d4d630c9a717200fbd09aeeadbd3faeac13bda2e2ed050b0` |
-| `qualcomm.svg` | Qualcomm "Q" mark | [qualcomm.com](https://www.qualcomm.com) | `9c061b0000cfdf73bf32964c36976b041509816f991fb9385b2b6f4cca6088e5` |
+| File | Mark | Used for | Artwork published by | Copyright status |
+|---|---|---|---|---|
+| `intel-on-light.svg` | Intel logo, Intel Blue | Intel parts, on white | Intel press kit | Public domain in the US (simple text logo) |
+| `intel-on-dark.svg` | Intel logo, Energy Blue | Intel parts, on black | intel.com's home page | Public domain in the US |
+| `intel-arc.svg` | Intel Arc lockup | Intel Arc GPUs | xehpg.intel.com | Public domain in the US |
+| `nvidia-on-dark.svg` | NVIDIA logo, white wordmark | NVIDIA parts, on black | NVIDIA's own GitHub repository | Apache License 2.0 |
+| `nvidia-on-light.svg` | NVIDIA logo, black wordmark | NVIDIA parts, on white | The same drawing (paths identical), wordmark in black | Apache License 2.0 |
+| `geforce.svg` | GeForce badge (2022) | GeForce GPUs | NVIDIA (credited on Commons, no URL recorded) | Public domain in the US |
+| `amd.svg` | AMD logo | AMD parts | amd.com's site header | Not stated by AMD; Commons treats it as public domain in the US |
+| `qualcomm.svg` | Qualcomm logo, Qualcomm Blue | Qualcomm parts | A Qualcomm keynote PDF | Public domain in the US |
 
-Simple Icons is released under CC0 1.0, and lists no separate licence for these four icons. CC0
-covers copyright only: **the marks remain trademarks of their owners**, and Simple Icons'
-disclaimer asks users to get the right permissions themselves. None of the four entries links
-brand guidelines, so the makers' own pages are summarised below.
+Six of the copies come from Wikimedia Commons, which hosts only files it considers free to reuse and
+records where each came from: intel.com refuses scripted downloads, and Commons keeps the provenance
+and licence review of each file. "Public domain in the US" is Commons' finding that the logo is too
+simple to be protected by copyright there (PD-textlogo); other countries may differ. The NVIDIA files
+are NVIDIA's own, published under Apache 2.0, whose section 6 grants no trademark rights. **Every
+mark remains a trademark of its owner; no copyright status above changes that.**
 
-The drawings are not edited. The app reads each file's path and crops the view box to the
-drawing's measured bounds (`getBBox`, recorded in `LOGOS` in
-[`src/ui/icons/VendorLogo.tsx`](../src/ui/icons/VendorLogo.tsx)), so padding does not shrink it.
+## How the app draws them
 
-## How the app uses them
+- **In the owners' colours, in each owner's version for the surface.** Intel Blue on white and Energy
+  Blue on black (the version intel.com uses on its own dark header); NVIDIA's green eye with a black
+  wordmark on white and a white one on black; AMD's logo and the Intel Arc lockup in black on white
+  and white on black; Qualcomm Blue on white and white on black (Qualcomm Blue is too dark to read on
+  black). A one-colour version is the same file through a CSS filter that turns every colour black
+  or white: the makers' own one-colour version, not a new colour.
+- **Charts are black displays in both themes**, so logos in chart captions always use the version
+  for black.
+- **As images** (`<img>`), so a file's own styles never reach the page; cropped to the drawing's
+  measured bounds (`getBBox`, recorded in `logos.ts`) and scaled without distortion; sized by eye so
+  wordmarks, lockups and badges carry about the same weight as the 20-unit glyphs.
+- **Offline:** bundled with the app, nothing is requested to draw a logo. Small files are inlined in
+  the bundle; the GeForce badge is a file beside it.
+- **Small, and only beside a name.** Elsewhere in this app colour carries meaning (blue is a
+  measurement, teal memory-bound, amber compute-bound), so logos sit only next to the name of the
+  part they identify, never on a reading or a chart trace.
+- **Never** as MachLume Studio's own branding, never combined with other marks. The Hardware screen
+  ends with each maker's own trademark notice, for the makers whose parts it shows.
 
-- **Only for detected hardware.** [`src/desktop/vendors.ts`](../src/desktop/vendors.ts) identifies
-  each part independently:
-  - the CPU from CPUID's vendor string, or from its name when CPUID has none;
-  - each GPU from its PCI vendor ID;
-  - each NPU from its PCI or ACPI vendor ID.
+## What is not bundled, and why
 
-  An unknown vendor, a software renderer, or sources that disagree all get a generic icon, never a
-  guessed logo. Product lines ("Core™ Ultra", "GeForce RTX™", "Radeon™") are shown as text, and
-  only when the device's own name contains them.
-- **Where:** tiles on the Overview, the CPU, GPU and NPU sections of Hardware, chart captions on the
-  Live monitor and in the AI profiler.
-- **How:** in one colour, the colour of the surrounding text, at the logo's own proportions. In
-  this app colour carries meaning (blue is a measurement, teal memory-bound, amber compute-bound),
-  so brand colours would read as data. Each logo is sized by eye to match the 20-unit icon set.
-- **Never** as MachLume Studio's own branding, never combined with other marks, and always next to the
-  device's own name. The Hardware screen ends with a trademark notice naming the makers shown.
+| Brand | Why not | Shown instead |
+|---|---|---|
+| Intel Core Ultra and Core badges | The copies available outside Intel's partner programme come from a fan wiki, of unknown fidelity. The badges also encode tier and generation, which would have to be read from the model number. | Intel logo, "Core™ Ultra" or "Core™" |
+| Intel Iris Xe and UHD Graphics badges | The available copies record no source. | Intel logo and the family |
+| Intel AI Boost | Intel publishes no separate logo for it. | Intel logo, "AI Boost" |
+| AMD Ryzen, Ryzen AI, Radeon | The copies found were redrawn or traced by third parties, came from a fan wiki, or were outdated (the 2012 Radeon logo). amd.com's product pages show only the AMD logo, and AMD's brand library is an interactive portal. | AMD logo and the family |
+| Snapdragon | The available SVG (and Simple Icons', taken from it) is a redrawing, not Qualcomm's file. | Qualcomm logo, "Snapdragon®" |
+| Qualcomm Hexagon and Adreno | No public logo found. | Qualcomm logo and the family |
+| NVIDIA's documentation-theme logos (`nvidia-sphinx-theme`) | NVIDIA's licence for them allows use only with NVIDIA's own products. | |
+| Simple Icons (used until 2026-10-27) | One-colour redrawings, CC0 for the drawing only; replaced by the makers' own files. | |
 
-## What the makers say (checked 2026-10-25)
+## Adding a maker or a family
+
+1. Take the artwork from the maker (press kit, brand site, or the maker's own repository), or a copy
+   that records it as the source (Wikimedia Commons). Not from fan wikis, not redrawn, and no files
+   that embed raster images.
+2. Check that its copyright status allows redistribution: an explicit licence, or Commons' public
+   domain finding. Note the trademark owner.
+3. Add the file to `src/ui/icons/vendor/` unchanged, with its entry in `SOURCES.json` (`sha256sum`).
+4. Measure the drawing's bounds (`getBBox` in a browser) and add it to `FILES` in `logos.ts`, with its
+   versions for white and black surfaces and a height set by eye.
+5. Map it: `VENDOR_LOGO` for a maker (with the vendor in `vendors.ts` and, for a new PCI ID,
+   `vendor_name` in `hardware.rs`), `FAMILY_LOGO` for a family (with its name pattern in
+   `vendors.ts`). No component changes.
+6. `npm test` checks the file, its hash, its view box and its size;
+   `npx playwright test test/e2e/desktop-brands.spec.ts --project=desktop-chromium` renders the
+   Overview, Hardware and Live monitor for eight PCs (`BRAND_SHOTS=dir` saves screenshots).
+
+## What the makers say (checked 2026-10-25 and 2026-10-27)
 
 - **Intel.** [Intel's trademark guidelines](https://www.intel.com/content/www/us/en/trademarks/trademarks.html):
   - third-party use of Intel logos needs a licence or Intel's written permission;
@@ -55,12 +140,14 @@ drawing's measured bounds (`getBBox`, recorded in `LOGOS` in
 - **AMD.** [AMD's brand-asset terms](https://www.amd.com/content/dam/amd/en/documents/newsroom/brand-assets-terms-conditions.pdf)
   license its logos only for advertising and selling products that contain an AMD processor. They
   rule out uses that imply AMD endorses you. Contact: amd.trademarks@amd.com.
-- **NVIDIA.** [NVIDIA's logo and brand guidelines](https://www.nvidia.com/en-us/about-nvidia/legal-info/logo-brand-usage/):
+- **NVIDIA.** [NVIDIA's logo and brand guidelines](https://www.nvidia.com/en-us/about-nvidia/legal-info/logo-brand-usage/)
+  and its [Trademark and Logo Usage Guidelines](https://www.nvidia.com/content/dam/en-zz/Solutions/about-us/documents/NVIDIA-Trademark-and-Logo-Usage-Guidelines.pdf):
   - the logo may not be used in any way NVIDIA has not authorised in writing;
   - the eye mark and the wordmark must not be separated or scaled independently;
   - the full two-colour logo is preferred, with minimum contrast and clear space.
 
-  **The bundled NVIDIA mark (eye only, one colour) does not follow these guidelines as written.**
+  The app now shows NVIDIA's full logo, eye and wordmark together in NVIDIA's colours, as those
+  guidelines describe; the one-colour eye used before did not. The written permission still applies.
 - **Qualcomm.** No public logo-usage guidelines turned up. Qualcomm's own documents attribute the
   names: Qualcomm, Snapdragon, Adreno and Hexagon are trademarks of Qualcomm Incorporated,
   registered in the United States and other countries.
@@ -69,15 +156,17 @@ drawing's measured bounds (`getBBox`, recorded in `LOGOS` in
 
 Identifying hardware by its maker's name is the kind of truthful reference Intel's guidelines
 allow. Showing the makers' **logos** is different: Intel and NVIDIA ask for written permission for
-any third-party use, and AMD's licence covers products that contain AMD processors. So:
+any third-party use, and AMD's licence covers products that contain AMD processors. A file's
+copyright status (above) does not grant that permission. So:
 
-1. For the GitHub release and the website, either get written permission from each maker, or
-   remove the logos.
-2. Removing one is a one-line change: delete its entry from `LOGOS` in `VendorLogo.tsx` (and its
-   file). Every part from that maker then shows the generic CPU, GPU or NPU icon, with its name and
-   product line unchanged.
-3. If permission comes with official artwork (for example NVIDIA's full logo), replace the file,
-   re-measure its bounds, and update the box and height in `LOGOS`. `test/unit/vendor-logos.test.ts`
-   checks that every file parses and sizes sensibly.
+1. For a public release of the desktop app, either get written permission from each maker, or remove
+   the logos.
+2. Removing one is a one-line change: delete its entry from `VENDOR_LOGO` or `FAMILY_LOGO` in
+   `logos.ts` (and its files, `FILES` and `SOURCES.json` entries). A family then falls back to its
+   maker's logo, a maker to the generic CPU, GPU or NPU glyph, with names and product lines
+   unchanged.
+3. If permission comes with official artwork, replace the file, update its hash in `SOURCES.json`,
+   re-measure its bounds, and update `FILES` in `logos.ts`. The tests check that every file parses,
+   matches its record and sizes sensibly.
 
 This is a summary of public pages, not legal advice; the makers' current terms decide.

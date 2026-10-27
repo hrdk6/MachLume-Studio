@@ -8,11 +8,11 @@ import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
 import { toast } from "../../components/Toasts";
 import { holdStill } from "../../particles/engine";
-import { npuIdentity } from "../../../desktop/vendors";
+import { npuIdentity, prettyName } from "../../../desktop/vendors";
 import { Particles } from "../../components/Particles";
 import { HardwareMark } from "../../icons/VendorLogo";
 import { share } from "../../particles/load";
-import { Spark, Tile } from "./common";
+import { BRAND, Spark, Tile } from "./common";
 
 /** The runtime checks load OpenVINO, so they run once per app session unless asked again. */
 let checked: Promise<NpuRuntimes> | null = null;
@@ -318,11 +318,11 @@ function NpuCard(props: { n: NpuInfo }) {
       <header class="hw-head">
         <div>
           <span class="hw-brand">
-            <HardwareMark kind="npu" id={id} label />
+            <HardwareMark kind="npu" id={id} size={BRAND} label />
             {/* With the maker's logo shown, the line drops the maker's name; without it, npuBrand's line names the maker. */}
             {id.vendor ? (id.line ?? (n.kind === "npu" ? "NPU" : "Compute accelerator")) : brand.line}
           </span>
-          <h2 id={`npu-${n.deviceId}`}>{n.name}</h2>
+          <h2 id={`npu-${n.deviceId}`}>{prettyName(n.name)}</h2>
           <p class="small muted">
             {n.kind === "npu" ? "Neural processing unit" : "Compute accelerator, not identified as an NPU"}
             {n.generation ? `, ${n.generation}` : ""}
