@@ -41,8 +41,6 @@ export interface AppState {
 }
 
 const KEY = "machlume-studio:v1";
-// Saved under this key before the rename to MachLume Studio; read once so existing profiles and runs carry over.
-const LEGACY_KEY = "roofline-lab:v1";
 
 export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45, particles: true };
 
@@ -52,7 +50,7 @@ function initial(): AppState {
 
 function load(): AppState {
   try {
-    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
+    const raw = localStorage.getItem(KEY);
     if (!raw) return initial();
     const parsed = JSON.parse(raw) as AppState;
     if (parsed.v !== 1) return initial();
