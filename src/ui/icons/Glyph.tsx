@@ -1,8 +1,7 @@
 /**
  * MachLume Studio's one icon set. Every glyph is drawn on the same 20-unit grid with a 1.6 stroke,
  * square caps and mitred corners, in the text colour, so icons share one weight wherever they sit.
- * Small solid squares stand in for chips and nodes. Hardware that discovery identifies shows its
- * maker's logo instead (VendorLogo); these glyphs are the fallback and everything else.
+ * Small solid squares stand in for chips and nodes.
  */
 export type GlyphName =
   // navigation and commands
@@ -16,7 +15,7 @@ export type GlyphName =
   | "theme"
   | "search"
   | "info"
-  | "particles"
+  | "play"
   // components
   | "cpu"
   | "gpu"
@@ -44,8 +43,7 @@ const ART: Record<GlyphName, { line?: string; solid?: string }> = {
   theme: { line: "M3 3h14v14H3z", solid: "M10 3h7v14h-7z" },
   search: { line: "M3 3h10v10H3zM13 13l4 4" },
   info: { line: "M3 3h14v14H3zM10 9v5M10 6v.5" },
-  // three points receding in depth
-  particles: { solid: "M2.5 12.5h4v4h-4zM9 7.5h3v3H9zM14.5 3.5h2v2h-2z" },
+  play: { line: "M6 4v12l9-6z" },
   // die with its core, pins on four sides
   cpu: { line: "M5 5h10v10H5zM8 2v3M12 2v3M8 15v3M12 15v3M2 8h3M2 12h3M15 8h3M15 12h3", solid: "M8 8h4v4H8z" },
   // card with a fan and its edge connector

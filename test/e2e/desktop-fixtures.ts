@@ -1,7 +1,7 @@
 /**
  * Fixture PCs for the desktop screens: what hardware discovery and telemetry would report on each,
  * in the native side's shapes (desktop/native.ts), and a stand-in for Tauri's IPC that answers from
- * them. Used by desktop-brands.spec.ts.
+ * them. Used by desktop-parts.spec.ts.
  */
 import type { Page } from "@playwright/test";
 
@@ -27,8 +27,8 @@ export interface Scenario {
   cpu: { vendor: string; brand: string };
   gpus: Gpu[];
   npus?: Npu[];
-  /** The artwork each part should show, in discovery's order: a logo key, or "glyph". */
-  marks: { cpu: string; gpus: string[]; npus?: string[]; cpuBadge?: string };
+  /** Each part's exact name on the Hardware screen, in discovery's order. */
+  names: { cpu: string; gpus: string[]; npus?: string[] };
   /** The processor's tile label. */
   cpuLabel: string;
 }
@@ -43,7 +43,7 @@ export const SCENARIOS: Scenario[] = [
     id: "1-intel-integrated",
     cpu: { vendor: "GenuineIntel", brand: "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz" },
     gpus: [{ name: "Intel(R) Iris(R) Xe Graphics", vendor: "Intel", vendorId: 0x8086, deviceId: 0x9a49, luid: L(0x1001), integrated: true }],
-    marks: { cpu: "intel", gpus: ["intel"], cpuBadge: "intel-badge-core-i7" },
+    names: { cpu: "11th Gen Intel® Core™ i7-1165G7 @ 2.80GHz", gpus: ["Intel® Iris® Xe Graphics"] },
     cpuLabel: "11th Gen Intel® Core™ i7-1165G7",
   },
   {
@@ -51,28 +51,28 @@ export const SCENARIOS: Scenario[] = [
     cpu: { vendor: "GenuineIntel", brand: "Intel(R) Core(TM) Ultra 5 225H" },
     gpus: [ARC],
     npus: [AI_BOOST],
-    marks: { cpu: "intel", gpus: ["intel-arc"], npus: ["intel"], cpuBadge: "intel-badge-core-ultra-5" },
+    names: { cpu: "Intel® Core™ Ultra 5 225H", gpus: ["Intel® Arc™ 130T GPU (8GB)"], npus: ["Intel® AI Boost"] },
     cpuLabel: "Intel® Core™ Ultra 5 225H",
   },
   {
     id: "3-amd-nvidia",
     cpu: { vendor: "AuthenticAMD", brand: "AMD Ryzen 9 7950X 16-Core Processor" },
     gpus: [{ name: "NVIDIA GeForce RTX 4080", vendor: "NVIDIA", vendorId: 0x10de, deviceId: 0x2704, luid: L(0x2001) }],
-    marks: { cpu: "amd", gpus: ["geforce"] },
+    names: { cpu: "AMD Ryzen 9 7950X 16-Core Processor", gpus: ["NVIDIA GeForce RTX 4080"] },
     cpuLabel: "AMD Ryzen 9 7950X",
   },
   {
     id: "4-intel-radeon",
     cpu: { vendor: "GenuineIntel", brand: "13th Gen Intel(R) Core(TM) i7-13700K" },
     gpus: [{ name: "AMD Radeon RX 7800 XT", vendor: "AMD", vendorId: 0x1002, deviceId: 0x747e, luid: L(0x3001) }],
-    marks: { cpu: "intel", gpus: ["amd"], cpuBadge: "intel-badge-core-i7" },
+    names: { cpu: "13th Gen Intel® Core™ i7-13700K", gpus: ["AMD Radeon RX 7800 XT"] },
     cpuLabel: "13th Gen Intel® Core™ i7-13700K",
   },
   {
     id: "5-unknown-gpu",
     cpu: { vendor: "GenuineIntel", brand: "12th Gen Intel(R) Core(TM) i5-12400" },
     gpus: [{ name: "Virtual Display Adapter", vendor: "Unknown", vendorId: 0x1234, deviceId: 0x1111, luid: L(0x4001) }],
-    marks: { cpu: "intel", gpus: ["glyph"], cpuBadge: "intel-badge-core-i5" },
+    names: { cpu: "12th Gen Intel® Core™ i5-12400", gpus: ["Virtual Display Adapter"] },
     cpuLabel: "12th Gen Intel® Core™ i5-12400",
   },
   {
@@ -80,7 +80,7 @@ export const SCENARIOS: Scenario[] = [
     cpu: { vendor: "AuthenticAMD", brand: "AMD Ryzen 7 8840U w/ Radeon 780M Graphics" },
     gpus: [{ name: "AMD Radeon(TM) 780M Graphics", vendor: "AMD", vendorId: 0x1002, deviceId: 0x1900, luid: L(0x5001), integrated: true }],
     npus: [{ name: "NPU Compute Accelerator Device", vendor: "AMD", vendorId: 0x1022, deviceId: 0x1502, luid: L(0x5002) }],
-    marks: { cpu: "amd", gpus: ["amd"], npus: ["amd"] },
+    names: { cpu: "AMD Ryzen 7 8840U w/ Radeon 780M Graphics", gpus: ["AMD Radeon™ 780M Graphics"], npus: ["NPU Compute Accelerator Device"] },
     cpuLabel: "AMD Ryzen 7 8840U w/ Radeon 780M Graphics",
   },
   {
@@ -88,7 +88,7 @@ export const SCENARIOS: Scenario[] = [
     cpu: { vendor: "", brand: "" },
     gpus: [{ name: "", vendor: "Unknown", vendorId: 0, deviceId: 0, luid: L(0x6001) }, SOFTWARE],
     npus: [{ name: "Compute Accelerator", vendor: "Unknown", vendorId: 0x1e3f, deviceId: 1, luid: L(0x6002), kind: "accelerator" }],
-    marks: { cpu: "glyph", gpus: ["glyph", "glyph"], npus: ["glyph"] },
+    names: { cpu: "CPU", gpus: ["Unnamed adapter", "Microsoft Basic Render Driver"], npus: ["Compute Accelerator"] },
     cpuLabel: "CPU",
   },
   {
@@ -96,7 +96,7 @@ export const SCENARIOS: Scenario[] = [
     cpu: { vendor: "GenuineIntel", brand: "Intel(R) Core(TM) Ultra 9 285H" },
     gpus: [ARC, { name: "NVIDIA GeForce RTX 4070 Laptop GPU", vendor: "NVIDIA", vendorId: 0x10de, deviceId: 0x2860, luid: L(0x7001) }, SOFTWARE],
     npus: [AI_BOOST],
-    marks: { cpu: "intel", gpus: ["intel-arc", "geforce", "glyph"], npus: ["intel"], cpuBadge: "intel-badge-core-ultra-9" },
+    names: { cpu: "Intel® Core™ Ultra 9 285H", gpus: ["Intel® Arc™ 130T GPU (8GB)", "NVIDIA GeForce RTX 4070 Laptop GPU", "Microsoft Basic Render Driver"], npus: ["Intel® AI Boost"] },
     cpuLabel: "Intel® Core™ Ultra 9 285H",
   },
   {
@@ -104,7 +104,7 @@ export const SCENARIOS: Scenario[] = [
     cpu: { vendor: "", brand: "Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Oryon(TM) CPU" },
     gpus: [{ name: "Qualcomm(R) Adreno(TM) X1-85 GPU", vendor: "Qualcomm", vendorId: 0x4d4f4351, deviceId: 0x36334330, luid: L(0x8001), integrated: true }],
     npus: [{ name: "Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Hexagon(TM) NPU", vendor: "Qualcomm", vendorId: 0x4d4f4351, deviceId: 0x0d0a, luid: L(0x8002) }],
-    marks: { cpu: "qualcomm", gpus: ["qualcomm"], npus: ["qualcomm"] },
+    names: { cpu: "Snapdragon® X Elite - X1E78100 - Qualcomm® Oryon™ CPU", gpus: ["Qualcomm® Adreno™ X1-85 GPU"], npus: ["Snapdragon® X Elite - X1E78100 - Qualcomm® Hexagon™ NPU"] },
     cpuLabel: "Snapdragon® X Elite - X1E78100 - Qualcomm® Oryon™",
   },
 ];
@@ -188,6 +188,7 @@ export function fixture(s: Scenario) {
 /** Replaces Tauri's IPC: commands answer from the fixture, and telemetry streams a sample every interval. */
 export async function mockNative(page: Page, s: Scenario) {
   await page.addInitScript((data) => {
+    localStorage.setItem("machlume-studio:intro", "seen");
     const { hw, catalog } = data;
     const callbacks = new Map<number, (m: unknown) => void>();
     let next = 1;

@@ -27,8 +27,9 @@ function swPrecache(): Plugin {
       };
       walk(dist);
       // The WebLLM chunk is large and only needed on Verify; it is cached at runtime on first use.
+      // The intro plays once, so it is never worth a place in the offline shell.
       const precache = files.filter(
-        (f) => f !== "sw.js" && f !== "og.png" && !f.startsWith("404.") && !f.endsWith(".map") && !f.endsWith(".txt") && statSync(join(dist, f)).size < 1_500_000,
+        (f) => f !== "sw.js" && f !== "og.png" && !f.startsWith("404.") && !f.startsWith("intro/") && !f.endsWith(".map") && !f.endsWith(".txt") && statSync(join(dist, f)).size < 1_500_000,
       );
       const hash = createHash("sha256");
       for (const f of precache.sort()) hash.update(f).update(readFileSync(join(dist, f)));

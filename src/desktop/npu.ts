@@ -1,26 +1,10 @@
 /**
- * The NPU as the desktop UI presents it: the vendor's own name for it, three separate stages of
- * evidence (detected, measured live, ran work), the peaks a measurement is compared with, and what
- * the NPU did during a profiled run. Pure functions, unit-tested in test/unit/desktop-npu.test.ts.
+ * The NPU as the desktop UI presents it: three separate stages of evidence (detected, measured live,
+ * ran work), the peaks a measurement is compared with, and what the NPU did during a profiled run.
+ * Pure functions, unit-tested in test/unit/desktop-npu.test.ts.
  */
 import type { Verdict } from "./analysis";
 import type { Catalog, MetricInfo, NpuActivity, NpuBenchOutput, NpuInfo, NpuResult, NpuRuntimes, UnavailableMetric } from "./native";
-
-export type VendorKey = "intel" | "amd" | "qualcomm" | "other";
-
-/** The vendor's brand for its NPU line, with its trademark marks, as the vendor writes it. */
-export function npuBrand(n: Pick<NpuInfo, "vendor" | "name">): { vendor: VendorKey; line: string } {
-  switch (n.vendor) {
-    case "Intel":
-      return { vendor: "intel", line: /ai boost/i.test(n.name) ? "Intel® AI Boost" : "Intel® NPU" };
-    case "AMD":
-      return { vendor: "amd", line: "AMD Ryzen™ AI NPU" };
-    case "Qualcomm":
-      return { vendor: "qualcomm", line: "Qualcomm® Hexagon™ NPU" };
-    default:
-      return { vendor: "other", line: `${n.vendor} NPU` };
-  }
-}
 
 export type Lamp = "ok" | "warn" | "bad" | "off" | "live";
 

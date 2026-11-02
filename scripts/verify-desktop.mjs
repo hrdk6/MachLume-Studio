@@ -45,6 +45,7 @@ page.on("console", (m) => {
 const state = () => page.evaluate(() => JSON.parse(localStorage.getItem("machlume-studio:v1") || "{}"));
 
 // 1. Measure once (fresh ceilings for this browser).
+await page.addInitScript(() => localStorage.setItem("machlume-studio:intro", "seen"));
 await page.goto(`${url}/#/measure`);
 await page.getByRole("status").filter({ hasText: /WebGPU ready|No WebGPU/ }).waitFor();
 // Start from an empty run list so the evidence file holds only this invocation's runs

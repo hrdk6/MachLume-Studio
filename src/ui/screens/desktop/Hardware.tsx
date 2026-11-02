@@ -1,15 +1,12 @@
 import { useEffect } from "preact/hooks";
 import { latest, useTelemetry } from "../../../desktop/telemetry";
-import { cpuIdentity, gpuIdentity, MAKER, makersOf, prettyName, TRADEMARKS } from "../../../desktop/vendors";
+import { cpuMaker, MAKER, makersOf, prettyName, TRADEMARKS } from "../../../desktop/vendors";
 import { useCaps } from "../../caps";
 import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
-import { Particles } from "../../components/Particles";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
-import { HardwareMark } from "../../icons/VendorLogo";
-import { share } from "../../particles/load";
 import { useRoute } from "../../router";
-import { BADGE_HEAD, BRAND, CpuMark, GpuMark, gpuLuids, metricById, Spark, Tile } from "./common";
+import { gpuLuids, HEAD_ICON, metricById, Spark, Tile } from "./common";
 import { NpuSection } from "./NpuPanel";
 
 const GROUP_LABEL: Record<string, string> = {
@@ -58,8 +55,8 @@ export function Hardware() {
   if (!hw || !catalog) return <p class="small muted">Reading the hardware…</p>;
   const hybrid = new Set(hw.cpu.logicalClasses).size > 1;
   const groups = [...new Set(catalog.metrics.map((m) => m.group))];
-  const cpu = cpuIdentity(hw.cpu);
-  // The makers whose names and logos this screen shows, for the trademark notice.
+  const cpu = cpuMaker(hw.cpu);
+  // The makers whose names this screen shows, for the trademark notice.
   const makers = makersOf(hw);
   return (
     <>
@@ -83,9 +80,9 @@ export function Hardware() {
       <section class="panel" aria-labelledby="cpu-h">
         <header class="hw-head">
           <div>
-            <span class="hw-brand">
-              <CpuMark hw={hw} size={BRAND} badge={BADGE_HEAD} label />
-              {cpu.line ?? "Processor"}
+            <span class="hw-kind">
+              <Glyph name="cpu" size={HEAD_ICON} />
+              Processor
             </span>
             <h2 id="cpu-h">{prettyName(hw.cpu.brand) || "CPU"}</h2>
             <p class="small muted">
@@ -105,7 +102,6 @@ export function Hardware() {
             unit="%"
             sub={latest(t, "cpu.freq") !== null ? `at ${sig(latest(t, "cpu.freq")!, 3)} GHz average` : undefined}
             spark={<Spark samples={t.samples} catalog={catalog} id="cpu.util" color="var(--comp)" max={100} />}
-            activity={<Particles seed="cpu" load={share(latest(t, "cpu.util"))} color="var(--comp)" />}
           />
         </header>
         <div class="table-wrap">
@@ -154,10 +150,8 @@ export function Hardware() {
       <section class="panel" aria-labelledby="mem-h">
         <header class="hw-head">
           <div>
-            <span class="hw-brand">
-              <span class="mark">
-                <Glyph name="memory" size={BRAND} />
-              </span>
+            <span class="hw-kind">
+              <Glyph name="memory" size={HEAD_ICON} />
               Memory
             </span>
             <h2 id="mem-h">{bytes(hw.memory.totalBytes)} installed</h2>
@@ -170,7 +164,6 @@ export function Hardware() {
             unit="%"
             sub={latest(t, "mem.hard_faults") !== null ? `${sig(latest(t, "mem.hard_faults")!, 3)} hard faults/s` : undefined}
             spark={<Spark samples={t.samples} catalog={catalog} id="mem.used_pct" color="var(--mem)" max={100} />}
-            activity={<Particles seed="memory" load={share(latest(t, "mem.used_pct"))} color="var(--mem)" />}
           />
         </header>
       </section>
@@ -187,9 +180,8 @@ export function Hardware() {
                   value={latest(t, `gpu.${luid}.util`)}
                   unit="%"
                   sub="busiest engine, now"
-                  icon={<GpuMark hw={hw} luid={luid} />}
+                  icon={<Glyph name="gpu" />}
                   spark={<Spark samples={t.samples} catalog={catalog} id={`gpu.${luid}.util`} color="var(--meas)" max={100} />}
-                  activity={<Particles seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} color="var(--meas)" />}
                 />
               );
             })}
@@ -210,9 +202,9 @@ export function Hardware() {
             <tbody>
               {hw.gpus.map((g) => (
                 <tr class={g.software ? "faint" : ""}>
-                  {/* The marks have a column of their own, so the adapters' names line up whatever their logos' widths. */}
-                  <td class="mark-cell">
-                    <HardwareMark kind="gpu" id={gpuIdentity(g)} size={18} />
+                  {/* The icons have a column of their own, so a name's second line starts under the name. */}
+                  <td class="icon-cell">
+                    <Glyph name="gpu" size={18} />
                   </td>
                   <th scope="row" class="wrap">
                     {prettyName(g.name) || "Unnamed adapter"}
@@ -315,8 +307,8 @@ export function Hardware() {
       </section>
       {makers.length > 0 && (
         <p class="small faint">
-          {makers.map((v) => TRADEMARKS[v]).join(" ")} MachLume Studio shows these names and logos only to identify the hardware it detected on this PC; it is not affiliated
-          with or endorsed by {makers.length === 1 ? MAKER[makers[0]!] : "their owners"}.
+          {makers.map((v) => TRADEMARKS[v]).join(" ")} MachLume Studio shows these names only to identify the hardware it detected on this PC; it is not affiliated with or
+          endorsed by {makers.length === 1 ? MAKER[makers[0]!] : "their owners"}.
         </p>
       )}
     </>

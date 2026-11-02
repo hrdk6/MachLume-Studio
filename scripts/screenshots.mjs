@@ -38,6 +38,7 @@ for (const size of sizes)
   for (const theme of themes) {
     const ctx = await browser.newContext({ ...VIEW[size], colorScheme: theme });
     await ctx.addInitScript((s) => localStorage.setItem("machlume-studio:v1", JSON.stringify(s)), state);
+    await ctx.addInitScript(() => localStorage.setItem("machlume-studio:intro", "seen"));
     const page = await ctx.newPage();
     for (const r of routes) {
       await page.goto(`${url}/#/${r === "home" ? "" : r}`);

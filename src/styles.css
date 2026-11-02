@@ -1624,16 +1624,6 @@ details.why .src {
 .tile .tile-label > span:last-child {
   min-width: 0;
 }
-/* A tile with activity particles: they fill the tile behind its text, coming in from the left edge. */
-.tile.live {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
-.tile.live > :not(.particles) {
-  position: relative;
-  z-index: 1;
-}
 .tile .tile-value {
   font-size: 1.85rem;
   font-weight: 700;
@@ -1665,61 +1655,11 @@ details.why .src {
 }
 /* ---------- icons ---------- */
 /* One icon set (Glyph: 20-unit grid, 1.6 stroke, square caps), in the colour of the text it labels,
-   a step quieter than the readings. The makers' logos are the one exception to colour meaning
-   something: they keep their owners' colours, small and only beside the name of the part they
-   identify, sized by eye to carry the same weight as a glyph. */
-.glyph,
-.logo {
+   a step quieter than the readings. */
+.glyph {
   display: block;
   flex: none;
 }
-/* Each logo holds its owner's version for white surfaces and for black ones; one is shown. Charts
-   are black displays in both themes, so they always show the black-surface version. */
-.logo .face {
-  display: block;
-  overflow: hidden;
-}
-.logo .face img {
-  display: block;
-  max-width: none;
-}
-.logo .on-dark,
-:root[data-theme="dark"] .logo .on-light,
-.screen .logo .on-light {
-  display: none;
-}
-:root[data-theme="dark"] .logo .on-dark,
-.screen .logo .on-dark {
-  display: block;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .logo .on-light {
-    display: none;
-  }
-  :root:not([data-theme="light"]) .logo .on-dark {
-    display: block;
-  }
-}
-/* A product badge (the sticker on the PC) sets its own height, larger than the glyph's slot. */
-span.mark[data-level="badge"] {
-  height: auto;
-}
-/* A one-colour logo in its owner's black or white version. */
-.logo img[data-tone="black"] {
-  filter: brightness(0);
-}
-.logo img[data-tone="white"] {
-  filter: brightness(0) invert(1);
-}
-.mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-}
-.tile-label .mark,
 .tile-label > .glyph {
   color: var(--ink-2);
 }
@@ -1728,10 +1668,6 @@ span.mark[data-level="badge"] {
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-.caption-title .mark {
-  min-width: 16px;
-  height: 16px;
 }
 .group-name {
   display: inline-flex;
@@ -1744,33 +1680,19 @@ p.group-name {
 .group-name .glyph {
   color: var(--ink-2);
 }
-/* A part named in running text: its mark sits on the text's baseline area, glued to the first word
-   so a line never ends on a lone logo. */
+/* A part named in running text: its icon sits on the text's baseline area, glued to the first word
+   so a line never ends on a lone icon. */
 .part-lead,
 .keep {
   white-space: nowrap;
 }
-.part .mark {
-  display: inline-flex;
+.part .glyph {
+  display: inline-block;
   margin-right: 0.4em;
   vertical-align: middle;
   color: var(--ink);
 }
 
-/* ---------- activity particles ---------- */
-/* Behind the tile's text and out of flow, so the canvas's backing size (device pixels) never feeds
-   back into the tile's height, and pointer events reach the tile. */
-.particles {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-.particles canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
 .charts-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
@@ -2546,8 +2468,8 @@ p.group-name {
 }
 
 /* ---------- hardware cards ---------- */
-/* One part of the PC (CPU, memory, an NPU): who made it, as its maker's logo with the product line,
-   the device's own name, then what it is doing now beside it. */
+/* One part of the PC (CPU, memory, an NPU): its icon and what kind of part it is, the device's own
+   name, then what it is doing now beside it. */
 .hw-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
@@ -2571,7 +2493,7 @@ p.group-name {
 .panel > .hw-head:last-child {
   margin-bottom: 0;
 }
-.hw-brand {
+.hw-kind {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -2581,9 +2503,7 @@ p.group-name {
   font-weight: 720;
   font-stretch: 104%;
 }
-.hw-brand .mark {
-  min-width: 24px;
-  height: 24px;
+.hw-kind .glyph {
   color: var(--ink);
 }
 .tile.hw-now {
@@ -2592,26 +2512,23 @@ p.group-name {
 .hw-tiles {
   margin: 4px 0 14px;
 }
-/* A table's column of marks: as wide as its widest logo, each mark level with its row's first line. */
-td.mark-cell {
+/* A table's column of icons, each level with its row's first line. */
+td.icon-cell {
   width: 1px;
   padding-right: 12px;
   vertical-align: top;
 }
-td.mark-cell + th {
+td.icon-cell + th {
   padding-left: 0;
   text-align: left;
 }
-td.mark-cell .mark {
-  justify-content: flex-start;
-  min-width: 18px;
-  height: 18px;
+td.icon-cell .glyph {
   margin-top: 1px;
 }
 
 /* ---------- NPU ---------- */
-/* One NPU: who made it, then the chain of evidence, left to right: found, measured live, ran work.
-   Each stage has its own lamp, so a detected NPU never reads as a working one. */
+/* One NPU: the chain of evidence, left to right: found, measured live, ran work. Each stage has its
+   own lamp, so a detected NPU never reads as a working one. */
 .npu-chain {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr);
@@ -2832,6 +2749,89 @@ td.mark-cell .mark {
 }
 .npu .notice {
   overflow-wrap: anywhere;
+}
+
+/* ---------- first-run intro: a film and the logo it ends on, so the instrument's rules give way ---------- */
+/* The page waits behind the film. Its scrollbar must not show through, or take width from the logo. */
+html:has(.intro) {
+  overflow: hidden;
+}
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  overflow: hidden;
+  background: #ede1c8;
+  transition: opacity 420ms ease-out;
+}
+.intro.leaving {
+  opacity: 0;
+}
+.intro-frame {
+  position: absolute;
+}
+/* On windows the frame cannot cover, its edges melt into the page: the logo stage's own fade, as stops. */
+.intro-frame.inset {
+  --fade-y: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.16) 2.55%, rgb(0 0 0 / 0.5) 5.1%, rgb(0 0 0 / 0.84) 7.65%, #000 10.2%, #000 89.8%, rgb(0 0 0 / 0.84) 92.35%, rgb(0 0 0 / 0.5) 94.9%, rgb(0 0 0 / 0.16) 97.45%, transparent);
+  --fade-x: linear-gradient(to right, transparent, rgb(0 0 0 / 0.16) 2.86%, rgb(0 0 0 / 0.5) 5.73%, rgb(0 0 0 / 0.84) 8.59%, #000 11.46%, #000 88.54%, rgb(0 0 0 / 0.84) 91.41%, rgb(0 0 0 / 0.5) 94.27%, rgb(0 0 0 / 0.16) 97.14%, transparent);
+  -webkit-mask-image: var(--fade-y), var(--fade-x);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--fade-y), var(--fade-x);
+  mask-composite: intersect;
+}
+.intro-film,
+.intro-still {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.intro-film {
+  animation: intro-rise 800ms ease-out;
+}
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+  }
+}
+.intro-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 340ms linear;
+}
+.intro-stage.on {
+  opacity: 1;
+}
+.intro-enter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  padding: 0 16px max(5.5vh, 28px);
+  border: 0;
+  background: none;
+  color: #1c1812;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  touch-action: none;
+}
+.intro-hint {
+  padding: 4px 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-stretch: 112%;
+  letter-spacing: 0.01em;
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+.intro-hint.on {
+  opacity: 0.74;
+  transition: opacity 800ms ease-out 900ms;
 }
 
 /* ---------- motion preferences ---------- */

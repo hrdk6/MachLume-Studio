@@ -2,6 +2,7 @@
 // development laptop's measured roofline (docs/evidence). Usage: node scripts/make-og.mjs --url http://localhost:4173
 import { chromium } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const arg = (k, d) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -12,6 +13,7 @@ const evidence = JSON.parse(readFileSync(new URL("../docs/evidence/verify-arc130
 
 const browser = await chromium.launch({ channel: "chrome" });
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1, colorScheme: "dark", reducedMotion: "reduce" });
+await page.addInitScript(() => localStorage.setItem("machlume-studio:intro", "seen"));
 await page.goto(url);
 await page.evaluate((profile) => {
   const state = { v: 1, profiles: [profile], activeProfileId: profile.id, runs: [], settings: { theme: "dark", ramGB: null, benchReps: 7, benchBudgetS: 45 }, submissions: [], inFlightRun: null };
@@ -20,6 +22,6 @@ await page.evaluate((profile) => {
 await page.reload();
 await page.locator(".hero-plot svg").first().waitFor();
 await page.waitForTimeout(500);
-await page.screenshot({ path: new URL("../public/og.png", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1") });
+await page.screenshot({ path: fileURLToPath(new URL("../public/og.png", import.meta.url)) });
 await browser.close();
 console.log("wrote public/og.png");

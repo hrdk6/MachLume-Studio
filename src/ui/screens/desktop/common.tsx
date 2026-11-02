@@ -1,10 +1,9 @@
 import type { ComponentChildren } from "preact";
-import type { Catalog, HardwareInfo, MetricInfo, Sample } from "../../../desktop/native";
+import type { Catalog, MetricInfo, Sample } from "../../../desktop/native";
 import { metricIndex, seriesOf } from "../../../desktop/telemetry";
-import { cpuIdentity, gpuByLuid, gpuIdentity, npuByLuid, npuIdentity } from "../../../desktop/vendors";
 import { sig } from "../../format";
 import { niceMax } from "../../components/TimeSeries";
-import { HardwareMark } from "../../icons/VendorLogo";
+import { Glyph, type GlyphName } from "../../icons/Glyph";
 
 /** Phosphor trace colours for up to six series, in a fixed order. */
 export const TRACE = ["var(--trace-mem)", "var(--trace-comp)", "var(--trace-meas)", "var(--trace-bad)", "var(--scr-ink-2)", "var(--trace-dim)"];
@@ -63,10 +62,7 @@ export function Spark(props: { samples: Sample[]; catalog: Catalog | null; id: s
   );
 }
 
-/**
- * A live readout: label, value with unit, a sub-line and the last minute as a sparkline. `icon` is
- * the part's mark (its maker's logo or a glyph); `activity` its particle field, beside the value.
- */
+/** A live readout: label with the part's icon, value with unit, a sub-line and the last minute as a sparkline. */
 export function Tile(props: {
   label: ComponentChildren;
   value: number | null;
@@ -77,11 +73,10 @@ export function Tile(props: {
   title?: string;
   unavailable?: string;
   icon?: ComponentChildren;
-  activity?: ComponentChildren;
   class?: string;
 }) {
   return (
-    <div class={`tile${props.activity ? " live" : ""}${props.class ? ` ${props.class}` : ""}`} title={props.title}>
+    <div class={`tile${props.class ? ` ${props.class}` : ""}`} title={props.title}>
       <span class="tile-label">
         {props.icon}
         <span>{props.label}</span>
@@ -95,34 +90,21 @@ export function Tile(props: {
         </span>
       )}
       {props.sub && <span class="tile-sub">{props.sub}</span>}
-      {props.activity}
       {props.spark}
     </div>
   );
 }
 
-/** Marks at the head of a part's section (Hardware): the maker's logo or the part's glyph, a little larger than in lists. */
-export const BRAND = 24;
+/** Icons at the head of a part's section (Hardware), a little larger than in lists. */
+export const HEAD_ICON = 24;
 
-/** Badge heights, in pixels: beside a tile's label (about its two lines), and at the head of a part's section. */
-export const BADGE = 40;
-export const BADGE_HEAD = 60;
-
-/**
- * The processor's mark: its maker's logo when CPUID or the brand string names one. With `badge`
- * (a height), the processor's own badge when its name gives the badge's family, tier and generation.
- */
-export function CpuMark(props: { hw: HardwareInfo | null; size?: number; label?: boolean; badge?: number }) {
-  return <HardwareMark kind="cpu" id={props.hw ? cpuIdentity(props.hw.cpu) : null} size={props.size} label={props.label} badge={props.badge} />;
-}
-
-/** A part named in running text, its mark before the name and glued to its first word. */
-export function PartName(props: { mark: ComponentChildren; name: string }) {
+/** A part named in running text, its icon before the name and glued to its first word. */
+export function PartName(props: { glyph: GlyphName; name: string }) {
   const [first, ...rest] = props.name.split(" ");
   return (
     <span class="part">
       <span class="part-lead">
-        {props.mark}
+        <Glyph name={props.glyph} size={18} />
         {first}
       </span>
       {rest.length > 0 && (
@@ -138,32 +120,6 @@ export function PartName(props: { mark: ComponentChildren; name: string }) {
 /** A device's name whose model numbers ("i7-1165G7") never break across lines at their hyphen. */
 export function ModelName(props: { name: string }) {
   return <>{props.name.split(/(\S+-\S+)/).map((p, i) => (i % 2 ? <span class="keep">{p}</span> : p))}</>;
-}
-
-/** A graphics adapter's mark, found by the LUID in its metric ids. */
-export function GpuMark(props: { hw: HardwareInfo | null; luid: string | undefined; size?: number }) {
-  const g = gpuByLuid(props.hw, props.luid);
-  return <HardwareMark kind="gpu" id={g ? gpuIdentity(g) : null} size={props.size} />;
-}
-
-/** An NPU's mark, found by the LUID in its metric ids. */
-export function NpuMark(props: { hw: HardwareInfo | null; luid: string | undefined; size?: number }) {
-  const n = npuByLuid(props.hw, props.luid);
-  return <HardwareMark kind="npu" id={n ? npuIdentity(n) : null} size={props.size} />;
-}
-
-/** The lowest and highest reading of a metric in the samples held (the last ten minutes at most). */
-export function rangeOf(samples: Sample[], index: number): [number, number] | null {
-  if (index < 0) return null;
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const s of samples) {
-    const v = s.values[index];
-    if (v === null || v === undefined) continue;
-    if (v < lo) lo = v;
-    if (v > hi) hi = v;
-  }
-  return lo <= hi ? [lo, hi] : null;
 }
 
 /** Mean of a metric over [from, to] on the collector clock, or null. */

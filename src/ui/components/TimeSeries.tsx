@@ -51,7 +51,7 @@ export function TimeSeries(props: {
   empty?: string;
   /** Label of the right edge: "now" for live charts, "end" for recordings. */
   endLabel?: string;
-  /** The part the chart is about: its maker's logo or a glyph, before the title. */
+  /** The part the chart is about, as a glyph before the title. */
   icon?: ComponentChildren;
 }) {
   const H = props.height ?? 150;

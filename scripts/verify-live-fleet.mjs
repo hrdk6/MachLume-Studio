@@ -30,6 +30,7 @@ const ctx = await browser.newContext();
 await ctx.addInitScript((s) => {
   if (!localStorage.getItem("machlume-studio:v1")) localStorage.setItem("machlume-studio:v1", JSON.stringify(s));
 }, state);
+await ctx.addInitScript(() => localStorage.setItem("machlume-studio:intro", "seen"));
 const page = await ctx.newPage();
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));

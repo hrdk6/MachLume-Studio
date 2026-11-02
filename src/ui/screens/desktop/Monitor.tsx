@@ -6,12 +6,9 @@ import { sig } from "../../format";
 import { Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
-import { CpuMark, GpuMark, gpuLuids, metricById, metricsIn, NpuMark, npuLuids, TRACE } from "./common";
+import { gpuLuids, metricById, metricsIn, npuLuids, TRACE } from "./common";
 
-/**
- * Chart icons sit in the caption, at its text size. A device's logo marks its first chart; its other
- * charts carry the part's glyph and its name, so a logo is not repeated down the page.
- */
+/** Chart icons sit in the caption, at its text size. */
 const ICON = 16;
 
 const WINDOWS = [
@@ -29,7 +26,7 @@ const INTERVALS = [
 /** Every metric this PC provides, as time series on one clock. */
 export function Monitor() {
   const t = useTelemetry();
-  const { catalog, samples, hardware: hw } = t;
+  const { catalog, samples } = t;
   const [win, setWin] = useState("60");
   const [paused, setPaused] = useState(false);
   const end = samples.at(-1)?.tMs ?? 0;
@@ -91,7 +88,7 @@ export function Monitor() {
       )}
 
       <div class="charts-grid">
-        <TimeSeries title="CPU utilisation" icon={<CpuMark hw={hw} size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["cpu.util"])} />
+        <TimeSeries title="CPU utilisation" icon={<Glyph name="cpu" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["cpu.util"])} />
         <TimeSeries title="CPU clock (average over cores)" icon={<Glyph name="cpu" size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} series={series(["cpu.freq"], ["Effective frequency"])} />
         <TimeSeries
           title="Power (RAPL through Windows)"
@@ -109,7 +106,7 @@ export function Monitor() {
           return (
             <TimeSeries
               title={`${gpuName(luid)} engines`}
-              icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
+              icon={<Glyph name="gpu" size={ICON} />}
               unit="%"
               yMax={100}
               endMs={end}
@@ -163,7 +160,7 @@ export function Monitor() {
             <>
               <TimeSeries
                 title={`${name} (NPU) busy`}
-                icon={<NpuMark hw={hw} luid={luid} size={ICON} />}
+                icon={<Glyph name="npu" size={ICON} />}
                 unit="%"
                 yMax={100}
                 endMs={end}

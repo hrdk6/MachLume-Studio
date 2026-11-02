@@ -1,6 +1,6 @@
 [package]
 name = "machlume-studio"
-version = "0.2.0"
+version = "0.3.0"
 description = "MachLume Studio Desktop: hardware observability and AI workload profiling"
 authors = ["hrdk6"]
 license = "MIT"

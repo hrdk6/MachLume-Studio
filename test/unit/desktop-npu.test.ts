@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { observe } from "../../src/desktop/analysis";
 import type { Catalog, NpuActivity, NpuBenchOutput, NpuInfo, NpuResult, NpuRuntimes, ProfileResult } from "../../src/desktop/native";
-import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, npuActivityObservation, npuBrand, npuMetrics, peaks, telemetryStage } from "../../src/desktop/npu";
+import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, npuActivityObservation, npuMetrics, peaks, telemetryStage } from "../../src/desktop/npu";
 
 const LUID = "luid_0x00000000_0x0000fd7a";
 
@@ -102,16 +102,6 @@ const runtimes: NpuRuntimes = {
 function bench(results: NpuResult[], verified = true): NpuBenchOutput {
   return { results, npu: runtimes, compilerNote: null, verified, startedWallMs: Date.UTC(2026, 9, 25), totalMs: 13000, cancelled: false };
 }
-
-describe("NPU branding", () => {
-  it("uses each vendor's own name for its NPU line", () => {
-    expect(npuBrand({ vendor: "Intel", name: "Intel(R) AI Boost" })).toEqual({ vendor: "intel", line: "Intel® AI Boost" });
-    expect(npuBrand({ vendor: "Intel", name: "Intel(R) NPU" }).line).toBe("Intel® NPU");
-    expect(npuBrand({ vendor: "AMD", name: "NPU Compute Accelerator Device" })).toEqual({ vendor: "amd", line: "AMD Ryzen™ AI NPU" });
-    expect(npuBrand({ vendor: "Qualcomm", name: "Snapdragon(R) X Elite NPU" }).line).toBe("Qualcomm® Hexagon™ NPU");
-    expect(npuBrand({ vendor: "Acme", name: "X" })).toEqual({ vendor: "other", line: "Acme NPU" });
-  });
-});
 
 describe("NPU stages", () => {
   it("detection depends on the driver, not only on the device being present", () => {

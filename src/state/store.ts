@@ -14,8 +14,6 @@ export interface Settings {
   ramGB: number | null;
   benchReps: number;
   benchBudgetS: number;
-  /** Desktop app: the activity particles beside live readings (command palette). */
-  particles: boolean;
 }
 
 export interface Submission {
@@ -42,7 +40,7 @@ export interface AppState {
 
 const KEY = "machlume-studio:v1";
 
-export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45, particles: true };
+export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45 };
 
 function initial(): AppState {
   return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, submissions: [], inFlightRun: null, threadSweep: null, npuBench: null };

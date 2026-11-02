@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { observe, phaseOf, stat, weightBytesPerToken, type Observation } from "../../../desktop/analysis";
-import { native, type HardwareInfo, type ModelFacts, type OllamaStatus, type ProfileEvent, type ProfileResult, type SessionMeta } from "../../../desktop/native";
+import { native, type ModelFacts, type OllamaStatus, type ProfileEvent, type ProfileResult, type SessionMeta } from "../../../desktop/native";
 import { metricIndex, seriesOf, useTelemetry } from "../../../desktop/telemetry";
 import { promptFor } from "../../../engine/prompts";
 import { profileBackend, type DeviceProfile } from "../../../bench/types";
@@ -15,8 +15,7 @@ import { toast } from "../../components/Toasts";
 import { bestDecode } from "../../../desktop/records";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
-import { holdStill } from "../../particles/engine";
-import { CpuMark, GpuMark, gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
+import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
 import { CalibrationPanel } from "./CalibrationPanel";
 import { CompareSessions } from "./Compare";
 import { saveReport } from "./report";
@@ -90,8 +89,8 @@ function bands(r: ProfileResult): Band[] {
 /** Chart icons sit in the caption, at its text size. */
 const ICON = 16;
 
-function RunCharts(props: { r: ProfileResult; hw: HardwareInfo | null }) {
-  const { r, hw } = props;
+function RunCharts(props: { r: ProfileResult }) {
+  const { r } = props;
   const end = r.phases.at(-1)?.endMs ?? r.doneMs;
   const start = r.phases[0]?.startMs ?? r.requestMs;
   const windowMs = Math.max(5000, end - start);
@@ -104,7 +103,7 @@ function RunCharts(props: { r: ProfileResult; hw: HardwareInfo | null }) {
   const luid = gpuLuids(r.catalog)[0];
   return (
     <div class="charts-grid">
-      <TimeSeries title="CPU utilisation" icon={<CpuMark hw={hw} size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
+      <TimeSeries title="CPU utilisation" icon={<Glyph name="cpu" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
       <TimeSeries title="CPU clock" icon={<Glyph name="cpu" size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.freq"], ["Effective"])} />
       <TimeSeries title="Processor power" icon={<Glyph name="power" size={ICON} />} unit="W" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])} />
       <TimeSeries title="Memory" icon={<Glyph name="memory" size={ICON} />} unit="GB available" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["mem.available"], ["Available"])} />
@@ -112,7 +111,7 @@ function RunCharts(props: { r: ProfileResult; hw: HardwareInfo | null }) {
       {luid && (
         <TimeSeries
           title="GPU"
-          icon={<GpuMark hw={hw} luid={luid} size={ICON} />}
+          icon={<Glyph name="gpu" size={ICON} />}
           unit="%"
           yMax={100}
           endMs={end}
@@ -177,7 +176,7 @@ function PhaseTable(props: { r: ProfileResult }) {
   );
 }
 
-function Result(props: { s: Session; hw: HardwareInfo | null; onSave?: () => void; saved?: SessionMeta | null; frozen: boolean; hasNative: boolean; cal: ShownCalibration | null }) {
+function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | null; frozen: boolean; hasNative: boolean; cal: ShownCalibration | null }) {
   const { result: r, facts, observations } = props.s;
   const s = props.s;
   const e = r.engine;
@@ -263,7 +262,7 @@ function Result(props: { s: Session; hw: HardwareInfo | null; onSave?: () => voi
             </span>
           ))}
         </div>
-        <RunCharts r={r} hw={props.hw} />
+        <RunCharts r={r} />
         <PhaseTable r={r} />
       </section>
 
@@ -366,8 +365,6 @@ export function Profiler() {
   const calibration = useOllamaCalibration(nativeProfile);
 
   const run = async () => {
-    // Nothing animates while the run is recorded, so drawing never shows up in the measurements.
-    const release = holdStill();
     setRunning(true);
     setError(null);
     setSession(null);
@@ -414,7 +411,6 @@ export function Profiler() {
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     }
-    release();
     setRunning(false);
   };
 
@@ -509,7 +505,7 @@ export function Profiler() {
           <div class="charts-grid">
             <TimeSeries
               title="CPU utilisation"
-              icon={<CpuMark hw={hw} size={ICON} />}
+              icon={<Glyph name="cpu" size={ICON} />}
               unit="%"
               yMax={100}
               endMs={liveEnd}
@@ -547,7 +543,6 @@ export function Profiler() {
       {session && (
         <Result
           s={session}
-          hw={hw}
           saved={saved}
           frozen={frozen}
           hasNative={Boolean(nativeProfile)}

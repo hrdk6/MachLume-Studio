@@ -28,6 +28,7 @@ const browser = await types[engine].launch({
 });
 const page = await browser.newPage();
 const version = browser.version();
+await page.addInitScript(() => localStorage.setItem("machlume-studio:intro", "seen"));
 await page.goto(`${url}/#/measure`);
 if (backend === "webgpu") {
   await page.getByRole("status").filter({ hasText: /WebGPU ready|No WebGPU/ }).waitFor();

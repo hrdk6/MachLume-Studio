@@ -77,17 +77,7 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
   - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
   - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale;
-  - each CPU, GPU and NPU marked with its maker's own logo, in the maker's colours, when discovery
-    identifies the maker, and with its product family's logo when the device's name says the family
-    and the family has one (Intel Arc, GeForce). An Intel processor's tile carries its badge, the
-    sticker on the PC (Core Ultra 5, Core i7, …), when its name gives the badge's tier and
-    generation. Each part is identified on its own (an AMD processor with an NVIDIA GPU gets one
-    of each), and anything unidentified gets a generic icon.
-    The logos are the makers' files, bundled and never fetched
-    ([sources, licences and usage rules](docs/VENDOR_LOGOS.md));
-  - 3D particles behind every live reading that come in from the tile's left edge and grow denser,
-    faster, brighter and further-reaching as the part gets busier. They stand still while anything
-    is being measured, follow reduced motion, and turn off from the command palette.
+  - each CPU, GPU and NPU shown with its icon and its exact name, as hardware discovery reports it.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
 
@@ -390,7 +380,8 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 | `src/model/` | performance model (pure functions), calibration, error analysis, recommendation |
 | `src/engine/` | WebLLM adapter with call counters and kernel profiler; wllama (llama.cpp) adapter; trial protocol |
 | `src/data/` | `models.json` (official configs, WebLLM builds, GGUF file facts), `quality.json` (published scores with sources) |
-| `src/ui/` | Preact screens and SVG charts |
+| `src/ui/` | Preact screens and SVG charts; `intro/` is the first-run film and the live logo it ends on |
+| `scripts/intro/` | The film's source: the laptop, the liquid and the logo, generated in Blender from fixed seeds (see its README) |
 | `src/desktop/` | Desktop app: typed bridge to the Rust core, live telemetry store, workload analysis |
 | `src-tauri/` | Desktop app's native core (Rust): hardware and NPU discovery, PDH and DXCore telemetry, Ollama profiling, NPU runs through OpenVINO, sessions |
 | `api/`, `shared/` | Vercel functions and the zod schema shared with the client |

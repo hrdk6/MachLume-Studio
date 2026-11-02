@@ -1,18 +1,15 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { native, type HardwareInfo, type NpuBenchOutput, type NpuInfo, type NpuResult, type NpuRuntimes, type RuntimeCheck } from "../../../desktop/native";
-import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, npuBrand, npuMetrics, peaks, telemetryStage, type Lamp, type Peak, type Stage } from "../../../desktop/npu";
+import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, npuMetrics, peaks, telemetryStage, type Lamp, type Peak, type Stage } from "../../../desktop/npu";
 import { latest, useTelemetry } from "../../../desktop/telemetry";
 import { setState, useAppState } from "../../../state/store";
 import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
 import { toast } from "../../components/Toasts";
-import { holdStill } from "../../particles/engine";
-import { npuIdentity, prettyName } from "../../../desktop/vendors";
-import { Particles } from "../../components/Particles";
-import { HardwareMark } from "../../icons/VendorLogo";
-import { share } from "../../particles/load";
-import { BRAND, Spark, Tile } from "./common";
+import { prettyName } from "../../../desktop/vendors";
+import { Glyph } from "../../icons/Glyph";
+import { HEAD_ICON, Spark, Tile } from "./common";
 
 /** The runtime checks load OpenVINO, so they run once per app session unless asked again. */
 let checked: Promise<NpuRuntimes> | null = null;
@@ -280,8 +277,6 @@ function NpuCard(props: { n: NpuInfo }) {
   const { rt, error, recheck } = useRuntimes();
   const [run, setRun] = useState<{ fraction: number; label: string } | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
-  const brand = npuBrand(n);
-  const id = npuIdentity(n);
   const bench = benchFor(app.npuBench, n);
   const util = n.luid ? `npu.${n.luid}.util` : "";
   const shared = n.luid ? latest(t, `npu.${n.luid}.mem.shared`) : null;
@@ -291,8 +286,6 @@ function NpuCard(props: { n: NpuInfo }) {
   const start = async () => {
     setRunError(null);
     setRun({ fraction: 0, label: "Starting" });
-    // The particle fields on this screen stand still while the NPU is measured.
-    const release = holdStill();
     try {
       const out = await native.benchNpu({}, (e) => {
         if (e.kind === "progress") setRun({ fraction: e.fraction, label: e.label });
@@ -308,7 +301,6 @@ function NpuCard(props: { n: NpuInfo }) {
     } catch (e) {
       setRunError(String((e as Error)?.message ?? e));
     } finally {
-      release();
       setRun(null);
     }
   };
@@ -317,10 +309,9 @@ function NpuCard(props: { n: NpuInfo }) {
     <section class="panel npu" aria-labelledby={`npu-${n.deviceId}`}>
       <header class="hw-head">
         <div>
-          <span class="hw-brand">
-            <HardwareMark kind="npu" id={id} size={BRAND} label />
-            {/* With the maker's logo shown, the line drops the maker's name; without it, npuBrand's line names the maker. */}
-            {id.vendor ? (id.line ?? (n.kind === "npu" ? "NPU" : "Compute accelerator")) : brand.line}
+          <span class="hw-kind">
+            <Glyph name="npu" size={HEAD_ICON} />
+            {n.kind === "npu" ? "NPU" : "Compute accelerator"}
           </span>
           <h2 id={`npu-${n.deviceId}`}>{prettyName(n.name)}</h2>
           <p class="small muted">
@@ -339,7 +330,6 @@ function NpuCard(props: { n: NpuInfo }) {
             unit="%"
             sub={shared === null ? undefined : `${bytes(shared * 1e9)} of shared memory in use`}
             spark={<Spark samples={t.samples} catalog={t.catalog} id={util} color="var(--meas)" max={100} />}
-            activity={<Particles seed={`npu.${n.luid}`} load={share(busy)} color="var(--meas)" />}
           />
         )}
       </header>

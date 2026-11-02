@@ -2,6 +2,7 @@
 // Usage: node scripts/make-icons.mjs  (uses an installed Chrome or Edge through Playwright)
 import { chromium } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const svg = readFileSync(new URL("../public/icons/icon.svg", import.meta.url), "utf8");
 const channel = process.env.PW_CHANNEL || "msedge";
@@ -15,7 +16,7 @@ async function render(size, out, maskable = false) {
       <div style="width:${size * 0.8}px;height:${size * 0.8}px">${svg.replace("<svg ", '<svg width="100%" height="100%" ')}</div></div>`
     : svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
   await page.setContent(`<html><body style="margin:0;background:transparent">${inner}</body></html>`);
-  await page.screenshot({ path: new URL(`../public/icons/${out}`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"), omitBackground: !maskable });
+  await page.screenshot({ path: fileURLToPath(new URL(`../public/icons/${out}`, import.meta.url)), omitBackground: !maskable });
 }
 
 await render(192, "icon-192.png");

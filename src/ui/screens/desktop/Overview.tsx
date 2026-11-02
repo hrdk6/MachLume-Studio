@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { SavedSession } from "../../../desktop/calibration";
 import { native, type HardwareInfo, type OllamaStatus } from "../../../desktop/native";
-import { cpuName, gpuIdentity, npuIdentity, prettyName } from "../../../desktop/vendors";
+import { cpuName, prettyName } from "../../../desktop/vendors";
 import { experiments, personalBests, type Best } from "../../../desktop/records";
 import { isStale, latest, metricIndex, useTelemetry } from "../../../desktop/telemetry";
 import { MIN_RUNS_FOR_CALIBRATION } from "../../../model/calibrate";
@@ -12,10 +12,7 @@ import { bytes, rate, sig, watts } from "../../format";
 import { href } from "../../router";
 import { Notice } from "../../components/bits";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
-import { HardwareMark } from "../../icons/VendorLogo";
-import { Particles } from "../../components/Particles";
-import { DISK_FULL, heat, NET_FULL, POWER_SPAN, share, throughput, withinRange } from "../../particles/load";
-import { BADGE, CpuMark, GpuMark, gpuLuids, metricById, metricsIn, ModelName, NpuMark, npuLuids, PartName, rangeOf, Spark, Tile } from "./common";
+import { gpuLuids, metricById, metricsIn, ModelName, npuLuids, PartName, Spark, Tile } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 interface Step {
@@ -182,7 +179,7 @@ function listed(parts: JSX.Element[]): (JSX.Element | string)[] {
   return parts.flatMap((p, i) => (i === 0 ? [p] : [i === parts.length - 1 ? " and " : ", ", p]));
 }
 
-/** What this PC is, in one sentence: each part discovery found, with its maker's mark beside its name. */
+/** What this PC is, in one sentence: each part discovery found, with its icon beside its name. */
 function ThisPc(props: { hw: HardwareInfo }) {
   const { hw } = props;
   const gpus = hw.gpus.filter((g) => !g.software);
@@ -190,17 +187,17 @@ function ThisPc(props: { hw: HardwareInfo }) {
   const npus = hw.npus.filter((n) => n.kind === "npu");
   return (
     <>
-      <PartName mark={<CpuMark hw={hw} size={18} />} name={cpuName(hw.cpu.brand) || "An unnamed processor"} />
+      <PartName glyph="cpu" name={cpuName(hw.cpu.brand) || "An unnamed processor"} />
       {gpus.length > 0 && (
         <>
           {" with "}
-          {listed(gpus.map((g) => <PartName mark={<HardwareMark kind="gpu" id={gpuIdentity(g)} size={18} />} name={prettyName(g.name) || "an unnamed graphics adapter"} />))}
+          {listed(gpus.map((g) => <PartName glyph="gpu" name={prettyName(g.name) || "an unnamed graphics adapter"} />))}
         </>
       )}
       {npus.length > 0 && (
         <>
           {", "}
-          {listed(npus.map((n) => <PartName mark={<HardwareMark kind="npu" id={npuIdentity(n)} size={18} />} name={`${prettyName(n.name)}${/\bnpu\b/i.test(n.name) ? "" : " NPU"}`} />))}
+          {listed(npus.map((n) => <PartName glyph="npu" name={`${prettyName(n.name)}${/\bnpu\b/i.test(n.name) ? "" : " NPU"}`} />))}
         </>
       )}
       , {bytes(hw.memory.totalBytes)} of RAM, {hw.os}.
@@ -225,7 +222,6 @@ export function Overview() {
     .some((m) => (latest(t, m.id) ?? 0) > 0);
   const setup = useSetup();
   const collector = samples.slice(-20).map((s) => s.collectorUs / 1e3);
-  const power = rangeOf(samples, metricIndex(catalog, "power.package"));
   const avgCost = collector.length ? collector.reduce((a, b) => a + b, 0) / collector.length : null;
 
   return (
@@ -254,8 +250,7 @@ export function Overview() {
           sub={<>at {sig(latest(t, "cpu.freq") ?? NaN, 3)} GHz average</>}
           spark={spark("cpu.util", "var(--comp)", 100)}
           title={metricById(catalog, "cpu.util")?.source}
-          icon={<CpuMark hw={hw} badge={BADGE} />}
-          activity={<Particles seed="cpu" load={share(latest(t, "cpu.util"))} color="var(--comp)" />}
+          icon={<Glyph name="cpu" />}
         />
         <Tile
           label="CPU package power"
@@ -266,15 +261,6 @@ export function Overview() {
           unavailable={metricById(catalog, "power.package") ? undefined : unavailable("CPU package power")}
           title={metricById(catalog, "power.package")?.note ?? undefined}
           icon={<Glyph name="power" />}
-          activity={
-            metricById(catalog, "power.package") && (
-              <Particles
-                seed="power"
-                load={withinRange(latest(t, "power.package"), power?.[0], power?.[1], POWER_SPAN)}
-                color="var(--comp)"
-              />
-            )
-          }
         />
         <Tile
           label="Memory in use"
@@ -287,7 +273,6 @@ export function Overview() {
           }
           spark={spark("mem.used_pct", "var(--mem)", 100)}
           icon={<Glyph name="memory" />}
-          activity={<Particles seed="memory" load={share(latest(t, "mem.used_pct"))} color="var(--mem)" />}
         />
         {gpuLuids(catalog).map((luid) => {
           const util = metricById(catalog, `gpu.${luid}.util`);
@@ -306,8 +291,7 @@ export function Overview() {
               }
               spark={spark(`gpu.${luid}.util`, "var(--meas)", 100)}
               title={util?.note ?? undefined}
-              icon={<GpuMark hw={hw} luid={luid} />}
-              activity={<Particles seed={`gpu.${luid}`} load={share(latest(t, `gpu.${luid}.util`))} color="var(--meas)" />}
+              icon={<Glyph name="gpu" />}
             />
           );
         })}
@@ -326,8 +310,7 @@ export function Overview() {
               }
               spark={spark(`npu.${luid}.util`, "var(--meas)", 100)}
               title={util?.note ?? undefined}
-              icon={<NpuMark hw={hw} luid={luid} />}
-              activity={<Particles seed={`npu.${luid}`} load={share(latest(t, `npu.${luid}.util`))} color="var(--meas)" />}
+              icon={<Glyph name="npu" />}
             />
           );
         })}
@@ -340,7 +323,6 @@ export function Overview() {
             spark={spark(z.id, "var(--bad)")}
             title={z.note ?? undefined}
             icon={<Glyph name="thermal" />}
-            activity={<Particles seed={z.id} load={heat(latest(t, z.id))} color="var(--bad)" />}
           />
         ))}
         <Tile
@@ -350,13 +332,6 @@ export function Overview() {
           sub={<>read {rate(latest(t, "disk.read"))}, write {rate(latest(t, "disk.write"))}</>}
           spark={spark("disk.read", "var(--mem)")}
           icon={<Glyph name="storage" />}
-          activity={
-            <Particles
-              seed="disk"
-              load={throughput((latest(t, "disk.read") ?? 0) + (latest(t, "disk.write") ?? 0), DISK_FULL)}
-              color="var(--mem)"
-            />
-          }
         />
         <Tile
           label="Network"
@@ -365,13 +340,6 @@ export function Overview() {
           sub={<>in {rate(latest(t, "net.rx"))}, out {rate(latest(t, "net.tx"))}</>}
           spark={spark("net.rx", "var(--mem)")}
           icon={<Glyph name="network" />}
-          activity={
-            <Particles
-              seed="network"
-              load={throughput((latest(t, "net.rx") ?? 0) + (latest(t, "net.tx") ?? 0), NET_FULL)}
-              color="var(--mem)"
-            />
-          }
         />
       </section>
 
@@ -416,11 +384,6 @@ export function Overview() {
         <p class="small faint">
           Sampling every {catalog?.intervalMs ?? "–"} ms. Collecting one sample takes {avgCost === null ? "–" : `${sig(avgCost, 2)} ms`} of MachLume Studio's own time. Nothing
           leaves this PC.
-        </p>
-        <p class="small faint">
-          The particles behind each reading come in from the tile's left edge and follow its load: the busier the part, the more of them, the faster and
-          brighter they move and the further across they reach. Drawing them uses some CPU and power, which shows in these readings: they stop while a
-          benchmark or profiled run is measuring, and the command palette (Ctrl K) turns them off.
         </p>
       </section>
     </>

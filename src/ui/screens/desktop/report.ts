@@ -22,8 +22,8 @@ function appCss(): string {
 
 export function reportHtml(root: HTMLElement, title: string, subtitle: string): string {
   const clone = root.cloneNode(true) as HTMLElement;
-  // Controls do nothing in a saved page, and a particle canvas would save blank.
-  for (const el of clone.querySelectorAll("button, select, input, .no-export, .particles")) el.remove();
+  // Controls do nothing in a saved page.
+  for (const el of clone.querySelectorAll("button, select, input, .no-export")) el.remove();
   for (const d of clone.querySelectorAll("details")) d.setAttribute("open", "");
   const theme = document.documentElement.getAttribute("data-theme");
   return `<!doctype html>

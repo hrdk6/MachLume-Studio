@@ -27,7 +27,6 @@ import { bytes, sig } from "../../format";
 import { href } from "../../router";
 import { Notice, SourceTag } from "../../components/bits";
 import { toast } from "../../components/Toasts";
-import { holdStill } from "../../particles/engine";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 const FIT_TEXT: Record<Fit, { led: "ok" | "warn" | "bad"; text: string }> = {
@@ -177,7 +176,6 @@ export function Models() {
     setSweepError(null);
     const counts = threadCandidates(logical, perfCores);
     const points: ThreadPoint[] = [];
-    const release = holdStill();
     try {
       for (const [i, n] of counts.entries()) {
         setSweeping(`Measuring at ${n} threads (${i + 1} of ${counts.length})`);
@@ -194,7 +192,6 @@ export function Models() {
     } catch (e) {
       setSweepError(String((e as Error)?.message ?? e));
     }
-    release();
     setSweeping(null);
   };
 

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
+import type { ComponentType } from "preact";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ScreenBoundary } from "./ui/components/ScreenBoundary";
 import { CommandPalette, type Command } from "./ui/components/CommandPalette";
 import { Toasts } from "./ui/components/Toasts";
 import { UPDATE_EVENT } from "./ui/updates";
-import { href, navigate, useRoute, type Route } from "./ui/router";
+import { href, navigate, parseHash, useRoute, type Route } from "./ui/router";
+import { introSeen, markIntroSeen } from "./ui/intro/plan";
 import { sig } from "./ui/format";
 import { latest, useTelemetry } from "./desktop/telemetry";
 import { native } from "./desktop/native";
@@ -74,12 +76,29 @@ const NAV: { route: Route; label: string; step?: number }[] = [
   { route: "fleet", label: "Fleet" },
 ];
 
+/** The spider M's legs on one side, in the weight for small sizes; the other four are their mirror image. */
+const LOGO_LEGS = [
+  "M200.7 168.2C178.4 159.2 155.8 151 132.9 143.6C132.1 99.2 149.3 57.3 168 18C123.5 56.8 95 114.5 93.8 173.9C127.5 179.8 161.7 181.3 195.3 187.8Z",
+  "M192.3 195.2C149.7 191 107.1 186.5 64.5 181.7C70.6 121.6 95.5 65.4 126 14C65 64.9 28.1 141.4 18.1 219.6C76 221.7 133.9 218.7 191.7 216.8Z",
+  "M187.4 228.2C122 254.4 58.2 284.6 -3.6 318.5C2.9 406.7 37.6 493.4 96 560C63.3 490.7 38.4 415.9 38.7 338.5C86.8 312.6 142.6 275.6 196.6 247.8Z",
+  "M190.6 290C160.2 290 129.7 294.3 100.8 303.9C100.4 407.6 123.5 512.2 172 604C148 515.2 132.3 423 138.7 330.7C156.4 322.6 174.6 315.4 193.4 310Z",
+];
+
 function Logo() {
   return (
     <svg viewBox="0 0 512 512" aria-hidden="true">
       <rect width="512" height="512" fill="var(--ink)" />
-      <path d="M96 404 L272 172 H420" fill="none" stroke="var(--paper)" stroke-width="40" stroke-linecap="square" stroke-linejoin="miter" />
-      <rect x="244" y="144" width="56" height="56" fill="var(--comp)" />
+      <g transform="translate(82 46) scale(0.68)" fill="var(--paper)">
+        {LOGO_LEGS.map((d) => (
+          <path key={d} d={d} />
+        ))}
+        <g transform="matrix(-1 0 0 1 512 0)">
+          {LOGO_LEGS.map((d, i) => (
+            <path key={d} d={d} fill={i === 1 ? "var(--comp)" : undefined} />
+          ))}
+        </g>
+        <path d="M171 150H219L256 248L293 150H341V414H301V266L256 353L211 266V414H171Z" />
+      </g>
     </svg>
   );
 }
@@ -106,8 +125,21 @@ function ThemeToggle() {
   );
 }
 
+/** Cream from the first paint; the film and its engine load as their own chunk, for first visits only. */
+function IntroGate(props: { onDone: () => void }) {
+  const [View, setView] = useState<ComponentType<{ onDone: () => void }> | null>(null);
+  useEffect(() => {
+    import("./ui/intro/Intro").then((m) => setView(() => m.Intro)).catch(props.onDone);
+  }, []);
+  return View ? <View onDone={props.onDone} /> : <div class="intro" />;
+}
+
 export function App() {
   const { route, params } = useRoute();
+  // A demo link starts measuring straight away, and a film must not run over a measurement.
+  const [intro, setIntro] = useState(() => !introSeen() && parseHash(location.hash).route !== "demo");
+  const introOpen = useRef(intro);
+  introOpen.current = intro;
   const caps = useCaps();
   const online = useOnline();
   const state = useAppState();
@@ -125,6 +157,7 @@ export function App() {
   // Ctrl+K (Cmd+K) anywhere, or "/" when not typing, opens the command palette.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (introOpen.current) return;
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -169,7 +202,6 @@ export function App() {
   };
 
   const theme = state.settings.theme;
-  const particles = state.settings.particles;
   const commands = useMemo((): Command[] => {
     const go = (r: Route, label: string, glyph: GlyphName, hint?: string, keywords?: string): Command => ({
       id: `go-${r}`,
@@ -219,16 +251,14 @@ export function App() {
           icon: <Glyph name="theme" />,
           run: () => setState((st) => ({ ...st, settings: { ...st.settings, theme: t } })),
         });
-    if (desktop)
-      out.push({
-        id: "particles",
-        group: "Do",
-        label: particles ? "Turn off the activity particles" : "Turn on the activity particles",
-        hint: "Overview, Hardware",
-        keywords: "particles animation motion 3d effects load",
-        icon: <Glyph name="particles" />,
-        run: () => setState((st) => ({ ...st, settings: { ...st.settings, particles: !st.settings.particles } })),
-      });
+    out.push({
+      id: "intro",
+      group: "Do",
+      label: "Play the intro again",
+      keywords: "logo film animation welcome start",
+      icon: <Glyph name="play" />,
+      run: () => setIntro(true),
+    });
     for (const m of models)
       out.push({
         id: `profile-${m}`,
@@ -240,10 +270,11 @@ export function App() {
         run: () => navigate("profiler", { model: m }),
       });
     return out;
-  }, [desktop, theme, models, particles]);
+  }, [desktop, theme, models]);
 
   return (
-    <div class="shell">
+    <>
+    <div class="shell" inert={intro}>
       <a class="skip-link" href="#main">
         Skip to content
       </a>
@@ -328,5 +359,14 @@ export function App() {
       {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
       <Toasts />
     </div>
+    {intro && (
+      <IntroGate
+        onDone={() => {
+          markIntroSeen();
+          setIntro(false);
+        }}
+      />
+    )}
+    </>
   );
 }

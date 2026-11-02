@@ -10,6 +10,11 @@ function trackErrors(page: Page): string[] {
   return errors;
 }
 
+// These tests are about the app; the intro in front of it has its own, in intro.spec.ts.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("machlume-studio:intro", "seen"));
+});
+
 test("home loads with the roofline hero and step navigation", async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto("/");
