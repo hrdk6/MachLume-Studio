@@ -80,6 +80,31 @@ pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
     std::fs::remove_file(file(dir, id)?).map_err(|e| e.to_string())
 }
 
+/// Copies the sessions an earlier install saved in `from` into `to`, once: only while `to` does not
+/// exist yet, so a session deleted later never comes back. Copies, never moves, so the earlier
+/// install keeps its own. Returns how many were copied.
+pub fn adopt(from: &Path, to: &Path) -> usize {
+    if to.exists() || !from.is_dir() {
+        return 0;
+    }
+    let Ok(entries) = std::fs::read_dir(from) else { return 0 };
+    if std::fs::create_dir_all(to).is_err() {
+        return 0;
+    }
+    let mut n = 0;
+    for e in entries.flatten() {
+        let path = e.path();
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+        if path.extension().and_then(|s| s.to_str()) != Some("json") || !valid_id(id) {
+            continue;
+        }
+        if e.metadata().map(|m| m.len() as usize <= MAX_SESSION_BYTES).unwrap_or(false) && std::fs::copy(&path, to.join(format!("{id}.json"))).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
 /// Reports are bounded like sessions.
 pub const MAX_REPORT_BYTES: usize = 32 * 1024 * 1024;
 
@@ -158,5 +183,21 @@ mod tests {
         delete(&dir, &meta.id).unwrap();
         assert!(list(&dir).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn adopts_an_earlier_installs_sessions_once() {
+        let root = std::env::temp_dir().join(format!("machlume-adopt-test-{}", std::process::id()));
+        let (old, new) = (root.join("old"), root.join("new"));
+        let meta = save(&old, json!({ "label": "old run", "result": { "model": "m:1" } })).unwrap();
+        std::fs::write(old.join("notes.txt"), "not a session").unwrap();
+        assert_eq!(adopt(&old, &new), 1);
+        assert_eq!(list(&new)[0].label, "old run");
+        assert_eq!(list(&old).len(), 1, "the earlier install keeps its copy");
+        delete(&new, &meta.id).unwrap();
+        assert_eq!(adopt(&old, &new), 0, "a deleted session stays deleted");
+        assert!(list(&new).is_empty());
+        assert_eq!(adopt(&root.join("missing"), &root.join("other")), 0);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

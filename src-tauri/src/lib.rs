@@ -195,7 +195,12 @@ pub fn run() {
     tauri::Builder::default()
         .setup(move |app| {
             // Sessions live in the app's own data folder (%APPDATA%/app.machlumestudio.desktop/sessions on Windows).
-            let sessions_dir = app.path().app_data_dir()?.join("sessions");
+            let data_dir = app.path().app_data_dir()?;
+            let sessions_dir = data_dir.join("sessions");
+            // Before 0.3.0 the app was Roofline Lab, with its own data folder: bring its runs across once.
+            if let Some(parent) = data_dir.parent() {
+                session::adopt(&parent.join("app.rooflinelab.desktop").join("sessions"), &sessions_dir);
+            }
             app.manage(Arc::new(AppState { hardware: hw, telemetry: shared, sessions_dir, bench_cancel: Arc::new(AtomicBool::new(false)), bench_busy: AtomicBool::new(false) }));
             Ok(())
         })

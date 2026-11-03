@@ -21,8 +21,10 @@ automated tests. Real phones have not been tested yet; see [Browser support](#br
 
 ## Desktop app (Windows, preview)
 
-**Download:** [MachLume Studio Desktop 0.2.0 (preview)](https://github.com/hrdk6/MachLume-Studio/releases/tag/desktop-v0.2.0)
-is an unsigned installer, so Windows SmartScreen asks once.
+**Download:** [MachLume Studio Desktop 0.3.0 (preview)](https://github.com/hrdk6/MachLume-Studio/releases/tag/desktop-v0.3.0)
+is an unsigned installer, so Windows SmartScreen asks once. Earlier previews were called Roofline Lab.
+0.3.0 installs beside one and copies its saved runs across on first start. You can then uninstall
+Roofline Lab.
 
 The desktop app is the same UI in a native Tauri 2 shell, with a Rust core that reads the PC's own
 telemetry. It watches what the hardware does while a local model runs and lines the two up:
@@ -79,7 +81,9 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
   - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
   - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale;
-  - each CPU, GPU and NPU shown with its icon and its exact name, as hardware discovery reports it.
+  - each CPU, GPU and NPU shown with its icon and its exact name, as hardware discovery reports it;
+  - a short film on first start, flowing from the PC's parts up into the logo, which then follows the
+    pointer until the first click.
 
 ![Desktop overview: live CPU, power, memory, GPU and per-core load](docs/screenshots/desktop/home.png)
 
@@ -153,6 +157,8 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
 - It talks only to Ollama on `127.0.0.1` and, when you choose to share, to the Fleet API.
 - Recorded sessions stay in its data folder. Exported reports go to `Downloads\MachLume Studio`, never
   over an existing file.
+- On first start it copies runs saved by Roofline Lab (`%APPDATA%\app.rooflinelab.desktop\sessions`)
+  into its own folder. It leaves the originals in place.
 - The UI can call only the 18 commands its capability file allows.
 
 ## How it works
