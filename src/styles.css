@@ -1,9 +1,11 @@
 /* MachLume Studio: a measuring instrument.
    Surfaces are one colour (true black in the dark theme, white in the light one) and every structure
-   is a 1px rule: no gradients, glows, shadows, blur or rounded corners. Every chart is a black display
-   in both themes, its traces drawn at the window's own pixel size. One family, Archivo, whose width
-   axis carries the hierarchy: extended and heavy for headings, condensed for readouts.
-   Colour carries meaning only: teal = memory-bound, amber = compute-bound, blue = measured.
+   is a 1px rule: no gradients, glows, shadows, blur or rounded corners. A fill under a trace is flat.
+   Every chart is a black display in both themes, its traces drawn at the window's own pixel size. One
+   family, Archivo, whose width axis carries the hierarchy: extended and heavy for headings, condensed
+   for readouts; code is the only monospace, because it is the only thing typed exactly as shown.
+   Colour carries meaning only: teal = memory-bound, amber = compute-bound, blue = measured. On live
+   charts the same hues name the part: amber the CPU, teal memory, blue the GPU and NPU, red heat.
    Motion answers state: one entrance per screen, traces draw in, readouts settle. All of it stops
    under reduced motion. */
 
@@ -83,12 +85,12 @@
     color-scheme: dark;
     --paper: #000000;
     --surface: #000000;
-    --raised: #0e0e0e;
-    --rule: #1f1f1f;
-    --rule-strong: #343434;
+    --raised: #161616;
+    --rule: #242424;
+    --rule-strong: #3a3a3a;
     --ink: #ededed;
     --ink-2: #a3a3a3;
-    --ink-3: #7a7a7a;
+    --ink-3: #858585;
     --on-ink: #000000;
     --ink-hover: #cfcfcf;
     --mem: #3cd6c0;
@@ -97,9 +99,9 @@
     --bad: #ff6e6e;
     --warn: #ffc857;
     --ok: #56d88e;
-    --bad-bg: #000000;
-    --warn-bg: #000000;
-    --ok-bg: #000000;
+    --bad-bg: #1f0d0d;
+    --warn-bg: #1c1505;
+    --ok-bg: #0a1a11;
     --focus: #8ea8ff;
     --screen-edge: #262626;
     --led-off: #3c3c3c;
@@ -113,12 +115,12 @@
   color-scheme: dark;
   --paper: #000000;
   --surface: #000000;
-  --raised: #0e0e0e;
-  --rule: #1f1f1f;
-  --rule-strong: #343434;
+  --raised: #161616;
+  --rule: #242424;
+  --rule-strong: #3a3a3a;
   --ink: #ededed;
   --ink-2: #a3a3a3;
-  --ink-3: #7a7a7a;
+  --ink-3: #858585;
   --on-ink: #000000;
   --ink-hover: #cfcfcf;
   --mem: #3cd6c0;
@@ -127,9 +129,9 @@
   --bad: #ff6e6e;
   --warn: #ffc857;
   --ok: #56d88e;
-  --bad-bg: #000000;
-  --warn-bg: #000000;
-  --ok-bg: #000000;
+  --bad-bg: #1f0d0d;
+  --warn-bg: #1c1505;
+  --ok-bg: #0a1a11;
   --focus: #8ea8ff;
   --screen-edge: #262626;
   --led-off: #3c3c3c;
@@ -268,6 +270,9 @@ code,
 .led[data-state="ok"] {
   background: var(--led-ok);
 }
+.led[data-state="info"] {
+  background: var(--meas);
+}
 .led[data-state="warn"] {
   background: var(--led-warn);
 }
@@ -331,7 +336,6 @@ code,
   gap: 8px;
   min-height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--rule);
   color: var(--ink-2);
   font-size: 0.8rem;
   font-weight: 600;
@@ -432,9 +436,40 @@ kbd {
 .ticker:hover {
   border-color: var(--ink-3);
 }
+.ticker[data-stale] .ticker-value {
+  color: var(--ink-3);
+}
 @media (min-width: 1100px) {
   .ticker {
     display: flex;
+  }
+}
+/* On the desktop the rail's rule runs up through the top bar, and the readings hang from that line as
+   full-height cells: one edge for the whole window instead of a box floating beside the name. */
+@media (min-width: 960px) {
+  .shell.desktop .topbar {
+    align-items: stretch;
+    gap: 0;
+  }
+  .shell.desktop .brand {
+    flex: 0 0 calc(var(--rail-w) - var(--gutter));
+    border-right: 1px solid var(--rule);
+  }
+  .shell.desktop .topbar-actions {
+    align-items: center;
+  }
+  .shell.desktop .ticker {
+    height: auto;
+    margin: 0;
+    border: 0;
+  }
+  .shell.desktop .ticker-cell {
+    padding: 0 16px;
+    border-left: 0;
+    border-right: 1px solid var(--rule);
+  }
+  .shell.desktop .ticker:hover {
+    background: var(--raised);
   }
 }
 
@@ -511,7 +546,7 @@ main {
   justify-content: center;
   gap: 3px;
   min-height: var(--nav-h);
-  color: var(--ink-3);
+  color: var(--ink-2);
   text-decoration: none;
   font-size: 0.72rem;
   font-weight: 650;
@@ -570,10 +605,14 @@ main {
   flex: 0 0 80px;
   scroll-snap-align: start;
 }
-.nav.many .nav-sep {
+/* Each group's name is a rule in the strip, and a label in the rail. */
+.nav.many .nav-group {
   flex: 0 0 1px;
-  background: var(--rule);
   margin: 12px 0;
+  overflow: hidden;
+  background: var(--rule);
+  color: transparent;
+  font-size: 0;
 }
 
 @media (min-width: 960px) {
@@ -600,9 +639,17 @@ main {
     grid-template-columns: 1fr;
     overflow: visible;
   }
-  .nav.many .nav-sep {
-    height: 1px;
-    margin: 12px 18px;
+  .nav.many .nav-group {
+    margin: 0;
+    padding: 16px 18px 5px;
+    overflow: visible;
+    background: none;
+    color: var(--ink-3);
+    font-size: 0.76rem;
+    font-weight: 650;
+  }
+  .nav.many .nav-group:first-child {
+    padding-top: 0;
   }
   .nav a {
     flex-direction: row;
@@ -640,6 +687,26 @@ main {
   main {
     margin: 0;
     padding: 32px 40px 64px;
+  }
+  main.wide {
+    max-width: 1800px;
+  }
+  /* A tool is opened to read, not to be introduced to: the desktop app's headings give way to the data. */
+  .shell.desktop main {
+    padding: 22px 32px 56px;
+  }
+  .shell.desktop .route::before {
+    top: -22px;
+  }
+  .shell.desktop h1 {
+    font-size: 1.7rem;
+  }
+  .shell.desktop .page-head {
+    margin-bottom: 16px;
+  }
+  .shell.desktop .page-head p {
+    max-width: 92ch;
+    font-size: 0.92rem;
   }
 }
 
@@ -846,6 +913,7 @@ main {
   border-color: var(--rule-strong);
 }
 .btn.secondary:hover {
+  background: var(--raised);
   border-color: var(--ink);
 }
 .btn.danger {
@@ -854,6 +922,7 @@ main {
   border-color: color-mix(in srgb, var(--bad) 55%, transparent);
 }
 .btn.danger:hover {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
   border-color: var(--bad);
 }
 .btn.small {
@@ -899,6 +968,9 @@ main {
 }
 .notice p:last-child {
   margin-bottom: 0;
+}
+.notice p + .btn {
+  margin-top: -2px;
 }
 .notice strong:first-child {
   display: block;
@@ -1054,6 +1126,77 @@ main {
   color: var(--meas);
 }
 
+/* Findings: ruled rows, not boxes in a box. Down the left runs what was found, down the right its numbers. */
+.findings-group {
+  margin: 18px 0 6px;
+  color: var(--ink-2);
+  font-size: 0.84rem;
+  font-stretch: 100%;
+  font-weight: 650;
+}
+.findings {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.finding {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  gap: 6px 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.finding > .led {
+  margin-top: 8px;
+}
+.finding-text b {
+  font-stretch: 104%;
+}
+.finding-text p {
+  max-width: 76ch;
+  margin: 3px 0 0;
+  color: var(--ink-2);
+}
+.finding-text .btn {
+  margin-top: 10px;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(2, 7.4rem);
+  gap: 0 12px;
+  margin: 0;
+}
+.figures dt {
+  color: var(--ink-3);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.figures dd {
+  margin: 0;
+  font-size: 1.4rem;
+  font-stretch: 70%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.figures small {
+  margin-left: 3px;
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-stretch: 90%;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .finding {
+    grid-template-columns: 8px minmax(0, 1fr);
+  }
+  .figures {
+    grid-column: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Tables */
 .table-wrap {
   overflow-x: auto;
@@ -1106,6 +1249,17 @@ tbody tr:hover {
 }
 td.wrap,
 th.wrap {
+  white-space: normal;
+}
+/* A list of facts: each value beside its label, not a window's width away from it. */
+.kv-table th {
+  width: 13em;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.kv-table td {
+  padding-left: 0;
+  text-align: left;
   white-space: normal;
 }
 @media (max-width: 520px) {
@@ -1496,6 +1650,46 @@ details.why .src {
   stroke-width: 1.6;
   stroke-linejoin: round;
 }
+/* The time cursor: one moment, marked on every chart on the screen. */
+.ts .chart {
+  cursor: crosshair;
+}
+.ts .chart:focus-visible {
+  outline-offset: 4px;
+}
+.cursor {
+  pointer-events: none;
+}
+.cursor-line {
+  stroke: var(--ink);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.cursor-mark {
+  stroke: var(--screen);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+.cursor-clear {
+  fill: var(--screen);
+}
+.cursor-tag {
+  fill: var(--ink);
+}
+.chart .cursor-time {
+  fill: var(--on-ink);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+/* A point's readout stays legible over the gridlines: its letters are cut out of them. */
+.chart .pt-readout {
+  stroke: var(--paper);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.chart .pt {
+  cursor: pointer;
+}
 
 /* Draw-in: paths use pathLength="1" so one dash covers the whole line. */
 .draw {
@@ -1598,18 +1792,14 @@ details.why .src {
   border-left: 1px solid var(--rule);
 }
 .tile {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 4px;
   min-width: 0;
   padding: 14px 16px 12px;
   border-right: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
   background: var(--surface);
-  transition: background-color 0.15s;
-}
-.tile:hover {
-  background: var(--raised);
 }
 .tile .tile-label {
   display: flex;
@@ -1642,16 +1832,30 @@ details.why .src {
   color: var(--ink-3);
   font-size: 0.78rem;
 }
+/* Pushed to the tile's foot, so a row of tiles keeps its lines level however long the text above. */
 .tile svg.spark {
   display: block;
+  flex: none;
   width: 100%;
   height: 34px;
-  margin-top: 4px;
+  margin-top: auto;
+  padding-top: 4px;
+  border-bottom: 1px solid var(--rule-strong);
+  box-sizing: content-box;
 }
-.tile svg.spark path {
+.spark-area {
+  opacity: 0.16;
+}
+.spark-line {
   fill: none;
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
+}
+.spark-peak {
+  color: var(--ink-3);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 /* ---------- icons ---------- */
 /* One icon set (Glyph: 20-unit grid, 1.6 stroke, square caps), in the colour of the text it labels,
@@ -1701,46 +1905,100 @@ p.group-name {
 .charts-grid > .screen {
   margin: 0;
 }
-/* The setup checklist: done steps quiet, the next step carries the one button. */
-.checklist {
-  list-style: none;
-  margin: 4px 0 14px;
-  padding: 0;
-  border-top: 1px solid var(--rule);
+/* On a laptop two narrower charts side by side read better than one wide one. */
+@media (max-width: 1280px) {
+  .charts-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  }
 }
-.checklist li {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: start;
-  gap: 12px;
-  padding: 12px 0;
+/* The controls of a page of charts stay in reach while the charts scroll under them. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin: 0 0 16px;
+  padding: 8px 0;
+  background: var(--paper);
   border-bottom: 1px solid var(--rule);
 }
-.checklist li .led {
-  margin-top: 7px;
-}
-.checklist li p {
-  margin: 2px 0 0;
-}
-.checklist li.done b {
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--ink-2);
+  font-size: 0.8rem;
   font-weight: 600;
 }
-.checklist li.next {
-  padding-left: 12px;
-  border-left: 2px solid var(--meas);
+.toolbar .segmented button {
+  min-height: 32px;
+  padding: 0 11px;
 }
-.checklist li .btn {
-  align-self: center;
+.toolbar .btn.small {
+  min-height: 34px;
 }
-@media (max-width: 520px) {
-  .checklist li {
-    grid-template-columns: auto 1fr;
+.toolbar-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (min-width: 960px) {
+  .toolbar {
+    position: sticky;
+    top: var(--topbar-h);
+    z-index: 10;
   }
-  .checklist li .btn {
-    grid-column: 2;
-    justify-self: start;
-  }
+}
+/* Setup: where each step stands, then what to do next. The live tiles keep the first screen. */
+.setup {
+  margin-bottom: 16px;
+  border: 1px solid var(--rule);
+}
+.setup-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 16px 0;
+}
+.setup-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.setup-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 2px 16px;
+  margin: 0;
+  padding: 8px 16px 12px;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 0.84rem;
+}
+.setup-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setup-steps li.next {
+  color: var(--ink);
+  font-weight: 650;
+}
+.setup-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--rule);
+}
+.setup-next p {
+  margin: 0;
+}
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  align-items: start;
+  gap: 0 18px;
 }
 /* Session comparison: the best value in each row stands out by weight and a lamp. */
 .compare td.best {
@@ -1827,15 +2085,46 @@ p.group-name {
   font-stretch: 90%;
 }
 /* The profiler's roofline: the run's prefill and decode against this PC's ceilings. */
-.pred-roof {
-  max-width: 660px;
+.pred-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  align-items: start;
+  gap: 8px 20px;
   margin: 16px 0;
 }
-.core-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(24px, 1fr));
-  gap: 3px;
+.pred-grid .screen {
+  margin: 0;
+}
+.pred-roof {
+  max-width: 760px;
+}
+/* Beside the chart the table has half a panel: its headings wrap rather than push a column out of view. */
+.pred-grid table {
+  font-size: 0.84rem;
+}
+.pred-grid thead th {
+  white-space: normal;
+}
+.pred-grid .tiles {
+  margin-bottom: 12px;
+}
+/* The CPU's own colour for every core; the groups say which are which. */
+.core-groups {
+  display: flex;
+  gap: 20px;
   margin-top: 10px;
+}
+.core-group {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.core-group p {
+  margin: 0 0 6px;
+}
+.core-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
 }
 /* The bars step to each sample (twice a second) instead of animating: a 0.4 s height transition per
    sample re-laid out the page on almost every frame, which cost the whole app about 30% of a core in
@@ -1843,6 +2132,8 @@ p.group-name {
    behind the page) the Overview costs 0.2%. */
 .core-strip .core {
   position: relative;
+  flex: 1 1 14px;
+  max-width: 40px;
   height: 48px;
   background: var(--raised);
   border: 1px solid var(--rule);
@@ -1853,9 +2144,6 @@ p.group-name {
   inset: 0;
   background: var(--comp);
   transform-origin: bottom;
-}
-.core-strip .core.perf span {
-  background: var(--mem);
 }
 .avail-table td.src {
   color: var(--ink-3);

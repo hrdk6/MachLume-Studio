@@ -5,7 +5,7 @@ import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, np
 import { latest, useTelemetry } from "../../../desktop/telemetry";
 import { setState, useAppState } from "../../../state/store";
 import { bytes, sig } from "../../format";
-import { Notice } from "../../components/bits";
+import { Literal, Notice } from "../../components/bits";
 import { toast } from "../../components/Toasts";
 import { prettyName } from "../../../desktop/vendors";
 import { Glyph } from "../../icons/Glyph";
@@ -157,7 +157,9 @@ function Runs(props: { n: NpuInfo; rt: NpuRuntimes | null; rtError: string | nul
               <span class="led" data-state={CHECK_LAMP[c.status] === "off" ? undefined : CHECK_LAMP[c.status]} aria-hidden="true" />
               <div>
                 <b>{c.label}</b> <span class="faint small">{CHECK_WORD[c.status]}</span>
-                <p class="small muted">{c.detail}</p>
+                <p class="small muted">
+                  <Literal text={c.detail} />
+                </p>
                 {c.facts.length > 0 && (
                   <ul class="npu-facts small">
                     {c.facts.map((f) => (

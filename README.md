@@ -74,6 +74,8 @@ telemetry. It watches what the hardware does while a local model runs and lines 
   best. A run that beats it is marked as a new personal best.
 - **Built for daily use:**
   - a live readout of CPU, package power, memory, GPU and NPU in the top bar on every screen;
+  - point at any chart, or use the arrow keys, to read every chart on the screen at that moment;
+  - findings and advice as rows that lead with what may have cost speed, each with its numbers beside it;
   - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
   - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
   - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale;

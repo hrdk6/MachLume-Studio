@@ -2,11 +2,8 @@ import type { ComponentChildren } from "preact";
 import type { Catalog, MetricInfo, Sample } from "../../../desktop/native";
 import { metricIndex, seriesOf } from "../../../desktop/telemetry";
 import { sig } from "../../format";
-import { niceMax } from "../../components/TimeSeries";
+import { niceMax } from "../../components/axis";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
-
-/** Phosphor trace colours for up to six series, in a fixed order. */
-export const TRACE = ["var(--trace-mem)", "var(--trace-comp)", "var(--trace-meas)", "var(--trace-bad)", "var(--scr-ink-2)", "var(--trace-dim)"];
 
 /** Workload phase colours, shared by every chart and legend. */
 export const PHASE_COLOR: Record<string, string> = {
@@ -45,7 +42,10 @@ export function npuLuids(catalog: Catalog | null): string[] {
   return out;
 }
 
-/** A tiny line of the last minute of one metric. */
+/**
+ * The last minute of one metric: a line over a flat fill, standing on a baseline so its height reads as
+ * a level, with the minute's peak underneath to give the line a scale.
+ */
 export function Spark(props: { samples: Sample[]; catalog: Catalog | null; id: string; color: string; max?: number; windowMs?: number }) {
   const i = metricIndex(props.catalog, props.id);
   const pts = seriesOf(props.samples, i);
@@ -53,12 +53,20 @@ export function Spark(props: { samples: Sample[]; catalog: Catalog | null; id: s
   const end = pts.at(-1)![0];
   const win = props.windowMs ?? 60_000;
   const recent = pts.filter(([t]) => t >= end - win);
-  const max = props.max ?? niceMax(Math.max(...recent.map((p) => p[1]), 0) * 1.05);
-  const d = recent.map(([t, v], k) => `${k ? "L" : "M"}${(((t - (end - win)) / win) * 100).toFixed(2)} ${(30 - (Math.min(v, max) / max) * 28).toFixed(2)}`).join(" ");
+  const peak = Math.max(...recent.map((p) => p[1]), 0);
+  const max = props.max ?? niceMax(peak * 1.05);
+  const x = (t: number) => (((t - (end - win)) / win) * 100).toFixed(2);
+  const d = recent.map(([t, v], k) => `${k ? "L" : "M"}${x(t)} ${(30 - (Math.min(v, max) / max) * 28).toFixed(2)}`).join(" ");
   return (
-    <svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
-      <path d={d} stroke={props.color} />
-    </svg>
+    <>
+      <svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true">
+        <path class="spark-area" d={`${d} L${x(end)} 32 L${x(recent[0]![0])} 32 Z`} fill={props.color} />
+        <path class="spark-line" d={d} stroke={props.color} />
+      </svg>
+      <span class="spark-peak" title="The highest reading in the last minute">
+        peak {sig(peak, 3)} {props.catalog?.metrics[i]?.unit}
+      </span>
+    </>
   );
 }
 

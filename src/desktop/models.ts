@@ -6,6 +6,8 @@
  */
 import type { Ceilings, DeviceProfile } from "../bench/types";
 import { CPU_PREFILL_CHUNK, predictDecode, predictPrefill } from "../model/predict";
+import type { Route } from "../ui/router";
+import type { Figure } from "./analysis";
 import { calibratedPrediction, COLD_LOAD_MS, type OllamaCalibration, type SavedSession } from "./calibration";
 import type { ModelFacts } from "./native";
 import { archFromFacts } from "./predict";
@@ -248,10 +250,17 @@ export interface Advice {
   body: string;
   /** How the advice is backed: by the user's runs, or by the roofline from measured ceilings. */
   basis: "measured" | "predicted";
+  /** The numbers behind the advice. */
+  figures?: Figure[];
+  /** The way to try it here: the app cannot change Ollama's settings, but it can measure them. */
+  action?: { label: string; route: Route; params?: Record<string, string> };
 }
 
 const gb = (b: number) => `${(b / 1e9).toFixed(b >= 10e9 ? 0 : 1)} GB`;
 const pct = (x: number) => `${Math.round(Math.abs(x) * 100)}%`;
+const gbFigure = (label: string, b: number): Figure => ({ label, value: gb(b).split(" ")[0]!, unit: "GB" });
+/** A change in time as a change in speed: less time is faster. */
+const speedFigure = (label: string, x: number): Figure => (Math.abs(x) < 0.02 ? { label, value: "same" } : { label, value: pct(x), unit: x < 0 ? "faster" : "slower" });
 
 /** Decode speed to judge a model by: the user's measurement first, then calibrated, then pure. */
 export function decodeOf(r: ModelRow): { tps: number; basis: Advice["basis"] } | null {
@@ -283,6 +292,7 @@ export function advise(
       title: `For chat, ${fastest.name} is the fastest model that fits`,
       body: `About ${d.tps.toFixed(1)} tokens/s, ${d.basis === "measured" ? "measured in your saved runs" : "predicted from this PC's measured ceilings"}.${answer}`,
       basis: d.basis,
+      figures: [{ label: "Generation", value: d.tps.toFixed(1), unit: "tok/s" }, ...(fastest.speed ? [{ label: `${CHAT.genTokens}-token answer`, value: String(Math.round(fastest.speed.answerS)), unit: "s" }] : [])],
     });
   }
   for (const r of rows) {
@@ -294,6 +304,7 @@ export function advise(
         title: `${r.name} is too big for this PC`,
         body: `It needs about ${gb(r.need.total)} at a ${DEFAULT_CTX}-token context, more than ${Math.round(MAX_RAM_SHARE * 100)}% of the ${gb(ctx.totalRam)} of RAM. Windows would page constantly; a smaller or more strongly quantized version fits better.`,
         basis: "predicted",
+        figures: [gbFigure("Needs", r.need.total), gbFigure("RAM", ctx.totalRam)],
       });
     else if (r.fit === "tight")
       out.push({
@@ -302,6 +313,7 @@ export function advise(
         title: `${r.name} fits, but only by pushing other programs out of memory`,
         body: `It needs about ${gb(r.need.total)} (${gb(r.need.weights)} of weights, ${gb(r.need.kv)} of KV cache) and ${gb(ctx.freeNow)} is free now. Windows will page other programs, or parts of the model, to disk while it runs, which slows both. Closing programs helps; so does a shorter context: num_ctx 2048 saves ${gb(r.need.kv / 2)}.`,
         basis: "predicted",
+        figures: [gbFigure("Needs", r.need.total), gbFigure("Free now", ctx.freeNow)],
       });
   }
   const t = ctx.threads;
@@ -310,6 +322,7 @@ export function advise(
   const how = (n: number) => `Ollama takes it as the num_thread option (in a chat: /set parameter num_thread ${n}).`;
   const confirm = t?.basis === "measured" ? "" : " Confirm it with the profiler's Threads setting: a whole model gains less than its kernels when synchronisation and memory set the pace.";
   const p = t?.fastestPrompts;
+  const tryIt = (n: number): Advice["action"] => ({ label: `Profile at ${n} threads`, route: "profiler", params: { ...(t?.model ? { model: t.model } : {}), threads: String(n) } });
   if (t && t.best.threads !== t.current && t.answerChange < -0.05)
     out.push({
       id: "threads",
@@ -317,6 +330,8 @@ export function advise(
       title: `Run llama.cpp on ${t.best.threads} threads instead of ${t.current}`,
       body: `${where}, ${t.best.threads} threads ${t.basis === "measured" ? "answered" : "answer"} a ${CHAT.genTokens}-token reply about ${pct(t.answerChange)} faster: prompts ${change(t.prefillChange)}, generation ${change(t.decodeChange)}. ${how(t.best.threads)}${confirm}`,
       basis: t.basis,
+      figures: [speedFigure("Prompts", t.prefillChange), speedFigure("Generation", t.decodeChange)],
+      action: tryIt(t.best.threads),
     });
   else if (t && p && p.threads !== t.current && p.prefillChange < -0.15)
     out.push({
@@ -327,6 +342,8 @@ export function advise(
         `${where}, ${p.threads} threads ${t.basis === "measured" ? "processed" : "process"} prompts about ${pct(p.prefillChange)} faster than Ollama's ${t.current}, and generation is ${change(p.decodeChange)}. ` +
         `A short chat reply hardly changes (${change(p.answerChange)}), so it pays off when prompts are long: documents, retrieved context, code. ${how(p.threads)}${confirm}`,
       basis: t.basis,
+      figures: [speedFigure("Prompts", p.prefillChange), speedFigure("Generation", p.decodeChange)],
+      action: tryIt(p.threads),
     });
   else if (t)
     out.push({

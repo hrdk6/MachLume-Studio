@@ -10,7 +10,8 @@ import type { DeviceProfile } from "../../../bench/types";
 import { useAppState } from "../../../state/store";
 import { bytes, rate, sig, watts } from "../../format";
 import { href } from "../../router";
-import { Notice } from "../../components/bits";
+import { Literal, Notice } from "../../components/bits";
+import { balancedColumns, useWidth } from "../../components/useWidth";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
 import { gpuLuids, metricById, metricsIn, ModelName, npuLuids, PartName, Spark, Tile } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
@@ -144,32 +145,49 @@ function Bests(props: { sessions: SavedSession[]; ollama: OllamaStatus | null; p
   );
 }
 
-/** The setup checklist: first on the page while a step is left, at the end once all are done. */
+/**
+ * Setup as one strip above the live tiles, which are what this screen is for: where each step stands,
+ * and what to do next. It goes away once every step is done.
+ */
 function GetStarted(props: { steps: Step[]; next: Step | undefined }) {
   const { steps, next } = props;
+  if (!next) return null;
+  // The next step may be one only the user can do (installing Ollama). What the app can do now still gets its button.
+  const doable = steps.find((s) => !s.done && s.action);
   return (
-    <section class="panel" aria-labelledby="start-h">
-      <h2 id="start-h">{next ? "Get started" : "Set up"}</h2>
-      <ol class="checklist">
+    <section class="setup" aria-labelledby="start-h">
+      <div class="setup-head">
+        <h2 id="start-h">Get started</h2>
+        <span class="small muted">
+          {steps.filter((s) => s.done).length} of {steps.length} done
+        </span>
+      </div>
+      <ol class="setup-steps">
         {steps.map((s) => (
-          <li class={s.done ? "done" : s === next ? "next" : ""}>
+          <li class={s === next ? "next" : undefined}>
             <span class="led" data-state={s.done ? "ok" : undefined} aria-hidden="true" />
-            <div>
-              <b>{s.title}</b>
+            <span>
+              {s.title}
               <span class="sr-only">{s.done ? " (done)" : " (to do)"}</span>
-              <p class="small muted">{s.detail}</p>
-            </div>
-            {s.action && s === next && (
-              <a class="btn small" href={s.action.href}>
-                {s.action.label}
-              </a>
-            )}
+            </span>
           </li>
         ))}
       </ol>
-      <p class="small">
-        <a href={href("models")}>Your models</a>: what fits in this PC's memory, how fast each answers, and what would make it faster.
-      </p>
+      {[...new Set([next, doable])].map(
+        (s) =>
+          s && (
+            <div class="setup-next">
+              <p class="small muted">
+                <Literal text={s.detail} />
+              </p>
+              {s.action && (
+                <a class="btn small" href={s.action.href}>
+                  {s.action.label}
+                </a>
+              )}
+            </div>
+          ),
+      )}
     </section>
   );
 }
@@ -221,6 +239,9 @@ export function Overview() {
     .filter((m) => m.id.endsWith(".throttle"))
     .some((m) => (latest(t, m.id) ?? 0) > 0);
   const setup = useSetup();
+  const [tilesBox, tilesWidth] = useWidth<HTMLElement>(1000);
+  // The CPU, power and memory, each GPU and NPU, each thermal zone, disk and network.
+  const tileCount = 5 + gpuLuids(catalog).length + npuLuids(catalog).length + zones.length;
   const collector = samples.slice(-20).map((s) => s.collectorUs / 1e3);
   const avgCost = collector.length ? collector.reduce((a, b) => a + b, 0) / collector.length : null;
 
@@ -240,9 +261,9 @@ export function Overview() {
           <p class="small">No new sample for a few intervals. Collection may be paused (Live monitor) or the system is very busy.</p>
         </Notice>
       )}
-      {setup.next && <GetStarted {...setup} />}
+      <GetStarted {...setup} />
 
-      <section class="tiles" aria-label="Live summary">
+      <section ref={tilesBox} class="tiles" aria-label="Live summary" style={{ gridTemplateColumns: `repeat(${balancedColumns(tileCount, tilesWidth, 220)}, minmax(0, 1fr))` }}>
         <Tile
           label={<ModelName name={cpuName(hw?.cpu.brand) || "CPU"} />}
           value={latest(t, "cpu.util")}
@@ -330,7 +351,7 @@ export function Overview() {
           value={(latest(t, "disk.read") ?? 0) + (latest(t, "disk.write") ?? 0)}
           unit="MB/s"
           sub={<>read {rate(latest(t, "disk.read"))}, write {rate(latest(t, "disk.write"))}</>}
-          spark={spark("disk.read", "var(--mem)")}
+          spark={spark("disk.read", "var(--ink-2)")}
           icon={<Glyph name="storage" />}
         />
         <Tile
@@ -338,54 +359,48 @@ export function Overview() {
           value={(latest(t, "net.rx") ?? 0) + (latest(t, "net.tx") ?? 0)}
           unit="MB/s"
           sub={<>in {rate(latest(t, "net.rx"))}, out {rate(latest(t, "net.tx"))}</>}
-          spark={spark("net.rx", "var(--mem)")}
+          spark={spark("net.rx", "var(--ink-2)")}
           icon={<Glyph name="network" />}
         />
       </section>
 
-      {setup.sessions && <Bests sessions={setup.sessions} ollama={setup.ollama} profile={setup.profile} hw={hw} />}
+      <div class="overview-grid">
+        {setup.sessions && <Bests sessions={setup.sessions} ollama={setup.ollama} profile={setup.profile} hw={hw} />}
 
-      {cores.length > 0 && last && (
-        <section class="panel" aria-labelledby="cores-h">
-          <h2 id="cores-h">Logical processors</h2>
-          <p class="small muted">
-            {hw?.cpu.coreClasses.map((c, i) => `${c.cores} ${hybrid ? (i === 0 ? "performance" : "efficiency") : ""} core${c.cores === 1 ? "" : "s"}`).join(" + ")}
-            {hybrid ? ". Performance cores are drawn in the memory colour." : "."}
-          </p>
-          <div class="core-strip" role="img" aria-label={`Utilisation per logical processor: ${cores.map((m) => `${sig(last.values[metricIndex(catalog, m.id)] ?? NaN, 2)}%`).join(", ")}`}>
-            {cores.map((m, i) => {
-              const v = last.values[metricIndex(catalog, m.id)] ?? 0;
-              const isPerf = hybrid && hw?.cpu.logicalClasses[i] === perf;
-              return (
-                <div class={`core${isPerf ? " perf" : ""}`} title={`${m.label}: ${sig(v, 3)}%`}>
-                  <span style={{ transform: `scaleY(${(Math.min(100, Math.max(0, v)) / 100).toFixed(3)})` }} />
+        {cores.length > 0 && last && (
+          <section class="panel" aria-labelledby="cores-h">
+            <h2 id="cores-h">Logical processors</h2>
+            <div class="core-groups" role="img" aria-label={`Utilisation per logical processor: ${cores.map((m) => `${sig(last.values[metricIndex(catalog, m.id)] ?? NaN, 2)}%`).join(", ")}`}>
+              {(hybrid
+                ? [
+                    { name: "Performance", list: cores.filter((_, i) => hw?.cpu.logicalClasses[i] === perf) },
+                    { name: "Efficiency", list: cores.filter((_, i) => hw?.cpu.logicalClasses[i] !== perf) },
+                  ]
+                : [{ name: "", list: cores }]
+              ).map((g) => (
+                <div class="core-group" style={{ flexGrow: g.list.length }}>
+                  {g.name && <p class="small muted">{g.name}</p>}
+                  <div class="core-strip">
+                    {g.list.map((m) => {
+                      const v = last.values[metricIndex(catalog, m.id)] ?? 0;
+                      return (
+                        <div class="core" title={`${m.label}: ${sig(v, 3)}%`}>
+                          <span style={{ transform: `scaleY(${(Math.min(100, Math.max(0, v)) / 100).toFixed(3)})` }} />
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
 
-      {!setup.next && <GetStarted {...setup} />}
-
-      <section class="panel" aria-labelledby="next-h">
-        <h2 id="next-h">Explore</h2>
-        <ul class="small">
-          <li>
-            <a href={href("monitor")}>Live monitor</a>: every metric as a time series, with the sampling interval and the collector's own cost.
-          </li>
-          <li>
-            <a href={href("hardware")}>Hardware</a>: what this PC is, and which measurements it can and cannot provide, with the reason.
-          </li>
-          <li>
-            <a href={href("predict")}>Predict</a> any model in the catalogue from this PC's ceilings, op by op.
-          </li>
-        </ul>
-        <p class="small faint">
-          Sampling every {catalog?.intervalMs ?? "–"} ms. Collecting one sample takes {avgCost === null ? "–" : `${sig(avgCost, 2)} ms`} of MachLume Studio's own time. Nothing
-          leaves this PC.
-        </p>
-      </section>
+      <p class="small faint">
+        Sampling every {catalog?.intervalMs ?? "–"} ms. Collecting one sample takes {avgCost === null ? "–" : `${sig(avgCost, 2)} ms`} of MachLume Studio's own time. Nothing leaves
+        this PC.
+      </p>
     </>
   );
 }

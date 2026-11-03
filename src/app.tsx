@@ -7,7 +7,7 @@ import { UPDATE_EVENT } from "./ui/updates";
 import { href, navigate, parseHash, useRoute, type Route } from "./ui/router";
 import { introSeen, markIntroSeen } from "./ui/intro/plan";
 import { sig } from "./ui/format";
-import { latest, useTelemetry } from "./desktop/telemetry";
+import { isStale, latest, useTelemetry } from "./desktop/telemetry";
 import { native } from "./desktop/native";
 import { gpuLuids, npuLuids } from "./ui/screens/desktop/common";
 import { useCaps, useOnline } from "./ui/caps";
@@ -29,13 +29,16 @@ import { Profiler } from "./ui/screens/desktop/Profiler";
 import { Models } from "./ui/screens/desktop/Models";
 
 /** The desktop app's own screens, first in the nav when the native side is present. */
-const DESKTOP_NAV: { route: Route; label: string; glyph: GlyphName }[] = [
-  { route: "home", label: "Overview", glyph: "overview" },
+const DESKTOP_NAV: { route: Route; label: string; glyph: GlyphName; group?: string }[] = [
+  { route: "home", label: "Overview", glyph: "overview", group: "This PC" },
   { route: "hardware", label: "Hardware", glyph: "hardware" },
   { route: "monitor", label: "Live monitor", glyph: "monitor" },
+  { route: "models", label: "Your models", glyph: "models", group: "Ollama" },
   { route: "profiler", label: "AI profiler", glyph: "profiler" },
-  { route: "models", label: "Your models", glyph: "models" },
 ];
+
+/** Screens of charts and tiles, which use a large monitor's width; the others keep a reading measure. */
+const WIDE_ROUTES: Route[] = ["home", "monitor", "models", "profiler"];
 
 
 /** Four instruments in the top bar, readable from any screen; it opens the Live monitor. */
@@ -45,13 +48,13 @@ function Ticker() {
   const npu = npuLuids(t.catalog)[0];
   const cells: { label: string; id: string; unit: string }[] = [
     { label: "CPU", id: "cpu.util", unit: "%" },
-    { label: "Package", id: "power.package", unit: "W" },
+    { label: "Power", id: "power.package", unit: "W" },
     { label: "Memory", id: "mem.used_pct", unit: "%" },
     ...(gpu ? [{ label: "GPU", id: `gpu.${gpu}.util`, unit: "%" }] : []),
     ...(npu ? [{ label: "NPU", id: `npu.${npu}.util`, unit: "%" }] : []),
   ];
   return (
-    <a class="ticker" href={href("monitor")} title="Open the Live monitor" aria-label="Live readings: open the Live monitor">
+    <a class="ticker" data-stale={isStale(t) || undefined} href={href("monitor")} title="Open the Live monitor" aria-label="Live readings: open the Live monitor">
       {cells.map((c) => {
         const v = latest(t, c.id);
         return (
@@ -218,8 +221,8 @@ export function App() {
             go("home", "Overview", "overview", undefined, "home live tiles cores"),
             go("hardware", "Hardware", "hardware", undefined, "cpu gpu npu memory metrics sources"),
             go("monitor", "Live monitor", "monitor", undefined, "charts telemetry power clock"),
-            go("profiler", "AI profiler", "profiler", undefined, "ollama run record session"),
             go("models", "Your models", "models", undefined, "fit memory speed threads"),
+            go("profiler", "AI profiler", "profiler", undefined, "ollama run record session"),
           ]
         : [go("home", "Home", "overview")]),
       go("measure", "Measure", "step", "Step 1", "benchmark ceilings bandwidth"),
@@ -274,7 +277,7 @@ export function App() {
 
   return (
     <>
-    <div class="shell" inert={intro}>
+    <div class={`shell${desktop ? " desktop" : ""}`} inert={intro}>
       <a class="skip-link" href="#main">
         Skip to content
       </a>
@@ -302,24 +305,35 @@ export function App() {
           <ThemeToggle />
         </div>
       </header>
-      <nav class={`nav${desktop ? " many" : ""}`} aria-label="Steps">
+      <nav class={`nav${desktop ? " many" : ""}`} aria-label={desktop ? "Screens" : "Steps"}>
         <ul>
           {desktop &&
             DESKTOP_NAV.map((n) => (
-              <li>
-                <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
-                  <span class="step" aria-hidden="true">
-                    <Glyph name={n.glyph} />
-                  </span>
-                  <span>{n.label}</span>
-                </a>
-              </li>
+              <>
+                {n.group && (
+                  <li class="nav-group" role="presentation">
+                    {n.group}
+                  </li>
+                )}
+                <li>
+                  <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
+                    <span class="step" aria-hidden="true">
+                      <Glyph name={n.glyph} />
+                    </span>
+                    <span>{n.label}</span>
+                  </a>
+                </li>
+              </>
             ))}
-          {desktop && <li class="nav-sep" aria-hidden="true" />}
+          {desktop && (
+            <li class="nav-group" role="presentation">
+              Roofline
+            </li>
+          )}
           {NAV.map((n) => (
             <li>
               <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
-                {n.step && <span class="led nav-led" data-state={done[n.route] ? "ok" : undefined} aria-hidden="true" />}
+                {done[n.route] && <span class="led nav-led" data-state="ok" aria-hidden="true" />}
                 <span class={`step ${done[n.route] ? "done" : ""}`} aria-hidden="true">
                   {n.step ?? <Glyph name="fleet" />}
                 </span>
@@ -329,7 +343,7 @@ export function App() {
           ))}
         </ul>
       </nav>
-      <main id="main" tabIndex={-1}>
+      <main id="main" tabIndex={-1} class={desktop && WIDE_ROUTES.includes(route) ? "wide" : undefined}>
         {updateReady && (
           <div class="update-bar" role="status">
             <span>A new version of MachLume Studio is ready.</span>

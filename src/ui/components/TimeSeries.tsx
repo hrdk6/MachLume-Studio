@@ -1,6 +1,8 @@
 import type { ComponentChildren } from "preact";
-import { useId } from "preact/hooks";
+import { useEffect, useId } from "preact/hooks";
 import { sig } from "../format";
+import { nearest, niceMax, niceTicks, tickLabel } from "./axis";
+import { getCursor, setCursor, useCursor } from "./timeCursor";
 import { useWidth } from "./useWidth";
 
 export interface Series {
@@ -22,17 +24,75 @@ export interface Band {
 
 const M = { l: 40, r: 10, t: 10, b: 22 };
 
-/** A tidy upper bound for the y axis: 1, 2 or 5 × 10^k at or above the maximum. */
-export function niceMax(v: number): number {
-  if (!(v > 0)) return 1;
-  const e = 10 ** Math.floor(Math.log10(v));
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * e >= v) return m * e;
-  return 10 * e;
+/** The cursor on one chart: a hairline at the sample's time, a mark on each trace, and the time on the axis. */
+function Cursor(props: {
+  series: Series[];
+  x: (t: number) => number;
+  y: (v: number) => number;
+  top: number;
+  bottom: number;
+  right: number;
+  startMs: number;
+  endMs: number;
+  within: number;
+  /** Where the axis's time labels sit, as [from, to] in pixels. */
+  labels: [number, number][];
+  bands?: Band[];
+  endLabel?: string;
+}) {
+  const t = useCursor();
+  if (t === null || t < props.startMs || t > props.endMs) return null;
+  const x = props.x(t);
+  const phase = props.bands?.find((b) => t >= b.startMs && t <= b.endMs)?.label;
+  const moment = props.endMs - t < 50 ? (props.endLabel ?? "now") : `−${((props.endMs - t) / 1000).toFixed(1)} s`;
+  const label = phase ? `${phase}, ${moment}` : moment;
+  // SVG text has no box of its own, and this redraws too often to measure: Archivo at this size averages 5.7px.
+  const w = label.length * 5.7 + 12;
+  const tagX = Math.min(Math.max(x - w / 2, 0), props.right - w);
+  return (
+    <g class="cursor" aria-hidden="true">
+      <line class="cursor-line" x1={x} x2={x} y1={props.top} y2={props.bottom} />
+      {props.series.map((s) => {
+        const p = nearest(s.points, t, props.within);
+        return p && <rect class="cursor-mark" x={props.x(p[0]) - 3.5} y={props.y(p[1]) - 3.5} width={7} height={7} fill={s.color} />;
+      })}
+      {/* A time label the tag would cut in half goes whole. */}
+      {props.labels
+        .filter(([from, to]) => from < tagX + w && to > tagX)
+        .map(([from, to]) => (
+          <rect class="cursor-clear" x={from} y={props.bottom + 2} width={to - from} height={16} />
+        ))}
+      <rect class="cursor-tag" x={tagX} y={props.bottom + 2} width={w} height={16} />
+      <text class="cursor-time" x={tagX + w / 2} y={props.bottom + 14} text-anchor="middle">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+/** Each series with its latest value, or its value at the cursor while the cursor is on this chart. */
+function Legend(props: { series: Series[]; unit: string; startMs: number; endMs: number; within: number }) {
+  const t = useCursor();
+  const at = t !== null && t >= props.startMs && t <= props.endMs ? t : null;
+  return (
+    <div class="legend ts-legend">
+      {props.series.map((s) => {
+        const value = at === null ? s.points.at(-1)?.[1] : nearest(s.points, at, props.within)?.[1];
+        return (
+          <span>
+            <span class="sw" style={{ background: s.color, color: s.color }} />
+            {s.label} <b class="num">{value === undefined ? "–" : `${sig(value, 3)} ${props.unit}`}</b>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
  * Time-series chart on a display screen. The x axis is time relative to `endMs` (seconds before now,
- * or before the end of a recording); optional bands mark workload phases on the same clock.
+ * or before the end of a recording); optional bands mark workload phases on the same clock. Pointing
+ * at it, or the arrow keys when it has focus, reads every chart on the screen at that moment.
  */
 export function TimeSeries(props: {
   title: string;
@@ -65,11 +125,16 @@ export function TimeSeries(props: {
   const ph = H - M.t - M.b;
   const sx = (t: number) => M.l + ((t - startMs) / props.windowMs) * pw;
   const sy = (v: number) => M.t + ph - (Math.min(Math.max(v, 0), yMax) / yMax) * ph;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
+  const ticks = niceTicks(yMax);
   const secs = props.windowMs / 1000;
   const step = secs > 300 ? 60 : secs > 120 ? 30 : secs > 40 ? 10 : 5;
   const xticks: number[] = [];
   for (let s = 0; s <= secs; s += step) xticks.push(s);
+  // The right-hand label ends at the axis's end; the others are centred on their tick.
+  const xlabels = xticks.map((s): [number, number] => {
+    const at = sx(props.endMs - s * 1000);
+    return s === 0 ? [at - 26, at + 2] : [at - 20, at + 20];
+  });
   const path = (pts: [number, number][]) => pts.map(([t, v], i) => `${i ? "L" : "M"}${sx(Math.max(t, startMs)).toFixed(1)} ${sy(v).toFixed(1)}`).join(" ");
   const summary = visible
     .map((s) => {
@@ -78,6 +143,25 @@ export function TimeSeries(props: {
     })
     .join("; ");
   const empty = all.length === 0;
+  // The cursor lands on samples, from the series that has the most of them; a gap in a series reads as no value.
+  const track = visible.reduce<[number, number][]>((a, s) => (s.points.length > a.length ? s.points : a), []);
+  const within = Math.max(2000, props.windowMs / 100);
+
+  useEffect(() => () => setCursor(null), []);
+
+  const onPoint = (e: PointerEvent) => {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    setCursor(nearest(track, startMs + ((e.clientX - r.left - M.l) / pw) * props.windowMs)?.[0] ?? null);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") return setCursor(null);
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const now = getCursor();
+    const i = now === null ? track.length : track.findIndex(([t]) => t >= now);
+    setCursor(track[Math.max(0, Math.min(track.length - 1, i + (e.key === "ArrowLeft" ? -1 : 1)))]?.[0] ?? null);
+  };
+
   return (
     <figure class="screen ts">
       <div class="screen-caption">
@@ -94,7 +178,21 @@ export function TimeSeries(props: {
           </div>
         </div>
       )}
-      <svg ref={box} class="chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={titleId}>
+      <svg
+        ref={box}
+        class="chart"
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-labelledby={titleId}
+        aria-keyshortcuts="ArrowLeft ArrowRight Escape"
+        tabIndex={empty ? undefined : 0}
+        onPointerMove={onPoint}
+        onPointerLeave={() => setCursor(null)}
+        onKeyDown={onKey}
+        onBlur={() => setCursor(null)}
+      >
         <title id={titleId}>{`${props.title} (${props.unit}). ${summary}.`}</title>
         <g aria-hidden="true">
           {(props.bands ?? [])
@@ -118,7 +216,7 @@ export function TimeSeries(props: {
             <g>
               <line class="grid-major" x1={M.l} x2={M.l + pw} y1={sy(v)} y2={sy(v)} />
               <text x={M.l - 5} y={sy(v) + 4} text-anchor="end">
-                {sig(v, 3)}
+                {tickLabel(v)}
               </text>
             </g>
           ))}
@@ -140,18 +238,9 @@ export function TimeSeries(props: {
             ) : null,
           )}
         </g>
+        <Cursor series={visible} x={sx} y={sy} top={M.t} bottom={M.t + ph} right={W} startMs={startMs} endMs={props.endMs} within={within} labels={xlabels} bands={props.bands} endLabel={props.endLabel} />
       </svg>
-      <div class="legend ts-legend">
-        {visible.map((s) => {
-          const last = s.points.at(-1)?.[1];
-          return (
-            <span>
-              <span class="sw" style={{ background: s.color, color: s.color }} />
-              {s.label} <b class="num">{last === undefined ? "–" : `${sig(last, 3)} ${props.unit}`}</b>
-            </span>
-          );
-        })}
-      </div>
+      <Legend series={visible} unit={props.unit} startMs={startMs} endMs={props.endMs} within={within} />
     </figure>
   );
 }

@@ -130,46 +130,49 @@ export function PredictionPanel(props: { p: RunPrediction; source: PredictionSou
           </>
         )}
       </p>
-      <div class="tiles" style={{ marginTop: 12 }}>
-        <Tile label="Read per token" value={p.decode.phase.bytes / 1e9} unit="GB" sub="weights, KV cache and activations" />
-        <Tile label="Prefill work" value={p.prefill.phase.flops / 1e9} unit="GFLOP" sub={<>{p.promptTokens} prompt tokens</>} />
-      </div>
-
-      <div class="pred-roof">
-        <RooflineChart title={`Roofline of this PC with the run's prefill and decode`} caption={source.label} roofs={cpuRoofs(source.ceilings, bits)} points={points} />
-      </div>
-
-      <div class="table-wrap">
-        <table>
-          <caption>Where the predicted time goes. Each operation takes the longer of its compute time and its memory time, except decode attention, whose loop cannot overlap the two and takes their sum.</caption>
-          <thead>
-            <tr>
-              <th scope="col">Operation</th>
-              <th scope="col">Decode, per token</th>
-              <th scope="col">Prefill, whole prompt</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ d, f }) => (
-              <tr>
-                <th scope="row" style={{ fontWeight: 500 }}>
-                  {d.label}
-                </th>
-                <td>
-                  {ms(d.timeS)} <span class="faint">{d.bound}</span>
-                </td>
-                <td>
-                  {ms(f.timeS)} <span class="faint">{f.bound}</span>
-                </td>
-              </tr>
-            ))}
-            <tr>
-              <th scope="row">Total</th>
-              <td>{ms(p.decode.phase.totalS)}</td>
-              <td>{ms(p.prefill.phase.totalS)}</td>
-            </tr>
-          </tbody>
-        </table>
+      {/* The roofline and the time it explains sit side by side wherever the panel has the width. */}
+      <div class="pred-grid">
+        <div class="pred-roof">
+          <RooflineChart title={`Roofline of this PC with the run's prefill and decode`} caption={source.label} roofs={cpuRoofs(source.ceilings, bits)} points={points} />
+        </div>
+        <div>
+          <div class="tiles">
+            <Tile label="Read per token" value={p.decode.phase.bytes / 1e9} unit="GB" sub="weights, KV cache and activations" />
+            <Tile label="Prefill work" value={p.prefill.phase.flops / 1e9} unit="GFLOP" sub={<>{p.promptTokens} prompt tokens</>} />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <caption>Where the predicted time goes. Each operation takes the longer of its compute time and its memory time, except decode attention, whose loop cannot overlap the two and takes their sum.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Operation</th>
+                  <th scope="col">Decode, per token</th>
+                  <th scope="col">Prefill, whole prompt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ d, f }) => (
+                  <tr>
+                    <th scope="row" style={{ fontWeight: 500 }}>
+                      {d.label}
+                    </th>
+                    <td>
+                      {ms(d.timeS)} <span class="faint">{d.bound}</span>
+                    </td>
+                    <td>
+                      {ms(f.timeS)} <span class="faint">{f.bound}</span>
+                    </td>
+                  </tr>
+                ))}
+                <tr>
+                  <th scope="row">Total</th>
+                  <td>{ms(p.decode.phase.totalS)}</td>
+                  <td>{ms(p.prefill.phase.totalS)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <h3 class="small muted" style={{ marginTop: 14 }}>
@@ -227,7 +230,7 @@ export function EngineConfigPanel(props: { cfg: EngineConfig; matches: boolean }
         {!props.matches && " The log's latest load is a different model, so these lines do not describe this run."} Only these fields are read.
       </p>
       <div class="table-wrap">
-        <table>
+        <table class="kv-table">
           <tbody>
             {row("CPU build of ggml", c.cpuBackend ? `${c.cpuBackend}${BUILD[c.cpuBackend] ? ` (${BUILD[c.cpuBackend]})` : ""}` : null)}
             {row("Threads", c.threads ? `${c.threads} for decode, ${c.threadsBatch ?? c.threads} for prefill, of ${c.hardwareThreads ?? "?"} logical processors` : null)}

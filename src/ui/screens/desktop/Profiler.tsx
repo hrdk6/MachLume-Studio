@@ -10,12 +10,13 @@ import { predictRun, type RunPrediction } from "../../../desktop/predict";
 import { useAppState } from "../../../state/store";
 import { bytes, dur, sig } from "../../format";
 import { href } from "../../router";
-import { Field, Notice, Segmented } from "../../components/bits";
+import { Field, Finding, Literal, Notice, Segmented } from "../../components/bits";
 import { toast } from "../../components/Toasts";
 import { bestDecode } from "../../../desktop/records";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
-import { gpuLuids, PHASE_COLOR, Tile, TRACE } from "./common";
+import { gpuLuids, PHASE_COLOR, Tile } from "./common";
+import { hueOf, huesOf } from "./hues";
 import { CalibrationPanel } from "./CalibrationPanel";
 import { CompareSessions } from "./Compare";
 import { saveReport } from "./report";
@@ -24,9 +25,9 @@ import { loadSavedSessions, nativeProfileOf, sessionsChanged, useOllamaCalibrati
 
 // Longer prompts span several of llama.cpp's 512-token micro-batches; Ollama's default context is 4096.
 const LENGTHS = [
-  { value: "32", label: "≈32 tokens" },
-  { value: "128", label: "≈128 tokens" },
-  { value: "512", label: "≈512 tokens" },
+  { value: "32", label: "≈32" },
+  { value: "128", label: "≈128" },
+  { value: "512", label: "≈512" },
   { value: "1024", label: "≈1024" },
   { value: "2048", label: "≈2048" },
 ];
@@ -36,8 +37,14 @@ const GEN = [
   { value: "128", label: "128" },
 ];
 const PHASES = ["baseline", "load", "prefill", "decode"] as const;
-/** Colour follows meaning: a problem is a warning; facts, including good news, are neutral. */
-const kindOf = (o: Observation): "info" | "warn" => (o.concern ? "warn" : "info");
+/** In the order they matter: what may have cost speed, what happened, then what was ruled out or could not be read. */
+const FINDINGS: { title: string; has: (o: Observation) => boolean }[] = [
+  { title: "May have slowed this run", has: (o) => Boolean(o.concern) },
+  { title: "What happened", has: (o) => !o.concern && (o.verdict === "measured" || o.verdict === "consistent") },
+  { title: "Checked, nothing found", has: (o) => !o.concern && o.verdict === "not observed" },
+  { title: "Could not be read on this PC", has: (o) => !o.concern && o.verdict === "unknown" },
+];
+
 
 interface Session {
   label: string;
@@ -94,11 +101,11 @@ function RunCharts(props: { r: ProfileResult }) {
   const end = r.phases.at(-1)?.endMs ?? r.doneMs;
   const start = r.phases[0]?.startMs ?? r.requestMs;
   const windowMs = Math.max(5000, end - start);
-  const s = (ids: string[], labels: string[]): Series[] =>
-    ids
-      .map((id, k) => ({ i: metricIndex(r.catalog, id), k }))
-      .filter(({ i }) => i >= 0)
-      .map(({ i, k }) => ({ label: labels[k]!, points: seriesOf(r.samples, i), color: TRACE[k % TRACE.length]! }));
+  const s = (ids: string[], labels: string[]): Series[] => {
+    const shown = ids.map((id, k) => ({ id, i: metricIndex(r.catalog, id), k })).filter(({ i }) => i >= 0);
+    const hues = huesOf(shown.map((x) => x.id));
+    return shown.map(({ i, k }, n) => ({ label: labels[k]!, points: seriesOf(r.samples, i), color: hues[n]! }));
+  };
   const b = bands(r);
   const luid = gpuLuids(r.catalog)[0];
   return (
@@ -106,7 +113,7 @@ function RunCharts(props: { r: ProfileResult }) {
       <TimeSeries title="CPU utilisation" icon={<Glyph name="cpu" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
       <TimeSeries title="CPU clock" icon={<Glyph name="cpu" size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.freq"], ["Effective"])} />
       <TimeSeries title="Processor power" icon={<Glyph name="power" size={ICON} />} unit="W" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])} />
-      <TimeSeries title="Memory" icon={<Glyph name="memory" size={ICON} />} unit="GB available" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["mem.available"], ["Available"])} />
+      <TimeSeries title="Memory" icon={<Glyph name="memory" size={ICON} />} unit="GB" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["mem.available"], ["Available"])} />
       <TimeSeries title="Disk read" icon={<Glyph name="storage" size={ICON} />} unit="MB/s" endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["disk.read"], ["Read"])} />
       {luid && (
         <TimeSeries
@@ -242,12 +249,27 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
 
       <section class="panel" aria-labelledby="obs-h">
         <h2 id="obs-h">What the measurements show</h2>
-        {observations.map((o) => (
-          <Notice kind={kindOf(o)} title={`${o.title} (${o.verdict})`}>
-            <p class="small">{o.evidence}</p>
-          </Notice>
-        ))}
-        <p class="small faint">"Consistent" means the readings fit the explanation; they line up in time, which does not prove cause.</p>
+        {FINDINGS.map((g) => {
+          const list = observations.filter(g.has);
+          return (
+            list.length > 0 && (
+              <>
+                <h3 class="findings-group">{g.title}</h3>
+                <ul class="findings">
+                  {/* Colour follows meaning: a problem is a warning; facts, including good news, are neutral. */}
+                  {list.map((o) => (
+                    <Finding state={o.concern ? "warn" : undefined} title={o.title} tag={o.verdict === "consistent" && <span class="tag estimate">consistent</span>} figures={o.figures}>
+                      <p class="small">
+                        <Literal text={o.evidence} />
+                      </p>
+                    </Finding>
+                  ))}
+                </ul>
+              </>
+            )
+          );
+        })}
+        <p class="small faint">Every finding is a direct reading or worked out from readings, unless marked "consistent": those readings fit the explanation and line up in time, which does not prove cause.</p>
       </section>
 
       {r.engineConfig && <EngineConfigPanel cfg={r.engineConfig} matches={!r.engineConfig.modelBlob || !facts?.blob || r.engineConfig.modelBlob === facts.blob} />}
@@ -425,20 +447,23 @@ export function Profiler() {
     <>
       <div class="page-head">
         <h1>AI profiler</h1>
-        <p>
-          Runs a model you have in Ollama while MachLume Studio records the hardware, then lines the two up: what the CPU, memory, power and GPU did during
-          loading, prefill and decode. Everything stays on this PC.
-        </p>
+        <p>Runs a model you have in Ollama while recording the hardware, then lines the two up phase by phase. Everything stays on this PC.</p>
       </div>
 
       {status && !status.running && (
         <Notice kind="warn" title="Ollama is not running">
           <p class="small">{status.error}</p>
+          <button class="btn secondary small" type="button" onClick={() => void refresh()}>
+            Check again
+          </button>
         </Notice>
       )}
       {status?.running && status.models.length === 0 && (
         <Notice kind="info" title="No models in Ollama yet">
-          <p class="small">Download one in a terminal, for example <code>ollama pull qwen2.5:0.5b</code>, then refresh.</p>
+          <p class="small">Download one in a terminal, for example <code>ollama pull qwen2.5:0.5b</code>.</p>
+          <button class="btn secondary small" type="button" onClick={() => void refresh()}>
+            Check again
+          </button>
         </Notice>
       )}
 
@@ -459,7 +484,7 @@ export function Profiler() {
           <div class="row" style={{ gap: 16, flexWrap: "wrap", marginTop: 12 }}>
             <div>
               <div class="small muted" style={{ fontWeight: 600, marginBottom: 4 }}>
-                Prompt length
+                Prompt length, tokens
               </div>
               <Segmented label="Prompt length" value={bucket} onChange={setBucket} options={LENGTHS} />
             </div>
@@ -491,14 +516,17 @@ export function Profiler() {
             </p>
           )}
           <button class="btn" type="button" style={{ marginTop: 12 }} disabled={running || !model} onClick={run}>
-            {running ? "Running…" : "Run and record"}
+            {running ? "Recording…" : "Run and record"}
           </button>
         </section>
       )}
 
       {running && (
         <section class="panel" aria-live="polite" aria-labelledby="live-h">
-          <h2 id="live-h">Recording</h2>
+          <h2 id="live-h" class="row" style={{ gap: 10 }}>
+            <span class="led" data-state="live" aria-hidden="true" />
+            Recording
+          </h2>
           <p class="small">
             {!started ? "Preparing" : !first ? "Loading the model and evaluating the prompt" : `Generating: ${tokens?.kind === "tokens" ? tokens.count : 1} tokens so far`}
           </p>
@@ -511,7 +539,7 @@ export function Profiler() {
               endMs={liveEnd}
               windowMs={60_000}
               bands={liveBands}
-              series={[{ label: "CPU", points: seriesOf(t.samples, metricIndex(t.catalog, "cpu.util")), color: TRACE[0]! }]}
+              series={[{ label: "CPU", points: seriesOf(t.samples, metricIndex(t.catalog, "cpu.util")), color: hueOf("cpu.util")! }]}
             />
             <TimeSeries
               title="Package power"
@@ -520,7 +548,7 @@ export function Profiler() {
               endMs={liveEnd}
               windowMs={60_000}
               bands={liveBands}
-              series={[{ label: "Package", points: seriesOf(t.samples, metricIndex(t.catalog, "power.package")), color: TRACE[1]! }]}
+              series={[{ label: "Package", points: seriesOf(t.samples, metricIndex(t.catalog, "power.package")), color: hueOf("power.package")! }]}
             />
           </div>
         </section>

@@ -62,10 +62,7 @@ export function Hardware() {
     <>
       <div class="page-head">
         <h1>Hardware</h1>
-        <p>
-          Read from the CPU (CPUID), Windows (processor topology, memory, DXGI graphics adapters, DXCore and Plug and Play for the NPU) and the browser engine inside this
-          app (WebGPU). Nothing here needs administrator rights.
-        </p>
+        <p>What this PC is and what it can measure, read from the CPU, Windows and the browser engine inside this app. Nothing here needs administrator rights.</p>
       </div>
       {hw.notes.length > 0 && (
         <Notice kind="warn" title="Some hardware details could not be read">
@@ -105,7 +102,7 @@ export function Hardware() {
           />
         </header>
         <div class="table-wrap">
-          <table>
+          <table class="kv-table">
             <tbody>
               <tr>
                 <th scope="row">Cores</th>

@@ -12,6 +12,13 @@ import { npuActivityObservation } from "./npu";
 
 export type Verdict = "measured" | "consistent" | "not observed" | "unknown";
 
+/** A number worth reading at a glance, alongside the sentence that explains it. */
+export interface Figure {
+  label: string;
+  value: string;
+  unit?: string;
+}
+
 export interface Observation {
   id: string;
   title: string;
@@ -19,6 +26,8 @@ export interface Observation {
   evidence: string;
   /** True when the observation describes something that slows the workload down (shown as a warning). */
   concern?: boolean;
+  /** The one or two numbers that carry it. */
+  figures?: Figure[];
 }
 
 export interface PhaseStat {
@@ -87,6 +96,10 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       title: gpu > 0.99 ? "The model ran on the GPU" : gpu < 0.01 ? "The model ran on the CPU" : "The model was split between CPU and GPU",
       verdict: "measured",
       evidence: `Ollama reports ${fmt(loaded.sizeBytes / 1e9)} GB loaded, ${fmt(gpu * 100, 2)}% of it in GPU memory.`,
+      figures: [
+        { label: "Loaded", value: fmt(loaded.sizeBytes / 1e9), unit: "GB" },
+        { label: "In GPU memory", value: fmt(gpu * 100, 2), unit: "%" },
+      ],
     });
   } else
     out.push({ id: "placement", title: "Where the model ran", verdict: "unknown", evidence: "Ollama did not list the model as loaded after the run." });
@@ -105,6 +118,10 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
         `Ollama's log${cfg.fromThisRun ? "" : " (from an earlier load of this model)"}: ${cfg.threads} threads of ${cfg.hardwareThreads ?? "?"} logical processors, ggml's "${cfg.cpuBackend ?? "?"}" CPU build${isa ? ` (${isa})` : ""}` +
         `${cfg.repackMib ? `, with ${fmt(cfg.repackMib / 1024)} GiB of weights repacked for its interleaved kernels` : ""}.` +
         (cores.length ? ` During decode ${busy} of ${cores.length} logical processors averaged more than half busy.` : ""),
+      figures: [
+        { label: "Threads", value: String(cfg.threads), unit: cfg.hardwareThreads ? `of ${cfg.hardwareThreads}` : undefined },
+        ...(cores.length ? [{ label: "Busy in decode", value: String(busy), unit: `of ${cores.length}` }] : []),
+      ],
     });
   }
   if (cfg?.igpuDropped)
@@ -127,6 +144,10 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       evidence:
         `Each token reads ${fmt(perTok / 1e9)} GB of weights (from the model's tensor table); at ${fmt(e.decodeTps)} tok/s that is ${fmt(rate)} GB/s.` +
         (bw ? ` The measured streaming-read bandwidth of this PC is ${fmt(bw)} GB/s (${fmt((rate / bw) * 100, 2)}% of it), which is consistent with decode being limited by memory bandwidth.` : " Measure the CPU on the Measure screen to compare it with this PC's memory bandwidth."),
+      figures: [
+        { label: "Weights streamed", value: fmt(rate), unit: "GB/s" },
+        ...(bw ? [{ label: "Of bandwidth", value: fmt((rate / bw) * 100, 2), unit: "%" }] : []),
+      ],
     });
   }
 
@@ -139,6 +160,10 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       title: "Energy per generated token (processor package)",
       verdict: "measured",
       evidence: `Package power averaged ${fmt(pkgDecode)} W during decode${pkgBase !== null ? ` (${fmt(pkgBase)} W before the request)` : ""}: ${fmt(pkgDecode / e.decodeTps)} J per token at ${fmt(e.decodeTps)} tok/s. RAPL covers the processor package only, not memory or the rest of the PC.`,
+      figures: [
+        { label: "Per token", value: fmt(pkgDecode / e.decodeTps), unit: "J" },
+        { label: "During decode", value: fmt(pkgDecode), unit: "W" },
+      ],
     });
   else out.push({ id: "energy", title: "Energy per generated token", verdict: "unknown", evidence: "This PC does not report processor power to Windows." });
 
@@ -154,6 +179,10 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       verdict: drop > 0.1 ? "consistent" : "measured",
       concern: drop > 0.1,
       evidence: `Average effective clock ${fmt(fBase)} GHz before the request and ${fmt(fDec)} GHz during decode${uDec !== null ? `, with ${fmt(uDec, 2)}% CPU utilisation` : ""}.${drop > 0.1 ? " A busy all-core load runs at lower turbo clocks; that limits compute-bound phases (prefill) more than memory-bound decode." : ""}`,
+      figures: [
+        { label: "Before", value: fmt(fBase), unit: "GHz" },
+        { label: "During decode", value: fmt(fDec), unit: "GHz" },
+      ],
     });
   }
 
@@ -168,6 +197,10 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       title: share !== null && share > 0.5 ? "The model was read from disk while loading" : "Loading read little from disk",
       verdict: share === null ? "measured" : "consistent",
       evidence: `${fmt(readMB)} MB were read from disk during the ${fmt((load.endMs - load.startMs) / 1e3)} s load phase${file ? `; the model file is ${fmt(file / 1e6)} MB` : ""}.${share !== null && share < 0.5 ? " Most of the file came from Windows' file cache in RAM, which is why a second load is faster." : ""} Disk counters cover every process, not only Ollama.`,
+      figures: [
+        { label: "Read from disk", value: fmt(readMB), unit: "MB" },
+        { label: "Load phase", value: fmt((load.endMs - load.startMs) / 1e3), unit: "s" },
+      ],
     });
   }
 
@@ -183,6 +216,10 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       verdict: pressured ? "consistent" : "not observed",
       concern: pressured,
       evidence: `Hard page faults averaged ${fmt(fault)}/s during decode (${fmt(faultBase ?? NaN)}/s before)${availLoad !== null ? `, with ${fmt(availLoad)} GB of RAM available` : ""}.${pressured ? " Paging to disk slows anything that touches the paged memory, including model weights." : ""}`,
+      figures: [
+        { label: "Hard faults", value: fmt(fault), unit: "/s" },
+        ...(availLoad !== null ? [{ label: "RAM available", value: fmt(availLoad), unit: "GB" }] : []),
+      ],
     });
   }
 

@@ -6,7 +6,8 @@ import { sig } from "../../format";
 import { Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
-import { gpuLuids, metricById, metricsIn, npuLuids, TRACE } from "./common";
+import { gpuLuids, metricById, metricsIn, npuLuids } from "./common";
+import { huesOf } from "./hues";
 
 /** Chart icons sit in the caption, at its text size. */
 const ICON = 16;
@@ -31,11 +32,11 @@ export function Monitor() {
   const [paused, setPaused] = useState(false);
   const end = samples.at(-1)?.tMs ?? 0;
   const windowMs = Number(win) * 1000;
-  const series = (ids: string[], labels?: string[]): Series[] =>
-    ids
-      .map((id, k) => ({ id, k }))
-      .filter(({ id }) => metricById(catalog, id))
-      .map(({ id, k }) => ({ label: labels?.[k] ?? metricById(catalog, id)!.label, points: seriesOf(samples, metricIndex(catalog, id)), color: TRACE[k % TRACE.length]! }));
+  const series = (ids: string[], labels?: string[]): Series[] => {
+    const shown = ids.map((id, k) => ({ id, k })).filter(({ id }) => metricById(catalog, id));
+    const hues = huesOf(shown.map((s) => s.id));
+    return shown.map(({ id, k }, n) => ({ label: labels?.[k] ?? metricById(catalog, id)!.label, points: seriesOf(samples, metricIndex(catalog, id)), color: hues[n]! }));
+  };
   const recent = samples.filter((s) => s.tMs >= end - windowMs);
   const cost = recent.map((s) => s.collectorUs / 1e3);
   const avg = cost.length ? cost.reduce((a, b) => a + b, 0) / cost.length : 0;
@@ -50,11 +51,15 @@ export function Monitor() {
     <>
       <div class="page-head">
         <h1>Live monitor</h1>
-        <p>Every metric on one clock. Passive observation: nothing here adds load beyond the collector's own small cost, shown at the bottom.</p>
+        <p>Every metric on one clock. Point at any chart to read all of them at that moment. Watching adds almost no load; the cost is at the bottom.</p>
       </div>
-      <section class="panel" aria-label="Controls">
-        <div class="row" style={{ gap: 16, flexWrap: "wrap" }}>
+      <section class="toolbar" aria-label="Controls">
+        <div class="toolbar-group">
+          <span aria-hidden="true">Show the last</span>
           <Segmented label="Time window" value={win} onChange={setWin} options={WINDOWS} />
+        </div>
+        <div class="toolbar-group">
+          <span aria-hidden="true">Sample every</span>
           <Segmented
             label="Sampling interval"
             value={String(interval)}
@@ -64,21 +69,19 @@ export function Monitor() {
             }}
             options={INTERVALS}
           />
-          <button
-            class="btn secondary small"
-            type="button"
-            onClick={async () => {
-              await native.telemetryPause(!paused);
-              setPaused(!paused);
-            }}
-          >
-            {paused ? "Resume collection" : "Pause collection"}
-          </button>
         </div>
+        <button
+          class="btn secondary small"
+          type="button"
+          onClick={async () => {
+            await native.telemetryPause(!paused);
+            setPaused(!paused);
+          }}
+        >
+          {paused ? "Resume collection" : "Pause collection"}
+        </button>
         {(paused || isStale(t)) && samples.length > 0 && (
-          <p class="small muted" style={{ marginTop: 8 }}>
-            {paused ? "Collection is paused: the charts stop at the last sample." : "No new samples: the readings shown are stale."}
-          </p>
+          <p class="small muted toolbar-note">{paused ? "Collection is paused: the charts stop at the last sample." : "No new samples: the readings shown are stale."}</p>
         )}
       </section>
       {t.error && (

@@ -116,6 +116,23 @@ library version they belong to.
     semantic colour tokens switch to phosphor traces inside a screen, so charts need no theme code.
   - One typeface, Archivo, self-hosted under the OFL. Its width axis does the work: extended for
     headings, condensed for readouts.
+- **Colour follows the part.**
+  - On every chart the CPU is amber, memory teal, the GPU and NPU blue, and heat red, wherever the
+    series sits in its chart. Package power, disk and network belong to no one part, so they are neutral.
+  - A GPU engine's colour says what it does: compute is amber like the CPU, copying is teal like memory.
+  - A second series that would match takes the next free colour; colour never depends on rank.
+- **One time cursor.**
+  - Pointing at a chart marks the same sample on every chart on the screen, with each legend reading
+    that moment. It is what makes a spike in one metric comparable with the others.
+  - It holds a sample's time, not a pixel, so on a live chart it stays on the spike being read while
+    the traces scroll. Only the cursor's marks and the legends subscribe to it, so moving the pointer
+    re-renders no chart, and it updates at most 30 times a second, since every chart on the screen
+    repaints for each move.
+- **Findings are ordered by what they mean, not by when they were computed.**
+  - What may have cost speed leads. Nothing says "critical": most findings are readings that fit an
+    explanation, and the app does not claim more than that.
+  - Actions only do what the app can do. It cannot change Ollama's settings, so advice offers to
+    measure them ("Profile at 14 threads"), not to apply them.
 - **Motion with meaning only.**
   - The roofline draws itself in causal order (bandwidth slope, then compute roof, then ridge).
   - It builds live while benchmarks run, and readouts settle after a fresh measurement.

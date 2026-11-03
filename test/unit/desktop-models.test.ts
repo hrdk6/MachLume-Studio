@@ -126,6 +126,10 @@ describe("threads", () => {
     expect(tip.title).toBe("For long prompts, run llama.cpp on 14 threads");
     expect(tip.body).toContain("In your saved runs of llama3:latest");
     expect(tip.body).toContain("num_thread 14");
+    // The app cannot change Ollama's settings, so the advice's action is to measure it, set up in the profiler.
+    expect(tip.action).toEqual({ label: "Profile at 14 threads", route: "profiler", params: { model: "llama3:latest", threads: "14" } });
+    expect(tip.figures?.map((f) => f.label)).toEqual(["Prompts", "Generation"]);
+    expect(tip.figures?.[0]?.unit).toBe("faster");
     expect(measuredThreadAdvice(m, 4, "llama3:latest")).toBeNull();
   });
 

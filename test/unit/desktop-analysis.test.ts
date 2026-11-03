@@ -59,6 +59,29 @@ function run(): ProfileResult {
 
 const facts = { opBytes: { attn: 0.6e9, ffn: 3.6e9, head: 0.4e9, embed: 0.3e9 }, vocab: 100 } as unknown as ModelFacts;
 
+describe("the numbers of an observation", () => {
+  const found = (id: string) => observe(run(), facts, { streamGBs: 78 }).find((o) => o.id === id)!;
+
+  it("match the sentence that explains them", () => {
+    const decode = found("decode-bandwidth");
+    expect(decode.figures).toEqual([
+      { label: "Weights streamed", value: "46", unit: "GB/s" },
+      { label: "Of bandwidth", value: "59", unit: "%" },
+    ]);
+    expect(decode.evidence).toContain("46 GB/s");
+    expect(decode.evidence).toContain("59%");
+    expect(found("energy").figures).toEqual([
+      { label: "Per token", value: "3", unit: "J" },
+      { label: "During decode", value: "30", unit: "W" },
+    ]);
+  });
+
+  it("leave out what was not measured", () => {
+    const decode = observe(run(), facts).find((o) => o.id === "decode-bandwidth")!;
+    expect(decode.figures?.map((f) => f.label)).toEqual(["Weights streamed"]);
+  });
+});
+
 describe("desktop workload analysis", () => {
   it("averages a metric per phase", () => {
     const r = run();

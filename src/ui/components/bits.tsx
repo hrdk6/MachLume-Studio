@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Stat } from "../../bench/types";
+import type { Figure } from "../../desktop/analysis";
 import { sig } from "../format";
 
 /** Course reference shown under "Why?" panels (the owner's NPTEL notes, chapter + lectures). */
@@ -57,6 +58,50 @@ export function Notice(props: { kind?: "bad" | "warn" | "ok" | "info"; title?: s
       {props.title && <strong>{props.title}</strong>}
       {props.children}
     </div>
+  );
+}
+
+const LITERAL = /(\/set parameter \S+ \d+|ollama pull [^\s,]*[^\s,.]|num_thread|num_ctx \d+|OLLAMA_[A-Z_]+=\d+|[A-Z]:\\[^\s),]*[^\s),.])/;
+
+/** Plain text and literals in turn: every odd part is a command, a setting or a file path. */
+export const splitLiterals = (text: string): string[] => text.split(LITERAL);
+
+/** A sentence with its commands, settings and file paths set as code, so they read as things to type. */
+export function Literal(props: { text: string }) {
+  return <>{splitLiterals(props.text).map((p, i) => (i % 2 ? <code>{p}</code> : p))}</>;
+}
+
+/** A finding's numbers, label over value like every other readout. */
+export function Figures(props: { list: Figure[] }) {
+  return (
+    <dl class="figures">
+      {props.list.map((f) => (
+        <div>
+          <dt>{f.label}</dt>
+          <dd>
+            {f.value}
+            {f.unit && <small>{f.unit}</small>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * One row of a `.findings` list: what was found, how far to trust it, the numbers that carry it and the
+ * evidence in words. A lamp only lights when the state means something; plain facts stay neutral.
+ */
+export function Finding(props: { state?: "ok" | "warn" | "bad" | "info"; title: string; tag?: ComponentChildren; figures?: Figure[]; children?: ComponentChildren }) {
+  return (
+    <li class="finding">
+      <span class="led" data-state={props.state} aria-hidden="true" />
+      <div class="finding-text">
+        <b>{props.title}</b> {props.tag}
+        {props.children}
+      </div>
+      {props.figures && props.figures.length > 0 && <Figures list={props.figures} />}
+    </li>
   );
 }
 

@@ -25,7 +25,7 @@ import { latest, useTelemetry } from "../../../desktop/telemetry";
 import { setState, useAppState } from "../../../state/store";
 import { bytes, sig } from "../../format";
 import { href } from "../../router";
-import { Notice, SourceTag } from "../../components/bits";
+import { Finding, Literal, Notice, SourceTag } from "../../components/bits";
 import { toast } from "../../components/Toasts";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
@@ -90,7 +90,9 @@ function ModelCard(props: { row: ModelRow; size: number; quant: string; params: 
         </p>
       )}
       <p class="small" style={{ marginTop: 8 }}>
-        <a href={href("profiler", { model: r.name })}>Profile {r.name}</a>
+        <a class="btn secondary small" href={href("profiler", { model: r.name })}>
+          Profile {r.name}
+        </a>
       </p>
     </section>
   );
@@ -107,6 +109,7 @@ export function Models() {
   const [facts, setFacts] = useState<Record<string, ModelFacts | { error: string }>>({});
   const [sweeping, setSweeping] = useState<string | null>(null);
   const [sweepError, setSweepError] = useState<string | null>(null);
+  const [checks, setChecks] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -124,7 +127,7 @@ export function Models() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [checks]);
 
   const hw = t.hardware;
   const totalRam = hw?.memory.totalBytes ?? 0;
@@ -199,42 +202,53 @@ export function Models() {
     <>
       <div class="page-head">
         <h1>Your models</h1>
-        <p>
-          Every model you have in Ollama, checked against this PC: whether it fits in memory, how fast it will answer, and what would make it faster.
-          Speeds come from your native CPU measurement, from your calibration where you have one, and from your saved runs where there are some.
-        </p>
+        <p>Every model you have in Ollama, checked against this PC: whether it fits in memory, how fast it will answer, and what would make it faster.</p>
       </div>
 
       {status && !status.running && (
         <Notice kind="warn" title="Ollama is not running">
           <p class="small">{status.error}</p>
+          <button class="btn secondary small" type="button" onClick={() => setChecks((n) => n + 1)}>
+            Check again
+          </button>
         </Notice>
       )}
       {status?.running && status.models.length === 0 && (
         <Notice kind="info" title="No models in Ollama yet">
           <p class="small">
-            Download one in a terminal, for example <code>ollama pull llama3.2:3b</code>, then come back.
+            Download one in a terminal, for example <code>ollama pull llama3.2:3b</code>.
           </p>
+          <button class="btn secondary small" type="button" onClick={() => setChecks((n) => n + 1)}>
+            Check again
+          </button>
         </Notice>
       )}
       {!profile && (
         <Notice kind="info" title="Measure the CPU to predict speeds">
-          <p class="small">
-            Memory fit works now. For speeds, <a href={href("measure")}>measure this PC's CPU natively</a> once (about 30 s).
-          </p>
+          <p class="small">Memory fit works now. Speeds need one measurement of this PC's CPU, which takes about 30 s.</p>
+          <a class="btn small" href={href("measure")}>
+            Measure the CPU
+          </a>
         </Notice>
       )}
 
       {advice.length > 0 && (
         <section class="panel" aria-labelledby="advice-h">
           <h2 id="advice-h">What to do</h2>
-          {advice.map((a) => (
-            <Notice kind={ADVICE_KIND[a.kind]} title={a.title}>
-              <p class="small">
-                {a.body} <SourceTag kind={a.basis === "measured" ? "measured" : "predicted"} />
-              </p>
-            </Notice>
-          ))}
+          <ul class="findings">
+            {advice.map((a) => (
+              <Finding state={ADVICE_KIND[a.kind]} title={a.title} tag={<SourceTag kind={a.basis === "measured" ? "measured" : "predicted"} />} figures={a.figures}>
+                <p class="small">
+                  <Literal text={a.body} />
+                </p>
+                {a.action && (
+                  <a class="btn secondary small" href={href(a.action.route, a.action.params)}>
+                    {a.action.label}
+                  </a>
+                )}
+              </Finding>
+            ))}
+          </ul>
         </section>
       )}
 

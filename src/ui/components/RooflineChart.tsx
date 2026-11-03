@@ -122,6 +122,8 @@ export function RooflineChart(props: {
     ? `Compute roof ${sig(activeC!.value)} GFLOP/s (${activeC!.label}); memory slope ${sig(activeM!.value)} GB/s (${activeM!.label}); ridge point ${sig(ridgeX)} FLOP per byte. ${points.length} plotted points.`
     : props.empty ?? "No ceilings yet.";
   const focused = points.find((p) => p.id === focus);
+  // Which side of the ridge a point falls on says which ceiling limits it.
+  const focusedBound = focused?.bound ?? (focused && hasRoof ? (focused.x < ridgeX ? "memory" : "compute") : undefined);
 
   return (
     <figure class="screen">
@@ -220,6 +222,8 @@ export function RooflineChart(props: {
               onFocus={() => setFocus(p.id)}
               onBlur={() => setFocus(null)}
               onClick={() => setFocus(focus === p.id ? null : p.id)}
+              onPointerEnter={(e) => e.pointerType === "mouse" && setFocus(p.id)}
+              onPointerLeave={(e) => e.pointerType === "mouse" && setFocus(null)}
             >
               <g class="pop" style={{ animationDelay: `${1.2 + i * 0.06}s` }}>
                 {p.kind === "meas" ? <rect class="pt-meas" x={-4.5} y={-4.5} width={9} height={9} transform="rotate(45)" /> : <circle class="pt-pred" r={4.5} />}
@@ -230,8 +234,16 @@ export function RooflineChart(props: {
           );
         })}
         {focused && (
-          <text class="pt-label" x={M.l + 6} y={M.t + 14} aria-hidden="true">
-            {focused.label}: {sig(focused.x)} FLOP/B, {sig(focused.y)} GFLOP/s
+          <text class="pt-label pt-readout" x={M.l + 6} y={M.t + 14} aria-hidden="true">
+            <tspan>{focused.label}</tspan>
+            <tspan x={M.l + 6} dy={14}>
+              {sig(focused.y)} GFLOP/s at {sig(focused.x)} FLOP/byte
+            </tspan>
+            {focusedBound && (
+              <tspan x={M.l + 6} dy={14}>
+                {focusedBound === "memory" ? "Limited by memory bandwidth" : "Limited by compute"}
+              </tspan>
+            )}
           </text>
         )}
       </svg>

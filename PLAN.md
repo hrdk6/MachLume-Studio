@@ -147,3 +147,43 @@ without disturbing it?* Yes, on the development PC:
     - 199 unit tests, the web build, and 20 end-to-end tests in Chromium and WebKit. Playwright's
       Firefox does not launch on this PC.
     - The NPU section in both themes and at phone width, with no console errors.
+- 2026-11-03: interface review, at the owner's request, after another tool's critique.
+  - **Kept, against that critique.**
+    - True black, square corners and no gradients are this project's own decisions (2026-10-25).
+    - Its six-colour palette failed the colour validator: mint and cyan are ΔE 7.1 apart, under the
+      floor of 15 for normal vision. The four phosphor colours pass the colour-blind checks.
+    - It described rounded slate-navy cards that do not exist, and called the roofline static when
+      its points were already interactive.
+    - No severity labels, "normal" badges or "Apply to Ollama" button: the analysis claims no more
+      than the readings show, and the app cannot change Ollama's settings.
+  - **Reading.**
+    - One time cursor across every chart, by pointer or arrow keys. Every legend reads that moment,
+      and on a recording the cursor names the workload phase.
+    - Trace colour follows the part on every chart. Before, the first series of any chart was teal.
+    - Round axis ticks; sparklines on a baseline, with the minute's peak; roofline points answer to
+      hover and name the limiting ceiling.
+    - Findings lead with what may have cost speed, with their numbers in a column. Advice offers to
+      measure a setting ("Profile at 14 threads"). Commands, settings and paths are set as code.
+  - **Layout.**
+    - The sidebar has three named groups: This PC, Ollama, Roofline.
+    - Chart and tile screens use up to 1800 px on a large monitor, and tiles balance into full rows.
+    - The Overview's setup is one strip above the live tiles. It offers what the app can do while
+      Ollama is still missing, and goes away once done.
+    - Compact headings, Live monitor controls that stay in reach, and a top bar that hangs from the
+      sidebar's rule.
+  - **Cost.** CPU share could not compare builds on this PC: one build ranged from 0.9% to 5.2% of a
+    core between runs, with the PC at up to 95% CPU just after building (OneDrive and Defender are the
+    likely cause). Trace durations stretch under the same load. Chromium's trace counts do not, so
+    these compare one binary serving the old and new bundles:
+    - raster tasks per second: Overview 6.0 to 9.3, Your models about the same, Live monitor 8 to 10;
+    - Live monitor scrolled: 12 on both, so its increase is the extra charts that now fit on the first
+      screen. The sticky controls cost nothing measurable.
+    - Sweeping the cursor at full speed: about 50 ms of page work per second, capped at 30 updates a
+      second.
+  - **Checked.**
+    - 235 unit tests, and 64 end-to-end tests in Chromium and WebKit, desktop and phone.
+    - Every text and trace colour pair passes WCAG AA in both themes.
+    - The release build on this PC: every screen on real telemetry, the cursor on all 15 charts, no
+      horizontal scroll.
+  - **Found, not changed.** `https://roofline-lab.vercel.app` returns 404, for the site and the API, so
+    the desktop app's Fleet screen has no data.

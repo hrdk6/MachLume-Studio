@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 /**
- * An SVG's rendered width in CSS pixels, kept current. A chart that draws in exactly that many units
+ * An element's rendered width in CSS pixels, kept current. A chart that draws in exactly that many units
  * renders its text and lines at their true size at any width and pixel density, instead of being
  * stretched or shrunk by a fixed viewBox.
  */
-export function useWidth(fallback: number) {
-  const ref = useRef<SVGSVGElement>(null);
+export function useWidth<T extends Element = SVGSVGElement>(fallback: number) {
+  const ref = useRef<T>(null);
   const [w, setW] = useState(fallback);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -22,4 +22,10 @@ export function useWidth(fallback: number) {
     return () => ro.disconnect();
   }, []);
   return [ref, w] as const;
+}
+
+/** As many columns as fit, then as few as fill the same rows, so no item sits alone on a last row. */
+export function balancedColumns(count: number, width: number, minItem: number): number {
+  const fit = Math.max(1, Math.floor(width / minItem));
+  return Math.max(1, Math.ceil(count / Math.ceil(count / fit)));
 }
