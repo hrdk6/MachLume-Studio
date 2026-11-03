@@ -10,8 +10,7 @@ It works on two backends, so every current browser gets the whole flow:
 - **CPU (WebAssembly):** SIMD microbenchmarks, then llama.cpp (through wllama) on the CPU, for devices
   without WebGPU (older phones, Firefox on Linux and Android, most browsers before late 2025).
 
-**Live:** https://roofline-lab.vercel.app. Desktop Chrome, Edge, Safari and Firefox are covered by
-automated tests. Real phones have not been tested yet; see [Browser support](#browser-support).
+Desktop Chrome, Edge, Safari and Firefox are covered by automated tests. Real phones have not been tested yet; see [Browser support](#browser-support).
 
 ![Home: the device's measured roofline on an instrument screen](docs/screenshots/home.png)
 

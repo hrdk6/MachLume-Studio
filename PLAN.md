@@ -185,8 +185,6 @@ without disturbing it?* Yes, on the development PC:
     - Every text and trace colour pair passes WCAG AA in both themes.
     - The release build on this PC: every screen on real telemetry, the cursor on all 15 charts, no
       horizontal scroll.
-  - **Found, not changed.** `https://roofline-lab.vercel.app` returns 404, for the site and the API, so
-    the desktop app's Fleet screen has no data.
 - 2026-11-03 (later): desktop 0.3.0 released, at the owner's request: the rename to MachLume Studio,
   the first-run film and logo, NPU support and the interface review, all since 0.2.0.
   - **Saved runs carried across.** The rename changed the app's identifier, and with it the data folder,
