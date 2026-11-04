@@ -6,7 +6,6 @@ import { Notice } from "./bits";
 const SOURCE_TEXT: Record<DeviceProfile["source"], string> = {
   measured: "measured on this device",
   manual: "entered by hand",
-  fleet: "fleet median",
 };
 
 /** Chooses which ceilings predictions use, and always says where they came from. */
@@ -17,8 +16,8 @@ export function ProfilePicker() {
     return (
       <Notice kind="warn" title="No ceilings yet">
         <p class="small">
-          Predictions need this device's ceilings. <a href={href("measure")}>Measure this device</a> (about 10–45 s), enter ceilings by hand on the
-          Measure page, or use a <a href={href("fleet")}>fleet median</a> for a similar device.
+          Predictions need this device's ceilings. <a href={href("measure")}>Measure this device</a> (about 10–45 s), or enter ceilings by hand on
+          the Measure page.
         </p>
       </Notice>
     );
@@ -43,7 +42,7 @@ export function ProfilePicker() {
         ))}
       </select>
       <span class={`tag ${profile.source === "measured" ? "measured" : "estimate"}`}>
-        {profile.source === "measured" ? "measured" : profile.source === "manual" ? "estimated from manual data" : "estimated from fleet data"}
+        {profile.source === "measured" ? "measured" : "estimated from manual data"}
       </span>
     </div>
   );

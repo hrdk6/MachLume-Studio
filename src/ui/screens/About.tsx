@@ -46,9 +46,9 @@ export function About() {
       <section class="panel">
         <h2>Privacy</h2>
         <p class="small">
-          Everything stays in this browser (local storage, plus model weights in the browser's cache and private file storage) unless you press
-          "Share anonymously" on the Fleet page. Model files come straight from Hugging Face; this site never sees them. Shared results contain coarse device information and numbers only; the server keeps no IP addresses, sets no cookies and has
-          no accounts. You can delete your submission at any time with the token stored here. There are no analytics or trackers.
+          Everything stays on this PC: recorded sessions in the app's data folder, settings and measurements in the window's local storage, and
+          downloaded model weights in its cache and private file storage. The app talks to Ollama on this PC, and downloads a model from Hugging Face
+          only when you ask it to verify one. Nothing is uploaded, and there are no accounts, analytics or trackers.
         </p>
         <button
           class="btn danger small"
@@ -62,7 +62,7 @@ export function About() {
         </button>
         {cleared && (
           <Notice kind="ok" role="status">
-            <p class="small">Local profiles, runs and settings were removed. Downloaded model weights can be deleted on the Verify page.</p>
+            <p class="small">Local profiles, runs and settings were removed. Downloaded model weights can be deleted on the Verify screen.</p>
           </Notice>
         )}
       </section>
@@ -77,7 +77,7 @@ export function About() {
           <li>Quality effects of quantization: no published figures exist for the engine's 4-bit format.</li>
         </ul>
         <p class="small">
-          Results on phones are untested by the developer so far. Source and issues: <a href={REPO}>{REPO.replace("https://", "")}</a>.
+          Source and issues: <a href={REPO}>{REPO.replace("https://", "")}</a>.
         </p>
       </section>
       <section class="panel">

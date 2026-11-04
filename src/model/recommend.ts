@@ -37,7 +37,7 @@ export interface Constraints {
    * for MLC's q4 schemes) and are excluded from quality-filtered ranking.
    */
   assumeQ4Lossless: boolean;
-  /** Device can run f16 shaders. null = unknown (manual/fleet ceilings). */
+  /** Device can run f16 shaders. null = unknown (manual ceilings). */
   hasF16: boolean | null;
   limits: Record<string, number>;
   /** Which engine the ceilings describe; only that engine's formats are candidates. Default WebGPU. */

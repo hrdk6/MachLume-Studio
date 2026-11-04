@@ -2,7 +2,7 @@
   "name": "machlume-studio",
   "version": "1.0.0",
   "private": true,
-  "description": "Measure your device's GPU ceilings in the browser, predict LLM inference speed with a roofline model, then run a real model to check the prediction.",
+  "description": "A Windows desktop app that watches what a PC's hardware does while a local language model runs, and predicts how fast it will go with a roofline model.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -12,8 +12,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p api/tsconfig.json",
-    "lint": "oxlint --deny-warnings src api shared test",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "oxlint --deny-warnings src test",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
@@ -22,12 +22,10 @@
   },
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.86",
-    "@neondatabase/serverless": "1.2.0",
     "@tauri-apps/api": "2.12.2",
     "@wllama/wllama": "3.8.1",
     "@wllama/wllama-compat": "3.8.1",
-    "preact": "10.29.8",
-    "zod": "4.6.5"
+    "preact": "10.29.8"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",

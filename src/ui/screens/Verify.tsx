@@ -370,8 +370,7 @@ export function Verify() {
 
       {runs.length > 0 && (
         <p class="small">
-          <a href={href("recommend")}>Next: recommend a configuration</a>. Runs are stored only in this browser until you share them on the{" "}
-          <a href={href("fleet")}>Fleet</a> page.
+          <a href={href("recommend")}>Next: recommend a configuration</a>. Runs are stored only on this PC.
         </p>
       )}
       <CacheManager webgpu={Boolean(webgpu)} />

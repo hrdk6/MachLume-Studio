@@ -192,3 +192,11 @@ without disturbing it?* Yes, on the development PC:
     them from `app.rooflinelab.desktop\sessions`, once, and leaves the originals. Settings, the native
     CPU measurement and the thread check live in WebView2's storage, which is per app, and are measured
     again.
+- 2026-11-04: desktop only, at the owner's request. There is no hosted version and no shared database.
+  - **Removed.** The Fleet screen and its API, the home page and demo, the service worker and web
+    manifest, and the browser-only copy in the screens. The Measure, Predict, Verify and Recommend screens
+    stay: Measure is how the native CPU ceilings are made, and all four run in the app's window.
+  - **Tests.** Playwright runs Chromium only (WebView2 is Chromium), at a wide and at the narrowest
+    window, against the app's own policy headers.
+  - **Not removed.** Phone-size working sets and Safari-specific engine fallbacks remain in the
+    measurement code; they are harmless on a PC.

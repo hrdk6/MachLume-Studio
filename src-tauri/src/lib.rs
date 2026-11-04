@@ -1,4 +1,4 @@
-//! MachLume Studio Desktop: the native side. The UI (the same TypeScript app as the website) calls these
+//! MachLume Studio Desktop: the native side. The UI (the TypeScript app in `src/`) calls these
 //! commands; every command is listed in capabilities/default.json, and nothing else is reachable.
 
 pub mod bench;

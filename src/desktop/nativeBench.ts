@@ -1,5 +1,5 @@
 /**
- * The desktop app's native CPU benchmarks (src-tauri/src/bench), adapted to the website's benchmark
+ * The desktop app's native CPU benchmarks (src-tauri/src/bench), adapted to the window engines' benchmark
  * shapes so a native run is stored, charted and predicted with like any other CPU profile.
  * The kernels are llama.cpp's own x86 loops, so these ceilings describe what Ollama runs, not the
  * WebAssembly build the in-browser engine uses.

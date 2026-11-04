@@ -1,32 +1,17 @@
 # MachLume Studio
 
-MachLume Studio measures the device it runs on from inside the browser, predicts how fast a language model
-will run there with a roofline model, then runs a real model on the same device to check the prediction.
-When the prediction is wrong, it shows by how much and which measured cause explains it.
-
-It works on two backends, so every current browser gets the whole flow:
-
-- **GPU (WebGPU):** WGSL microbenchmarks, then WebLLM on the GPU.
-- **CPU (WebAssembly):** SIMD microbenchmarks, then llama.cpp (through wllama) on the CPU, for devices
-  without WebGPU (older phones, Firefox on Linux and Android, most browsers before late 2025).
-
-Desktop Chrome, Edge, Safari and Firefox are covered by automated tests. Real phones have not been tested yet; see [Browser support](#browser-support).
-
-![Home: the device's measured roofline on an instrument screen](docs/screenshots/home.png)
-
-| Predicted operating points on the measured roofline | Where a decoded token's time actually went (phone layout) |
-|---|---|
-| ![Predict](docs/screenshots/predict-roofline.png) | ![Verify breakdown](docs/screenshots/verify-breakdown-phone.png) |
-
-## Desktop app (Windows, preview)
+MachLume Studio is a Windows desktop app. It watches what a PC's hardware does while a local language
+model runs, measures the ceilings that hardware can actually reach, and predicts with a roofline model how
+fast a model will go. It then checks the prediction against a real run. When the prediction is wrong, it
+shows by how much and which measured cause explains it.
 
 **Download:** [MachLume Studio Desktop 0.3.0 (preview)](https://github.com/hrdk6/MachLume-Studio/releases/tag/desktop-v0.3.0)
 is an unsigned installer, so Windows SmartScreen asks once. Earlier previews were called Roofline Lab.
 0.3.0 installs beside one and copies its saved runs across on first start. You can then uninstall
 Roofline Lab.
 
-The desktop app is the same UI in a native Tauri 2 shell, with a Rust core that reads the PC's own
-telemetry. It watches what the hardware does while a local model runs and lines the two up:
+It is a Tauri 2 app: a Rust core reads the PC's own telemetry, and the interface runs in Windows' WebView2
+window. What it does:
 - **Live telemetry,** read without administrator rights or drivers:
   - CPU per core and effective clock;
   - memory and hard page faults;
@@ -153,7 +138,9 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
   GPUs it also loads the driver's `ControlLib.dll` from System32, read only.
 - For the NPU it loads Level Zero and Direct3D 12 from System32. When you open the Hardware screen it
   also loads OpenVINO, from your own install.
-- It talks only to Ollama on `127.0.0.1` and, when you choose to share, to the Fleet API.
+- It talks to Ollama on `127.0.0.1`. It downloads a model from Hugging Face only when you ask the Verify
+  screen to run one.
+- Nothing is uploaded: there are no accounts, analytics or trackers.
 - Recorded sessions stay in its data folder. Exported reports go to `Downloads\MachLume Studio`, never
   over an existing file.
 - On first start it copies runs saved by Roofline Lab (`%APPDATA%\app.rooflinelab.desktop\sessions`)
@@ -170,11 +157,10 @@ flowchart LR
   V --> E["Explain<br/>error by phase and cause,<br/>calibrated fit with<br/>leave-one-out"]
   C --> R["Recommend<br/>every model x format<br/>under RAM, TTFT, speed,<br/>quality limits"]
   E --> R
-  V -. opt-in, anonymous .-> F[("Fleet<br/>Vercel + Neon,<br/>aggregates only")]
 ```
 
 1. **Measure.**
-   - **On the GPU,** WGSL compute shaders time:
+   - **On the GPU,** WGSL compute shaders in the window's WebGPU time:
      - register-only FMA chains (the peak);
      - a register-blocked tiled GEMM (the achievable matmul rate);
      - streaming reads and copies over a buffer far larger than any cache;
@@ -209,12 +195,6 @@ flowchart LR
    and speed targets, plus an optional quality floor. Each rejected configuration shows the limit that
    eliminated it. Quality numbers come only from published sources; where none exists, quality is shown as
    unknown.
-6. **Fleet (opt-in).**
-   - You see the exact payload before anything is sent.
-   - The API stores no IP addresses, sets no cookies, and has no accounts.
-   - Aggregates appear only for groups of at least 3 submissions.
-   - You can delete your submission with a token kept in your browser.
-
 ## The model in one page
 
 For a model with L layers, width d, h query heads, h_kv KV heads of size d_h, FFN width d_ff and vocabulary
@@ -252,7 +232,7 @@ in 16-token pages; llama.cpp reserves its whole context window up front.
 Intel Core Ultra 5 225H (Arc 130T iGPU, 14 logical cores, DDR5-5600 dual channel). Raw data is in
 [docs/evidence/](docs/evidence/).
 
-**GPU (WebGPU, Chrome 155)**
+**GPU (WebGPU, in a Chrome 155 window)**
 
 | Ceiling | Measured | Reference |
 |---|---|---|
@@ -261,14 +241,14 @@ Intel Core Ultra 5 225H (Arc 130T iGPU, 14 logical cores, DDR5-5600 dual channel
 | Stream read / GEMV f16 / GEMV 4-bit | 63 / 69–70 / 72–74 GB/s | 89.6 GB/s DDR5 peak |
 | Per-dispatch overhead, GPU→CPU round trip | 7.6 µs, 3.0 ms | |
 
-**CPU (WebAssembly SIMD, 3 runs each)**
+**CPU (WebAssembly SIMD, 3 runs each, Chrome 155, 7 threads)**
 
-| Ceiling | Chrome 155, 7 threads | WebKit 27.2, 4 threads |
-|---|---|---|
-| SIMD peak f32 | 306–309 GFLOP/s | 175–177 GFLOP/s |
-| In-cache dot, f32 / 8-bit / 4-bit | 212–241 / 147–173 / 119–142 GFLOP/s | 139–143 / 129–138 / 96–100 GFLOP/s |
-| Stream read | 53–60 GB/s | 49–50 GB/s |
-| GEMV f32 / 8-bit / 4-bit (from memory) | 51–57 / 47 / 35–36 GB/s | 42–45 / 41–42 / 22–23 GB/s |
+| Ceiling | Measured |
+|---|---|
+| SIMD peak f32 | 306–309 GFLOP/s |
+| In-cache dot, f32 / 8-bit / 4-bit | 212–241 / 147–173 / 119–142 GFLOP/s |
+| Stream read | 53–60 GB/s |
+| GEMV f32 / 8-bit / 4-bit (from memory) | 51–57 / 47 / 35–36 GB/s |
 
 **Verify (9 runs per backend: 3 models × 3 prompt lengths)**
 
@@ -299,32 +279,21 @@ CPU:
 
 Full analysis: [docs/METHODOLOGY.md §4–5](docs/METHODOLOGY.md#4-error-analysis).
 
-## Browser support
+## The engines inside the window
 
-The app picks the GPU when the browser offers a WebGPU adapter and the CPU otherwise. You can also switch
-on the Measure screen.
+The Measure and Verify screens can also run on the window's own GPU and CPU: the GPU through WebGPU
+(WebLLM), and the CPU through WebAssembly (llama.cpp through wllama). The app picks the GPU when WebView2
+offers a WebGPU adapter and the CPU otherwise, and you can switch on the Measure screen. The window is
+cross-origin isolated (COOP + COEP, set in `src-tauri/tauri.conf.json`), so the CPU engine can use
+threads. Engine binaries come with the app; model files come from Hugging Face when you ask for one.
 
-| Engine | Tested how | Result |
-|---|---|---|
-| Chrome / Edge (Chromium) | Real GPU and CPU runs on the development laptop; automated tests at phone and desktop sizes | GPU and CPU paths both verified end to end |
-| Safari (WebKit) | Automated tests in Playwright's WebKit at desktop and iPhone sizes, including real CPU benchmarks; llama.cpp (main and Safari's compatibility build) run on a locally served model | CPU benchmarks verified; model download untested because the Windows WebKit build cannot reach Hugging Face (a networking limit of that build, not of the site) |
-| Firefox (Gecko) | Automated tests in CI on Linux | Covered by CI; not run on the development machine |
-| Real phones | Not yet | See the limitations below |
+## Test and release
 
-The page is cross-origin isolated (COOP + COEP), so the CPU engine can use threads. Engine binaries
-(WebLLM's from GitHub, llama.cpp's from this site) and model files (from Hugging Face) are fetched with
-CORS.
-
-## Run, test, deploy
-
-Requirements: Node 22.12 or newer (developed on Node 24) and a current browser.
+Requirements: Node 22.12 or newer (developed on Node 24) and, for the desktop shell, the toolchain under
+"Build it from source" above.
 
 ```bash
 npm ci
-```
-
-```bash
-npm run dev
 ```
 
 ```bash
@@ -332,12 +301,12 @@ npm run check
 ```
 
 `npm run check` verifies the CPU kernels' WebAssembly matches its source, then runs the typecheck, lint,
-the 138 unit tests and the production build. The Playwright smoke tests run in Chromium, Firefox and
-WebKit at phone and desktop sizes, against `vite preview` with the production CSP. They need the
-browsers once:
+the unit tests and the production build. The Playwright tests run the built interface in Chromium, the
+engine inside WebView2, at a wide and at the narrowest window, against `vite preview` with the app's own
+policy headers. The native side is replaced by recorded hardware data. They need the browser once:
 
 ```bash
-npx playwright install chromium firefox webkit
+npx playwright install chromium
 ```
 
 ```bash
@@ -346,15 +315,11 @@ npm run e2e
 
 After editing `src/cpu/kernels.wat`, rebuild the binary with `npm run wasm`.
 
-**Measuring and verifying from the command line.** These scripts drive the real app in a local browser and
-save evidence files:
+**Measuring and verifying from the command line.** These scripts drive the interface in a local Chromium
+and save evidence files:
 
 ```bash
 node scripts/bench-desktop.mjs --runs 3 --out docs/evidence/measure-desktop.json
-```
-
-```bash
-node scripts/bench-desktop.mjs --backend cpu --engine webkit --runs 3 --out docs/evidence/measure-cpu-webkit.json
 ```
 
 ```bash
@@ -367,16 +332,12 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 - `scripts/build-models-json.mjs` merges both and refuses a GGUF file whose architecture does not match
   the official config.
 
-**Deploy.**
-- Pushing to `main` deploys to production through Vercel's Git integration.
-- To deploy by hand, run `npx vercel --prod`. To roll back, run `npx vercel rollback`, or promote an older
-  deployment with `npx vercel promote <deployment-url>`.
-- Production environment variables (names only):
-  - `DATABASE_URL`: the Neon Postgres connection string.
-  - `IP_HASH_SECRET`: the key for the daily-salted IP hash used by rate limiting.
-  - `APP_ORIGIN`: the single origin CORS allows (https://roofline-lab.vercel.app).
-- The API creates its tables on first use.
-- To check a deployment end to end, run `node scripts/verify-live-fleet.mjs --url <site>`.
+**Release.**
+- Raise the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run `npx tauri build`.
+  The installer is in `src-tauri/target/release/bundle/nsis/`.
+- Tag the commit `desktop-vX.Y.Z` and publish the installer as a GitHub pre-release with its SHA-256 in the
+  notes.
+- CI runs the checks above, and on Windows the Rust tests and clippy.
 
 ## Repository layout
 
@@ -391,14 +352,11 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 | `scripts/intro/` | The film's source: the laptop, the liquid and the logo, generated in Blender from fixed seeds (see its README) |
 | `src/desktop/` | Desktop app: typed bridge to the Rust core, live telemetry store, workload analysis |
 | `src-tauri/` | Desktop app's native core (Rust): hardware and NPU discovery, PDH and DXCore telemetry, Ollama profiling, NPU runs through OpenVINO, sessions |
-| `api/`, `shared/` | Vercel functions and the zod schema shared with the client |
-| `test/unit/`, `test/e2e/` | Vitest (model, CPU kernels, stats, engine maths, fleet schema), Playwright smoke tests |
+| `test/unit/`, `test/e2e/` | Vitest (model, CPU kernels, stats, engine maths, desktop analysis), Playwright tests of the screens |
 | `docs/` | MODEL, METHODOLOGY, DECISIONS, ASSUMPTIONS, RELATED_WORK, evidence, screenshots |
 
 ## Honest limitations
 
-- **Not tested on a real phone yet.** Phones without WebGPU now get the CPU path. How fast and how stable
-  it is on a phone, and whether iOS keeps the tab alive, is unknown until someone runs it.
 - **The pure model ignores what Verify shows to matter most:**
   - GPU: engine kernel quality, latency-bound decode attention and idle round-trip time.
   - CPU: the engine reaching about a fifth of my kernels' rate, and slow fp16 attention.
@@ -406,8 +364,9 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
   The calibration has only two parameters and leaves structured residuals.
 - **"Achievable" ceilings depend on my benchmark kernels.** A better-tuned engine kernel could beat them.
   My first naive GEMM reached only 5% of peak, so this matters.
-- **One development machine.** All evidence is from one Intel laptop. Discrete GPUs, Apple silicon and phones
-  may behave differently, and the fleet is empty until people share results.
+- **One development machine.** All evidence is from one Intel laptop. Discrete GPUs and other CPUs may
+  behave differently.
+- **Windows only.** The telemetry reads Windows performance counters, DXCore and Intel's driver library.
 - **NPU support is verified on one Intel NPU.**
   - AMD and Qualcomm NPUs are detected and monitored by code that is tested only against recorded
     device data.
@@ -417,7 +376,7 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
   [docs/NPU.md](docs/NPU.md) lists what is verified.
 - **Quality data.** No published quality figures exist for the engines' quantized formats, so quantized
   configurations have unknown quality unless you opt into a labelled assumption.
-- **Not modelled:** memory pressure (browsers do not expose it), power, batching beyond the optional batch
+- **Not modelled:** memory pressure in the prediction (the profiler reports it as an observation), power, batching beyond the optional batch
   control, speculative decoding, and per-operation overhead on the CPU.
 - Every unverified fact and modelling assumption is listed in [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
 
@@ -425,8 +384,8 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 
 RooflineBench measures ceilings and plots runs natively but does not predict. LlamaWeb and WebGPU Bench
 benchmark browser LLM speed without a roofline. ai-roofline-lab predicts without measuring. I found no
-tool that measures, predicts, verifies and explains in the browser on the user's own device, on both GPU
-and CPU; the claim here is that integration, not a new technique. Details: [docs/RELATED_WORK.md](docs/RELATED_WORK.md).
+tool that measures, predicts, verifies and explains on the user's own PC, on both GPU and CPU, and
+watches the hardware while it does; the claim here is that integration, not a new technique. Details: [docs/RELATED_WORK.md](docs/RELATED_WORK.md).
 
 ## License
 

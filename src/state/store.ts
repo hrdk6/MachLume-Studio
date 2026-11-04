@@ -5,8 +5,8 @@ import type { NpuBenchOutput } from "../desktop/native";
 import type { VerifiedRun } from "../engine/types";
 
 /**
- * All user data lives in this browser (localStorage). Nothing leaves the device unless the
- * user explicitly submits to the fleet. Schema is versioned so old data can be dropped safely.
+ * All user data lives on this PC, in the window's local storage. Nothing leaves it. The schema is versioned
+ * so old data can be dropped safely.
  */
 export interface Settings {
   theme: "system" | "light" | "dark";
@@ -16,20 +16,12 @@ export interface Settings {
   benchBudgetS: number;
 }
 
-export interface Submission {
-  id: string;
-  deleteToken: string;
-  createdAt: string;
-  kind: "measure" | "measure+verify";
-}
-
 export interface AppState {
   v: 1;
   profiles: DeviceProfile[];
   activeProfileId: string | null;
   runs: VerifiedRun[];
   settings: Settings;
-  submissions: Submission[];
   /** Set while a Verify run is in progress; if present on load, the tab was probably killed. */
   inFlightRun: { modelId: string; quant: string; startedAt: string } | null;
   /** Desktop app: llama.cpp's kernels measured at several thread counts (Your models). */
@@ -43,7 +35,7 @@ const KEY = "machlume-studio:v1";
 export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45 };
 
 function initial(): AppState {
-  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, submissions: [], inFlightRun: null, threadSweep: null, npuBench: null };
+  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, inFlightRun: null, threadSweep: null, npuBench: null };
 }
 
 function load(): AppState {

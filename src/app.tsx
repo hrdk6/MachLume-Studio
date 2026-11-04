@@ -3,32 +3,27 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ScreenBoundary } from "./ui/components/ScreenBoundary";
 import { CommandPalette, type Command } from "./ui/components/CommandPalette";
 import { Toasts } from "./ui/components/Toasts";
-import { UPDATE_EVENT } from "./ui/updates";
-import { href, navigate, parseHash, useRoute, type Route } from "./ui/router";
+import { href, navigate, useRoute, type Route } from "./ui/router";
 import { introSeen, markIntroSeen } from "./ui/intro/plan";
 import { sig } from "./ui/format";
 import { isStale, latest, useTelemetry } from "./desktop/telemetry";
 import { native } from "./desktop/native";
 import { gpuLuids, npuLuids } from "./ui/screens/desktop/common";
-import { useCaps, useOnline } from "./ui/caps";
+import { useCaps } from "./ui/caps";
 import { activeProfile, setState, useAppState } from "./state/store";
-import { Home } from "./ui/screens/Home";
 import { Measure } from "./ui/screens/Measure";
 import { Predict } from "./ui/screens/Predict";
 import { Verify } from "./ui/screens/Verify";
 import { Recommend } from "./ui/screens/Recommend";
-import { Fleet } from "./ui/screens/Fleet";
 import { About } from "./ui/screens/About";
-import { Demo } from "./ui/screens/Demo";
 import { Glyph, type GlyphName } from "./ui/icons/Glyph";
-import { isDesktop } from "./desktop/native";
 import { Overview } from "./ui/screens/desktop/Overview";
 import { Hardware } from "./ui/screens/desktop/Hardware";
 import { Monitor } from "./ui/screens/desktop/Monitor";
 import { Profiler } from "./ui/screens/desktop/Profiler";
 import { Models } from "./ui/screens/desktop/Models";
 
-/** The desktop app's own screens, first in the nav when the native side is present. */
+/** The screens that read this PC, first in the nav. */
 const DESKTOP_NAV: { route: Route; label: string; glyph: GlyphName; group?: string }[] = [
   { route: "home", label: "Overview", glyph: "overview", group: "This PC" },
   { route: "hardware", label: "Hardware", glyph: "hardware" },
@@ -76,7 +71,6 @@ const NAV: { route: Route; label: string; step?: number }[] = [
   { route: "predict", label: "Predict", step: 2 },
   { route: "verify", label: "Verify", step: 3 },
   { route: "recommend", label: "Recommend", step: 4 },
-  { route: "fleet", label: "Fleet" },
 ];
 
 /** The spider M's legs on one side, in the weight for small sizes; the other four are their mirror image. */
@@ -138,24 +132,15 @@ function IntroGate(props: { onDone: () => void }) {
 }
 
 export function App() {
-  const { route, params } = useRoute();
-  // A demo link starts measuring straight away, and a film must not run over a measurement.
-  const [intro, setIntro] = useState(() => !introSeen() && parseHash(location.hash).route !== "demo");
+  const { route } = useRoute();
+  const [intro, setIntro] = useState(() => !introSeen());
   const introOpen = useRef(intro);
   introOpen.current = intro;
   const caps = useCaps();
-  const online = useOnline();
   const state = useAppState();
   const profile = activeProfile(state);
-  const [updateReady, setUpdateReady] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [models, setModels] = useState<string[]>([]);
-
-  useEffect(() => {
-    const on = () => setUpdateReady(true);
-    addEventListener(UPDATE_EVENT, on);
-    return () => removeEventListener(UPDATE_EVENT, on);
-  }, []);
 
   // Ctrl+K (Cmd+K) anywhere, or "/" when not typing, opens the command palette.
   useEffect(() => {
@@ -174,9 +159,9 @@ export function App() {
     return () => removeEventListener("keydown", onKey);
   }, []);
 
-  // The desktop palette offers each Ollama model to profile; the list is read when it opens.
+  // The palette offers each Ollama model to profile; the list is read when it opens.
   useEffect(() => {
-    if (!paletteOpen || !isDesktop()) return;
+    if (!paletteOpen) return;
     void native
       .ollamaStatus()
       .then((s) => setModels(s.models.map((m) => m.name)))
@@ -196,7 +181,6 @@ export function App() {
   }, [state.settings.theme]);
 
   // Without WebGPU the app still works on the CPU, so that is a notice, not an error.
-  const desktop = isDesktop();
   const gpuState = !caps ? "" : caps.gpu.kind === "ok" ? "ok" : "warn";
   const gpuText = !caps ? "Checking WebGPU" : caps.gpu.kind === "ok" ? "WebGPU ready" : "No WebGPU: CPU mode";
   const done: Partial<Record<Route, boolean>> = {
@@ -216,34 +200,27 @@ export function App() {
       run: () => navigate(r),
     });
     const out: Command[] = [
-      ...(desktop
-        ? [
-            go("home", "Overview", "overview", undefined, "home live tiles cores"),
-            go("hardware", "Hardware", "hardware", undefined, "cpu gpu npu memory metrics sources"),
-            go("monitor", "Live monitor", "monitor", undefined, "charts telemetry power clock"),
-            go("models", "Your models", "models", undefined, "fit memory speed threads"),
-            go("profiler", "AI profiler", "profiler", undefined, "ollama run record session"),
-          ]
-        : [go("home", "Home", "overview")]),
+      go("home", "Overview", "overview", undefined, "home live tiles cores"),
+      go("hardware", "Hardware", "hardware", undefined, "cpu gpu npu memory metrics sources"),
+      go("monitor", "Live monitor", "monitor", undefined, "charts telemetry power clock"),
+      go("models", "Your models", "models", undefined, "fit memory speed threads"),
+      go("profiler", "AI profiler", "profiler", undefined, "ollama run record session"),
       go("measure", "Measure", "step", "Step 1", "benchmark ceilings bandwidth"),
       go("predict", "Predict", "step", "Step 2", "roofline model speed"),
       go("verify", "Verify", "step", "Step 3", "run model check"),
       go("recommend", "Recommend", "step", "Step 4", "choose model quantization"),
-      go("fleet", "Fleet", "fleet", undefined, "share compare devices"),
       go("about", "Methodology and privacy", "info", undefined, "about how it works"),
     ];
-    if (!desktop) out.push({ ...go("demo", "Run the full demo", "step", "About 2 min"), group: "Do" });
-    if (desktop)
-      out.push(
-        { ...go("models", "Check which thread count is fastest", "models", "Your models", "threads num_thread"), id: "do-threads", group: "Do" },
-        { ...go("profiler", "Compare saved runs", "profiler", "AI profiler", "sessions export report"), id: "do-compare", group: "Do" },
-        {
-          ...go("hardware", "Check the NPU and run work on it", "hardware", "Hardware", "npu neural processor ai boost openvino tops benchmark"),
-          id: "do-npu",
-          group: "Do",
-          run: () => navigate("hardware", { focus: "npu" }),
-        },
-      );
+    out.push(
+      { ...go("models", "Check which thread count is fastest", "models", "Your models", "threads num_thread"), id: "do-threads", group: "Do" },
+      { ...go("profiler", "Compare saved runs", "profiler", "AI profiler", "sessions export report"), id: "do-compare", group: "Do" },
+      {
+        ...go("hardware", "Check the NPU and run work on it", "hardware", "Hardware", "npu neural processor ai boost openvino tops benchmark"),
+        id: "do-npu",
+        group: "Do",
+        run: () => navigate("hardware", { focus: "npu" }),
+      },
+    );
     for (const t of ["light", "dark", "system"] as const)
       if (t !== theme)
         out.push({
@@ -273,11 +250,11 @@ export function App() {
         run: () => navigate("profiler", { model: m }),
       });
     return out;
-  }, [desktop, theme, models]);
+  }, [theme, models]);
 
   return (
     <>
-    <div class={`shell${desktop ? " desktop" : ""}`} inert={intro}>
+    <div class="shell desktop" inert={intro}>
       <a class="skip-link" href="#main">
         Skip to content
       </a>
@@ -286,7 +263,7 @@ export function App() {
           <Logo />
           MachLume Studio
         </a>
-        {desktop && <Ticker />}
+        <Ticker />
         <div class="topbar-actions">
           <button type="button" class="icon-btn palette-open" aria-label="Open the command palette (Ctrl+K)" title="Command palette (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
             <Glyph name="search" />
@@ -294,48 +271,40 @@ export function App() {
               <kbd>Ctrl K</kbd>
             </span>
           </button>
-          {!online && (
-            <span class="status-dot" data-state="warn" role="status" title="Offline">
-              <span class="status-text">Offline</span>
-            </span>
-          )}
           <span class="status-dot" data-state={gpuState} role="status" title={gpuText}>
             <span class="status-text">{gpuText}</span>
           </span>
           <ThemeToggle />
         </div>
       </header>
-      <nav class={`nav${desktop ? " many" : ""}`} aria-label={desktop ? "Screens" : "Steps"}>
+      <nav class="nav many" aria-label="Screens">
         <ul>
-          {desktop &&
-            DESKTOP_NAV.map((n) => (
-              <>
-                {n.group && (
-                  <li class="nav-group" role="presentation">
-                    {n.group}
-                  </li>
-                )}
-                <li>
-                  <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
-                    <span class="step" aria-hidden="true">
-                      <Glyph name={n.glyph} />
-                    </span>
-                    <span>{n.label}</span>
-                  </a>
+          {DESKTOP_NAV.map((n) => (
+            <>
+              {n.group && (
+                <li class="nav-group" role="presentation">
+                  {n.group}
                 </li>
-              </>
-            ))}
-          {desktop && (
-            <li class="nav-group" role="presentation">
-              Roofline
-            </li>
-          )}
+              )}
+              <li>
+                <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
+                  <span class="step" aria-hidden="true">
+                    <Glyph name={n.glyph} />
+                  </span>
+                  <span>{n.label}</span>
+                </a>
+              </li>
+            </>
+          ))}
+          <li class="nav-group" role="presentation">
+            Roofline
+          </li>
           {NAV.map((n) => (
             <li>
               <a href={href(n.route)} aria-current={route === n.route ? "page" : undefined}>
                 {done[n.route] && <span class="led nav-led" data-state="ok" aria-hidden="true" />}
                 <span class={`step ${done[n.route] ? "done" : ""}`} aria-hidden="true">
-                  {n.step ?? <Glyph name="fleet" />}
+                  {n.step}
                 </span>
                 <span>{n.label}</span>
               </a>
@@ -343,30 +312,20 @@ export function App() {
           ))}
         </ul>
       </nav>
-      <main id="main" tabIndex={-1} class={desktop && WIDE_ROUTES.includes(route) ? "wide" : undefined}>
-        {updateReady && (
-          <div class="update-bar" role="status">
-            <span>A new version of MachLume Studio is ready.</span>
-            <button class="btn small" type="button" onClick={() => location.reload()}>
-              Reload
-            </button>
-          </div>
-        )}
+      <main id="main" tabIndex={-1} class={WIDE_ROUTES.includes(route) ? "wide" : undefined}>
         {/* keyed on the route so each screen change gets exactly one entrance (and a fresh error boundary) */}
         <div class="route" key={route}>
           <ScreenBoundary name={[...DESKTOP_NAV, ...NAV].find((n) => n.route === route)?.label ?? route}>
-            {route === "home" && (desktop ? <Overview /> : <Home />)}
-            {route === "hardware" && (desktop ? <Hardware /> : <Home />)}
-            {route === "monitor" && (desktop ? <Monitor /> : <Home />)}
-            {route === "profiler" && (desktop ? <Profiler /> : <Home />)}
-            {route === "models" && (desktop ? <Models /> : <Home />)}
+            {route === "home" && <Overview />}
+            {route === "hardware" && <Hardware />}
+            {route === "monitor" && <Monitor />}
+            {route === "profiler" && <Profiler />}
+            {route === "models" && <Models />}
             {route === "measure" && <Measure />}
             {route === "predict" && <Predict />}
             {route === "verify" && <Verify />}
             {route === "recommend" && <Recommend />}
-            {route === "fleet" && <Fleet />}
             {route === "about" && <About />}
-            {route === "demo" && <Demo autostart={params.get("start") === "1"} />}
           </ScreenBoundary>
         </div>
       </main>

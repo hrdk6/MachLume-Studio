@@ -27,9 +27,8 @@ library version they belong to.
   chart is a small SVG component, so every mark is under my control: log-log paper, focusable points,
   draw-in animation, and text alternatives. A charting library would have hidden the roofline geometry
   that the project is about.
-- **Hash routing and a hand-written service worker.** The app is a static file set that works offline
-  and on any host. The service worker precaches only our own files; build-time injection lists them.
-  Model weights are cached by WebLLM, and `/api` is never cached.
+- **Hash routing.** The app is a static file set that the window loads from disk, so it needs no server
+  and no routes of its own. Model weights are cached by WebLLM.
 - **TypeScript 6.0.3, not 7.0.** TypeScript 7.0 (the native port) was out, but 6.0 is what the rest of
   the toolchain expects. All dependencies are pinned to exact versions that were at least two weeks old
   when chosen.
@@ -93,22 +92,6 @@ library version they belong to.
 - **A 2-D Pareto front with selectable axes.** The 3-D version was the first item on the brief's
   drop list.
 
-## Fleet
-
-- **Vercel functions + Neon Postgres (Singapore region, functions in `sin1`).** This is the closest
-  region pair to Bengaluru. The functions use the Web-standard `fetch` handler, and the Neon HTTP driver
-  needs no connection pool.
-- **Privacy by schema.**
-  - The zod schema is strict: unknown keys are rejected, numbers are bounded, and strings are short
-    allow-listed tokens.
-  - There is no user agent string, no GPU device or description string, and no client timestamps.
-  - IPs are never stored. Rate limiting keeps an HMAC of the IP keyed with a secret and the UTC date,
-    per hour window, deleted after two days.
-  - Delete tokens are stored only as SHA-256 and compared in constant time.
-- **Aggregates need at least 3 distinct submissions.** A unit test caught that error statistics were
-  first gated on run count, so one submission with three runs could have been read back.
-- **Same response for "no such id" and "wrong token"** on delete, so ids cannot be probed.
-
 ## Design
 
 - **A bench instrument.**
@@ -141,15 +124,9 @@ library version they belong to.
 
 ## Every device: a CPU backend
 
-- **Measure and verify the CPU when there is no WebGPU, instead of stopping.** WebGPU reaches only part of
-  the devices people use:
-  - iPhones before iOS 26;
-  - many Android GPUs;
-  - Firefox on Linux and Android;
-  - Chrome on most Linux GPUs.
-
-  Manual or fleet ceilings were the only path there before. Now every step works on any browser with
-  WebAssembly SIMD.
+- **Measure and verify the CPU when the window has no WebGPU adapter, instead of stopping.** A PC can
+  lack a usable adapter (a missing or blocklisted driver, or only the software renderer). Manual ceilings
+  were the only path there before. Now every step works wherever WebAssembly SIMD does.
 - **CPU engine: wllama 3.8.1 (llama.cpp), not transformers.js.**
   - llama.cpp's server API reports prompt and generation timings from its own counters, the same split
     as WebLLM's.
@@ -168,10 +145,9 @@ library version they belong to.
   shared-memory program. It needs no `SharedArrayBuffer`, so it works even where the page is not isolated.
 - **Benchmark on the engine's thread count.** Running the ceilings on more threads than the engine uses would
   make every prediction optimistic by the ratio.
-- **COOP + COEP on the whole site.** WebAssembly threads need cross-origin isolation.
+- **COOP + COEP on the whole window.** WebAssembly threads need cross-origin isolation.
   - The risk was the GPU engine's downloads; they are CORS fetches, which `require-corp` allows.
   - It was verified by a full GPU Verify run under the new headers, with identical results.
-  - `credentialless` would be looser, but Safari does not support it.
 - **Self-host the engine's compatibility build** (`@wllama/wllama-compat`). The library otherwise fetches
   it from jsDelivr at run time, which would add a third-party script host to the CSP. The worker is passed
   as code (`?raw`), and the build checks both binaries match the packages byte for byte.
@@ -189,14 +165,21 @@ library version they belong to.
 
 - **One error boundary per screen.** A crash in one screen shows what happened and offers try-again,
   reload and report. Navigation and saved data keep working.
-- **Recover from stale deploys.** After a deploy, an open tab's lazily loaded chunks no longer exist.
-  Vite's `vite:preloadError` triggers one reload. A controller change from the service worker shows a
-  "new version" bar instead of reloading under the user.
-- **Refuse results from background tabs.** Browsers throttle hidden tabs, so a benchmark sample or a
-  Verify run that spent time hidden is discarded with an explanation, never saved.
-- **CSP adjustments found by the WebKit tests:**
-  - allow inline style *attributes* only (`style-src-attr 'unsafe-inline'`), because WebKit sets one
-    on `<select>` itself;
-  - make zod jitless instead of allowing `unsafe-eval`;
+- **Refuse results from a hidden window.** A minimised or hidden window is throttled, so a benchmark
+  sample or a Verify run that spent time hidden is discarded with an explanation, never saved.
+- **CSP adjustments:**
+  - allow inline style *attributes* only (`style-src-attr 'unsafe-inline'`);
   - never inline WebAssembly as a `data:` URL.
-- **Test all three engines in CI** at phone and desktop sizes, with a real CPU measurement in each.
+- **Test in Chromium in CI** at a wide and at the narrowest window, with a real CPU measurement. WebView2
+  is Chromium, so no other engine matters to the app.
+
+## A desktop app only
+
+- **2026-11-04: desktop only.** MachLume Studio is a Windows desktop app and nothing else: no hosted
+  version, no shared database, no service worker or web manifest. The Measure, Predict, Verify and
+  Recommend screens stay, because Measure is how the native CPU ceilings are made and all four run in
+  the app's window on the native CPU kernels, WebGPU or WebAssembly.
+  - **Why.** The product is the telemetry and the Ollama profiler, which a page cannot do. Anything
+    hosted would be a second product to maintain, and a way for data to leave the PC.
+  - **Given up.** Comparing devices through shared medians, and tests in Firefox and Safari engines,
+    which the app never runs.

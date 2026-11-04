@@ -2,7 +2,7 @@
  * The roofline prediction for a recorded Ollama run, made from three things and nothing measured
  * during the run: the model's shape and exact tensor bytes (Ollama's /api/show), this PC's native
  * CPU ceilings (the Measure screen), and llama.cpp's configuration (Ollama's log, or its defaults).
- * The same equations as the website's predictions (src/model, MODEL.md §5 and §10). Pure functions,
+ * The same equations as the window engines' predictions (src/model, MODEL.md §5 and §10). Pure functions,
  * unit-tested in test/unit/desktop-predict.test.ts.
  */
 import type { Ceilings } from "../bench/types";

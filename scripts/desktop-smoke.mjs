@@ -11,7 +11,7 @@ const arg = (k, d) => {
 };
 const port = arg("port", "9347");
 const out = arg("out", "");
-const routes = (arg("routes", "home,hardware,monitor,models,profiler,measure,predict,verify,recommend,fleet")).split(",");
+const routes = (arg("routes", "home,hardware,monitor,models,profiler,measure,predict,verify,recommend")).split(",");
 
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
 // Only the MachLume Studio page: other WebView2 apps can share a debug port.

@@ -12,7 +12,7 @@ const arg = (k, d) => {
 };
 const url = arg("url", "http://localhost:5173");
 const out = arg("out", "docs/screenshots");
-const routes = arg("routes", "home,measure,predict,verify,recommend,fleet,demo").split(",");
+const routes = arg("routes", "home,measure,predict,verify,recommend").split(",");
 const themes = arg("themes", "light,dark").split(",");
 const sizes = arg("sizes", "phone,desktop").split(",");
 const wait = Number(arg("wait", "2600"));
@@ -25,7 +25,6 @@ const state = {
   activeProfileId: ev.profile.id,
   runs: ev.runs,
   settings: { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45 },
-  submissions: [],
   inFlightRun: null,
 };
 const VIEW = {

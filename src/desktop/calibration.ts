@@ -2,7 +2,7 @@
  * Calibration for Ollama runs (MODEL.md §12). The pure roofline prediction of every saved session is
  * recomputed with the current native profile, so all runs are measured against the same ceilings.
  * Then, per phase, (C1) t_cal = α · t_roof + τ is fitted by weighted least squares on relative error,
- * as on the website (§7), and every run is graded leave-one-out: its calibrated value comes from a fit
+ * as in MODEL.md §7, and every run is graded leave-one-out: its calibrated value comes from a fit
  * on the other runs only.
  *
  * Prefill and decode are fitted separately, because what the roofline leaves out differs: prefill pays a

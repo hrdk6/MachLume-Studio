@@ -102,7 +102,7 @@ export interface ThermalCheck {
   warning: boolean;
 }
 
-export type ProfileSource = "measured" | "manual" | "fleet";
+export type ProfileSource = "measured" | "manual";
 
 /** What the ceilings describe: the GPU through WebGPU, or the CPU through WebAssembly SIMD. */
 export type Backend = "webgpu" | "cpu";
@@ -137,6 +137,4 @@ export interface DeviceProfile {
   timing?: TimingSource;
   thermal?: ThermalCheck;
   totalMs?: number;
-  /** For fleet profiles: number of submissions behind the median. */
-  fleetN?: number;
 }

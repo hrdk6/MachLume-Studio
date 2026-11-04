@@ -280,9 +280,8 @@ token and about 15 more `writeBuffer` calls than dispatches.
 
 ## 5. The CPU backend
 
-Every device without a usable WebGPU adapter is measured on its CPU instead. This covers phones before
-iOS 26 or with older Android GPUs, Firefox on Linux and Android, and Chrome on Linux GPUs that Chrome does
-not support. A device with WebGPU can measure its CPU too, from the Measure screen.
+A PC whose window has no usable WebGPU adapter is measured on its CPU instead. A PC with WebGPU can
+measure its CPU too, from the Measure screen, natively or through WebAssembly.
 
 ### 5.1 Measurement
 
@@ -325,7 +324,7 @@ many Web Workers:
 - Every sample starts on all workers at once.
 - Throughput = total work / the slowest worker's time, which is conservative.
 
-The site sends COOP `same-origin` and COEP `require-corp` so the engine can use threads.
+The window sends COOP `same-origin` and COEP `require-corp` so the engine can use threads.
 
 ### 5.2 Verify on the CPU
 
@@ -351,7 +350,7 @@ is rejected. Weights are cached in the origin-private file system. Where that st
 private modes, the Windows WebKit build), the file is downloaded into memory instead and not cached.
 
 **Two builds of the engine.** The default build needs JSPI and 64-bit WebAssembly memory. Browsers without
-them, mainly Safari, get the compatibility build: Asyncify and 32-bit memory. Both are served from this site
+them, mainly Safari, get the compatibility build: Asyncify and 32-bit memory. Both ship with the app
 byte for byte as published; the build checks that.
 
 ### 5.3 Results on the development laptop
@@ -404,32 +403,19 @@ TTFT and 24% for decode.
 The app reports finding 1 and the context growth per run, with the numbers. It does not claim a cause it
 did not measure.
 
-## 6. Cross-browser testing
+## 6. Screen tests
 
-The Playwright smoke tests ([`test/e2e/smoke.spec.ts`](../test/e2e/smoke.spec.ts)) run against the
-production build with the production headers, in five configurations: Chromium at Pixel 7 and desktop
-sizes, Firefox at desktop size, and WebKit at desktop and iPhone 15 sizes. They check:
+The Playwright tests ([`test/e2e/`](../test/e2e/)) run the production build with the app's own policy
+headers in Chromium, the engine inside the app's WebView2 window, at a wide and at the narrowest window.
+The native side is replaced by recorded hardware data. They check:
 - every screen loads without console errors;
-- no screen scrolls sideways at phone width;
-- the page is cross-origin isolated;
+- no screen scrolls sideways at the narrowest window;
+- the window is cross-origin isolated;
 - a real CPU measurement completes with every kernel check passing, and feeds Predict and Recommend;
 - a corrupted saved profile cannot take the whole app down.
 
 **What the tests found:**
-- **WebKit refuses a style attribute on `<select>` under `style-src 'self'`.** The page never sets one, so
-  it comes from WebKit itself. The policy now allows inline style attributes (`style-src-attr
-  'unsafe-inline'`) and nothing else inline.
-- **zod probes `new Function()`,** which the CSP refuses; it now runs with `jitless: true`.
-- **`upgrade-insecure-requests` makes WebKit request `https://localhost`.** The local preview drops that
-  one directive; production is HTTPS-only.
 - **Vite inlined the 1.6 KB kernel binary as a `data:` URL,** which `connect-src` blocks. WebAssembly is
   never inlined now.
+- **The policy needs inline style attributes** (`style-src-attr 'unsafe-inline'`) and nothing else inline.
 
-**Not covered:**
-- **Firefox did not launch on the Windows development machine;** it runs in CI on Linux.
-- **The Windows WebKit build cannot fetch from Hugging Face,** with or without COEP, while Chromium can
-  both ways. That is that build's network stack, so a model download in Safari is untested. Both llama.cpp
-  builds were run in WebKit on a model served locally:
-  - default build: 41 tok/s on 4 threads;
-  - compatibility build, which real Safari uses: 61 tok/s.
-- **Real phones.**

@@ -29,9 +29,9 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Install Playwright browsers (Chromium, Firefox, WebKit)
-        run: npx playwright install --with-deps chromium firefox webkit
-      - name: Playwright smoke tests (three engines, phone and desktop sizes)
+      - name: Install Playwright's Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Playwright tests of the screens (Chromium, wide and narrow window)
         run: npm run e2e
       - uses: actions/upload-artifact@v4
         if: failure()

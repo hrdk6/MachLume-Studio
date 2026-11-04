@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceClass, summarize, SubmissionSchema } from "../../shared/fleet";
 import type { Ceilings, DeviceProfile } from "../../src/bench/types";
-import { buildPayload, validatePayload } from "../../src/fleet/client";
 import { paramCounts, weightBytes } from "../../src/model/arch";
 import { MODELS, modelById, verifiableModels, verifyQuantFor } from "../../src/model/catalog";
 import { memoryEstimate } from "../../src/model/memory";
@@ -121,7 +119,7 @@ describe("CPU Verify defaults and recommendations", () => {
   });
 });
 
-describe("CPU fleet submissions", () => {
+describe("CPU run explanation", () => {
   const profile: DeviceProfile = {
     id: "p",
     createdAt: "2026-10-24T00:00:00.000Z",
@@ -161,23 +159,6 @@ describe("CPU fleet submissions", () => {
     dispatch: null,
     profileId: "p",
   } as unknown as VerifiedRun;
-
-  it("passes the server schema with zero dispatch and readback cost", () => {
-    const p = buildPayload(profile, [run], "4f9b0f3e-7d5c-4c1e-9a55-2d1f8f7f1a10", "1.1.0");
-    expect(validatePayload(p)).toEqual([]);
-    expect(p.measure!.backend).toBe("cpu");
-    expect(p.measure!.ceilings.syncUs).toBe(0);
-    expect(SubmissionSchema.parse(p).runs[0]!.quant).toBe("gguf_q4_0");
-  });
-
-  it("groups by OS only and stays out of the GPU vendor table", () => {
-    const p = buildPayload(profile, [], "4f9b0f3e-7d5c-4c1e-9a55-2d1f8f7f1a10", "1.1.0");
-    expect(deviceClass(p.device, "cpu")).toBe("cpu / Linux");
-    const s = summarize([p, structuredClone(p), structuredClone(p)], 3);
-    expect(s.classes.map((c) => c.deviceClass)).toEqual(["cpu / Linux"]);
-    expect(s.classes[0]!.ceilings.dotQ4?.median).toBe(116);
-    expect(s.vendors).toEqual([]);
-  });
 
   it("explains a CPU run with the rate the engine actually reached", () => {
     const a = analyzeRun(run, profile, [run]);

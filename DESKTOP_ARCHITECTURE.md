@@ -15,16 +15,14 @@ how it was established.
 |---|---|---|
 | Roofline model (`src/model/`) | Works, unit-tested (138 tests). GPU (WebLLM) and CPU (llama.cpp) formats, exact GGUF bytes, calibration with leave-one-out, error hypotheses | `test/unit/`, docs/MODEL.md |
 | GPU microbenchmarks (WebGPU, `src/bench/`) | Works, verified on the Arc 130T in Chrome 155 | docs/evidence/measure-arc130t-chrome155.json |
-| CPU microbenchmarks (WebAssembly SIMD, `src/cpu/`) | Works in Chromium, WebKit and Firefox (CI) | docs/evidence/measure-cpu-*.json |
-| In-browser inference (WebLLM, wllama) | Verified end to end in Chrome, with kernel profiles on the GPU | docs/evidence/verify-*.json |
-| UI (Preact, hand-written SVG charts) | Works; responsive; tested at phone and desktop sizes | test/e2e |
-| Fleet backend (Vercel + Neon) | Works, verified live | scripts/verify-live-fleet.mjs |
-| Real phones | Not tested | — |
-| Native hardware telemetry | Does not exist: a web page cannot read it | — |
+| CPU microbenchmarks (WebAssembly SIMD, `src/cpu/`) | Works in Chromium | docs/evidence/measure-cpu-*.json |
+| In-window inference (WebLLM, wllama) | Verified end to end in Chrome, with kernel profiles on the GPU | docs/evidence/verify-*.json |
+| UI (Preact, hand-written SVG charts) | Works; responsive; tested at a wide and at the narrowest window | test/e2e |
+| Native hardware telemetry | Does not exist: a page in a window cannot read it | — |
 
-**What carries over unchanged:** the model, the benchmarks, both in-browser engines, the charts and
+**What carries over unchanged:** the model, the benchmarks, both in-window engines, the charts and
 the screens. All of it runs inside the desktop app's WebView2, which is Chromium 155 on this PC, with
-WebGPU. The web app stays deployed as it is; the desktop app is the same codebase plus native parts.
+WebGPU. The desktop app is this codebase plus the native parts.
 
 ## 2. Framework: Tauri 2
 
@@ -75,9 +73,8 @@ flowchart TB
 ```
 
 ### A. Desktop application
-The existing screens (Measure, Predict, Verify, Recommend, Fleet) stay. The desktop build adds the
-Overview, Hardware, Live monitor, AI profiler and Sessions screens, which call Rust. Desktop-only
-screens are shown only when the Tauri runtime is present, so the web app is unaffected.
+The existing screens (Measure, Predict, Verify, Recommend) stay. The desktop build adds the
+Overview, Hardware, Live monitor, Your models and AI profiler screens, which call Rust.
 
 ### B. Telemetry collector
 - **Provider adapters.** Every source implements one trait: `discover()` returns the metrics it can
@@ -128,9 +125,8 @@ How it runs:
 - **Cost.** About 25 s. It can be cancelled between samples.
 
 The results become a CPU profile marked `native`. Predict and Recommend use it like any profile. Verify
-does not, because it runs the WebAssembly engine, and Fleet does not either, because it compares browser
-measurements. Its ceilings belong with native runtimes, as the WebAssembly ceilings belong with the browser
-engines. Benchmarks are always active load with a start and an end, and are never shown as background
+does not, because it runs the WebAssembly engine. Its ceilings belong with native runtimes, as the
+WebAssembly ceilings belong with the window's engines. Benchmarks are always active load with a start and an end, and are never shown as background
 behaviour.
 
 ### D. Workload profiler
@@ -326,8 +322,7 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
 
   Each command is listed in `src-tauri/capabilities/default.json`. The build generates one permission
   per command (`src-tauri/build.rs`), so a command missing from the list cannot be called.
-- **Local by default.** Sessions are stored in the app's data folder. Nothing is uploaded, and sharing to
-  the fleet stays an explicit, previewed action. Collection can be paused, and sessions deleted or
+- **Local by default.** Sessions are stored in the app's data folder. Nothing is uploaded. Collection can be paused, and sessions deleted or
   exported.
 
 ## 7. Data

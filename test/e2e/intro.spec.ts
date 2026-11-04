@@ -10,7 +10,7 @@ test("a first visit opens on the intro, and the first click goes to the app", as
   await expect(page.locator(".shell")).toHaveJSProperty("inert", true);
   await enter.click();
   await expect(page.locator(".intro")).toHaveCount(0, { timeout: 5000 });
-  await expect(page.getByRole("navigation", { name: "Steps" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Screens" })).toBeVisible();
   await expect(page.locator(".shell")).toHaveJSProperty("inert", false);
   expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe("seen");
 });
@@ -38,11 +38,6 @@ test("reduced motion gets the logo, still", async ({ page }) => {
   await expect(page.locator(".intro video")).toHaveCount(0);
   await page.getByRole("button", { name: "Enter MachLume Studio" }).click();
   await expect(page.locator(".intro")).toHaveCount(0, { timeout: 5000 });
-});
-
-test("a demo link goes straight to the demo", async ({ page }) => {
-  await page.goto("/#/demo");
-  await expect(page.locator(".intro")).toHaveCount(0);
 });
 
 test("the intro can be played again from the command palette", async ({ page }) => {

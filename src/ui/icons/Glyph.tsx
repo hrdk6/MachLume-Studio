@@ -10,7 +10,6 @@ export type GlyphName =
   | "monitor"
   | "profiler"
   | "models"
-  | "fleet"
   | "step"
   | "theme"
   | "search"
@@ -38,7 +37,6 @@ const ART: Record<GlyphName, { line?: string; solid?: string }> = {
   monitor: { line: "M2 11h3l2-5 3 9 2-6 2 2h4" },
   profiler: { line: "M11 2 5 11h5l-1 7 6-9h-5z" },
   models: { line: "M3 4h14v3H3zM3 9h14v3H3zM3 14h14v3H3z" },
-  fleet: { solid: "M2.5 11.5h3v3h-3zM8.5 5.5h3v3h-3zM14.5 9.5h3v3h-3z" },
   step: { line: "M4 10h12M11 5l5 5-5 5" },
   theme: { line: "M3 3h14v14H3z", solid: "M10 3h7v14h-7z" },
   search: { line: "M3 3h10v10H3zM13 13l4 4" },

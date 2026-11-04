@@ -1,7 +1,7 @@
 //! Native CPU benchmarks: the inner loops llama.cpp's CPU backend runs on this machine (ported in
 //! `kernels`), timed on the same number of threads the engine uses. Each kernel is checked against a
 //! scalar reference before it is timed; every number is the median of K samples after a warm-up.
-//! The result has the same shape as the website's benchmark results, so the TypeScript side stores
+//! The result has the same shape as the window engines' benchmark results, so the TypeScript side stores
 //! it as a CPU profile.
 
 #[cfg(target_arch = "x86_64")]
@@ -44,7 +44,7 @@ pub struct Stat {
 #[serde(rename_all = "camelCase")]
 pub struct BenchResult {
     pub id: String,
-    /// "fma", "gemm", "stream" or "gemv", as on the website.
+    /// "fma", "gemm", "stream" or "gemv", as in the window engines.
     pub group: String,
     pub label: String,
     pub unit: String,

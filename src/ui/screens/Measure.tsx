@@ -76,7 +76,7 @@ function CpuCeilings(props: { profile: DeviceProfile; settle?: boolean }) {
   const s = p.stats ?? {};
   return (
     <section class="panel" aria-labelledby="ceil-h">
-      <h2 id="ceil-h">CPU ceilings {p.source === "measured" ? "measured on this device" : p.source === "manual" ? "(manual)" : "(fleet median)"}</h2>
+      <h2 id="ceil-h">CPU ceilings {p.source === "measured" ? "measured on this device" : "(manual)"}</h2>
       <p class="small muted">
         WebAssembly SIMD on {c.threads ?? 1} thread{c.threads === 1 ? "" : "s"}, the same number the CPU engine uses.
       </p>
@@ -174,7 +174,7 @@ export function ProfileResults(props: { profile: DeviceProfile; settle?: boolean
         <CpuCeilings profile={p} settle={props.settle} />
       ) : (
       <section class="panel" aria-labelledby="ceil-h">
-        <h2 id="ceil-h">Ceilings {p.source === "measured" ? "measured on this device" : p.source === "manual" ? "(manual)" : "(fleet median)"}</h2>
+        <h2 id="ceil-h">Ceilings {p.source === "measured" ? "measured on this device" : "(manual)"}</h2>
         <h3 class="small muted">Compute</h3>
         <div class="readouts">
           <Readout settle={props.settle} kind="comp" label="Matmul, f32" value={c.gemmF32} unit="GFLOP/s" stat={s.gemmF32} tip="Best tiled GEMM: what a well-written matrix multiply achieves. Prefill runs at about this rate once it is compute-bound." />
@@ -235,8 +235,8 @@ export function Measure() {
   const { benchReps, benchBudgetS } = state.settings;
   const backends = caps ? availableBackends(caps) : null;
   const [picked, setPicked] = useState<MeasureTarget | null>(null);
-  // The desktop app measures the CPU natively by default (what Ollama runs); a browser uses WebGPU when
-  // it has it, otherwise the CPU, so every device gets a measurement.
+  // The CPU is measured natively by default (what Ollama runs); the window's WebGPU or WebAssembly are
+  // the alternatives.
   const backend: MeasureTarget = picked ?? (backends?.native ? "native" : backends && !backends.webgpu ? "cpu" : "webgpu");
   const canRun = Boolean(backends?.[backend]);
   const unit = backend === "webgpu" ? "GPU" : "CPU";
@@ -282,18 +282,14 @@ export function Measure() {
       <div class="page-head">
         <h1>Measure this device</h1>
         <p>
-          {backends?.native
-            ? "Times how fast this PC can do arithmetic and move memory: the CPU natively, with the kernels llama.cpp runs in Ollama, or from inside the app's browser engine through WebGPU and WebAssembly. These achievable ceilings become the roofline that every prediction uses."
-            : "Times how fast this device can do arithmetic and move memory, from inside the browser: the GPU through WebGPU, or the CPU through WebAssembly. These achievable ceilings become the roofline that every prediction uses."}
+          Times how fast this PC can do arithmetic and move memory: the CPU natively, with the kernels llama.cpp runs in Ollama, or the GPU and CPU
+          through the window's WebGPU and WebAssembly. These achievable ceilings become the roofline that every prediction uses.
         </p>
       </div>
       {caps && <GpuStateNotice caps={caps} />}
       {backends && !backends.webgpu && !backends.cpu && (
-        <Notice kind="bad" title="Nothing can be measured in this browser">
-          <p class="small">
-            It has neither WebGPU nor WebAssembly SIMD. You can still enter ceilings by hand below, or use fleet medians from other devices on the{" "}
-            <a href={href("fleet")}>Fleet</a> screen.
-          </p>
+        <Notice kind="bad" title="Nothing can be measured here">
+          <p class="small">This window has neither WebGPU nor WebAssembly SIMD. You can still enter ceilings by hand below.</p>
         </Notice>
       )}
 

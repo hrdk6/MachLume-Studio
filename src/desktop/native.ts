@@ -1,7 +1,7 @@
 /**
  * The desktop app's native side (Rust, src-tauri). These types mirror the Rust structs; every call
  * goes through Tauri's IPC and is only allowed if src-tauri/capabilities/default.json grants it.
- * On the website none of this exists, and `isDesktop()` is false.
+ * Outside the app's window (the end-to-end tests, a plain browser) none of this exists, and `isDesktop()` is false.
  */
 import type { Channel } from "@tauri-apps/api/core";
 import type { BenchResult, Stat } from "../bench/types";

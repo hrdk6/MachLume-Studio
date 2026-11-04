@@ -177,11 +177,10 @@ export function Readout(props: {
 }
 
 /** Where a number came from. Shown next to every prediction. */
-export function SourceTag(props: { kind: "measured" | "manual" | "fleet" | "estimate" | "pure" | "calibrated" | "verified" | "predicted" }) {
+export function SourceTag(props: { kind: "measured" | "manual" | "estimate" | "pure" | "calibrated" | "verified" | "predicted" }) {
   const text: Record<typeof props.kind, string> = {
     measured: "measured on this device",
     manual: "manual ceilings",
-    fleet: "fleet median",
     estimate: "model estimate",
     pure: "pure roofline",
     calibrated: "calibrated",

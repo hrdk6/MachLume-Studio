@@ -76,7 +76,7 @@ test.describe("reading the desktop screens", () => {
     await page.goto("/#/");
     const nav = page.getByRole("navigation", { name: "Screens" });
     await expect(nav.locator(".nav-group")).toHaveText(["This PC", "Ollama", "Roofline"]);
-    await expect(nav.getByRole("link")).toHaveText(["Overview", "Hardware", "Live monitor", "Your models", "AI profiler", /Measure/, /Predict/, /Verify/, /Recommend/, /Fleet/]);
+    await expect(nav.getByRole("link")).toHaveText(["Overview", "Hardware", "Live monitor", "Your models", "AI profiler", /Measure/, /Predict/, /Verify/, /Recommend/]);
   });
 
   test("the live tiles are on the first screen, even before setup is done", async ({ page }) => {

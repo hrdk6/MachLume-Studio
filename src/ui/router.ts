@@ -1,10 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 
-export type Route = "home" | "measure" | "predict" | "verify" | "recommend" | "fleet" | "about" | "demo" | "hardware" | "monitor" | "profiler" | "models";
+export type Route = "home" | "measure" | "predict" | "verify" | "recommend" | "about" | "hardware" | "monitor" | "profiler" | "models";
 
-const ROUTES: readonly Route[] = ["home", "measure", "predict", "verify", "recommend", "fleet", "about", "demo", "hardware", "monitor", "profiler", "models"];
+const ROUTES: readonly Route[] = ["home", "measure", "predict", "verify", "recommend", "about", "hardware", "monitor", "profiler", "models"];
 
-/** Hash routing keeps the app a single static file set that works offline and on any host. */
+/** Hash routing keeps the app a single set of static files that the window loads from disk. */
 export function parseHash(hash: string): { route: Route; params: URLSearchParams } {
   const raw = hash.replace(/^#\/?/, "");
   const [path = "", query = ""] = raw.split("?");
