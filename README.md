@@ -151,12 +151,72 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
 
 ```mermaid
 flowchart LR
-  M["Measure<br/>GPU: WGSL FMA, tiled GEMM,<br/>stream, GEMV, dispatch<br/>CPU: WASM SIMD block dots,<br/>stream, GEMV"] --> C["Device ceilings<br/>(median, CV, n)"]
-  C --> P["Predict<br/>per-op FLOPs and bytes,<br/>max(compute, memory),<br/>plus GPU launch overhead"]
-  P --> V["Verify<br/>GPU: WebLLM + call counts<br/>+ kernel timestamps<br/>CPU: llama.cpp timers"]
-  V --> E["Explain<br/>error by phase and cause,<br/>calibrated fit with<br/>leave-one-out"]
-  C --> R["Recommend<br/>every model x format<br/>under RAM, TTFT, speed,<br/>quality limits"]
-  E --> R
+  M["<b>1 · Measure</b><br/>GPU: WGSL FMA, tiled GEMM,<br/>stream, GEMV, dispatch<br/>CPU: native or WASM SIMD<br/>block dots, stream, GEMV"]
+  C(["<b>Device ceilings</b><br/>median, CV, n"])
+  P["<b>2 · Predict</b><br/>per-op FLOPs and bytes<br/>max(compute, memory)<br/>+ GPU launch overhead"]
+  V["<b>3 · Verify</b><br/>GPU: WebLLM + call counts<br/>+ kernel timestamps<br/>CPU: llama.cpp timers"]
+  E["<b>4 · Explain</b><br/>error by phase and cause<br/>calibrated fit,<br/>leave-one-out"]
+  R["<b>5 · Recommend</b><br/>every model x format<br/>under RAM, TTFT, speed<br/>and quality limits"]
+
+  M ==> C
+  C ==> P
+  P ==> V
+  V ==> E
+  C -.-> R
+  E ==> R
+
+  classDef measure fill:#fff1d6,stroke:#e8960c,stroke-width:2px,color:#4a2c00
+  classDef ceilings fill:#ffe0b2,stroke:#c25e00,stroke-width:3px,color:#3b1d00
+  classDef predict fill:#d6ecff,stroke:#2a7de1,stroke-width:2px,color:#06284d
+  classDef verify fill:#d9f5e3,stroke:#1f9d55,stroke-width:2px,color:#0a3a1f
+  classDef explain fill:#fde0e0,stroke:#d6453d,stroke-width:2px,color:#4d0f0b
+  classDef recommend fill:#ece0fb,stroke:#7c4dcc,stroke-width:2px,color:#2a0f55
+  class M measure
+  class C ceilings
+  class P predict
+  class V verify
+  class E explain
+  class R recommend
+  linkStyle 0,1,2,3,5 stroke:#555,stroke-width:3px
+  linkStyle 4 stroke:#7c4dcc,stroke-width:2px,stroke-dasharray:5 4
+```
+
+Each step feeds the next: the measured ceilings are the only input to the prediction, the verified run is the
+only thing the prediction is judged against, and Recommend uses both.
+
+And how the desktop app itself is put together:
+
+```mermaid
+flowchart TB
+  subgraph PC["Your Windows PC"]
+    direction TB
+    HW["<b>Hardware</b><br/>CPU, GPU, NPU, memory,<br/>disk, network"]
+    OLL["<b>Ollama</b><br/>127.0.0.1"]
+    subgraph APP["MachLume Studio"]
+      direction TB
+      CORE["<b>Rust core</b><br/>PDH, DXCore, IGCL counters<br/>native CPU kernels<br/>OpenVINO NPU runs<br/>session storage"]
+      UI["<b>Interface</b> in WebView2<br/>Overview, Hardware, Live monitor,<br/>Your models, AI profiler,<br/>Measure to Recommend"]
+    end
+  end
+  HF[("Hugging Face<br/>model files, only when<br/>you ask Verify to run one")]
+
+  HW ==>|"live telemetry"| CORE
+  OLL ==>|"run timings, log"| CORE
+  CORE ==>|"18 allow-listed commands"| UI
+  HF -.->|"download"| UI
+
+  classDef hw fill:#fff1d6,stroke:#e8960c,stroke-width:2px,color:#4a2c00
+  classDef ext fill:#ece0fb,stroke:#7c4dcc,stroke-width:2px,color:#2a0f55
+  classDef core fill:#d6ecff,stroke:#2a7de1,stroke-width:2px,color:#06284d
+  classDef ui fill:#d9f5e3,stroke:#1f9d55,stroke-width:2px,color:#0a3a1f
+  class HW hw
+  class OLL,HF ext
+  class CORE core
+  class UI ui
+  style PC fill:#f6f7f9,stroke:#9aa3af,stroke-width:1px,color:#222
+  style APP fill:#ffffff,stroke:#2a7de1,stroke-width:2px,stroke-dasharray:6 4,color:#06284d
+  linkStyle 0,1,2 stroke:#555,stroke-width:3px
+  linkStyle 3 stroke:#7c4dcc,stroke-width:2px,stroke-dasharray:5 4
 ```
 
 1. **Measure.**
