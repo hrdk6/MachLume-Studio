@@ -281,7 +281,7 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
 
 | Runtime | Use | Why |
 |---|---|---|
-| Ollama | First native runtime | Installed on the development PC. Documented HTTP API with the engine's own timings. Exposes the model's GGUF metadata and tensor table. Runs on the CPU here. It reuses the KV cache of a matching prompt prefix with no way to turn that off, so the profiler starts every prompt with a unique run tag; without it, a repeated prompt reported a 1,093 tok/s "prefill" |
+| Ollama | First native runtime | Installed on the development PC. Documented HTTP API with the engine's own timings. Exposes the model's GGUF metadata and tensor table. Runs on the CPU here. It reuses the KV cache of a matching prompt prefix with no way to turn that off, so the profiler starts every prompt with a unique run tag; without it, a repeated prompt reported a 1,093 tok/s "prefill". Ollama 0.40.15 still reuses what matches the previous run (the chat template's opening, the tag's first characters: 10–12 of 40 tokens on warm runs) and reports it as `prompt_eval_cached_count`; prefill speed and its prediction cover only the tokens it evaluated |
 | llama.cpp `llama-server` | Next | Same timings (`timings` object) and a choice of backends (CPU, Vulkan, SYCL for Intel GPUs). Binaries are downloaded only with the user's consent |
 | WebLLM, wllama (in WebView2) | Kept | Already verified; the GPU kernel profiler stays unique to WebLLM |
 | OpenVINO (C API, user-installed) | NPU benchmark | Runs work on Intel NPUs through the driver's Level Zero interface. Found in the user's install, never shipped. Verified with 2026.4.1 ([docs/NPU.md](docs/NPU.md)) |
@@ -295,8 +295,11 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
     quarantines as vulnerable (CVE-2020-14979).
   - Intel Unified Telemetry, a beta that needs an administrator console, stays out of the product.
 - **Allow-listed native surface.** Tauri capability files list the commands the UI may call. Network
-  access from Rust is limited to `127.0.0.1` (Ollama). Version 1 spawns no subprocesses. Any later
-  subprocess, such as `llama-server`, is a fixed binary with validated arguments.
+  access from Rust is limited to the loopback interface (Ollama). `OLLAMA_HOST` is read as Ollama reads
+  it, so a changed port is followed, and 0.0.0.0 or `::` (every interface) is reached on `127.0.0.1`;
+  an address that is not loopback is refused with the reason, since this PC's counters would not
+  describe a run elsewhere. Version 1 spawns no subprocesses. Any later subprocess, such as
+  `llama-server`, is a fixed binary with validated arguments.
 - **What is read:** hardware counters and the names of processes using the GPU, the same as Task Manager.
   One file is read: Ollama's own server log, for the fields listed in §3 D. No documents, no
   credentials. Everything stays local.

@@ -37,7 +37,8 @@ without disturbing it?* Yes, on the development PC:
     model.
 - **Pitfall found and fixed.** Ollama reuses the KV cache of a matching prompt prefix and cannot be told
   not to, so a repeated prompt reported 1,093 tok/s "prefill". Every profiled prompt now starts with a
-  unique run tag, and the warm run measures 50 tok/s.
+  unique run tag, and the warm run measures 50 tok/s. Ollama 0.40.15 still reuses the few tokens that
+  match the previous run and reports them; prefill leaves them out (2026-11-08 note).
 
 ## Next, in order
 
@@ -200,3 +201,57 @@ without disturbing it?* Yes, on the development PC:
     window, against the app's own policy headers.
   - **Not removed.** Phone-size working sets and Safari-specific engine fallbacks remain in the
     measurement code; they are harmless on a PC.
+- 2026-11-08: another tool's list of 20 "flaws", checked against the code at the owner's request.
+  - **Found while checking the run tag: Ollama still reused prompt tokens.** Two warm Llama 3 runs on
+    Ollama 0.40.15 reused 10 and 12 of about 40 prompt tokens from its cache: the chat template's
+    opening and the tag's first characters, which repeat between runs minutes apart. Ollama counts them
+    in `prompt_eval_count` but not in its prompt timer, so those runs would have read about a third
+    faster than they were (54.8 tok/s against 41.1). Ollama reports them (`prompt_eval_cached_count`), so
+    prefill speed, its prediction and the calibration now cover the evaluated tokens, with the reused
+    ones as context. The saved runs, from 0.40.10, show no such reuse (an unclamped fit gives τ =
+    −0.02 s, about one token), so the documented calibration stands.
+  - **Fixed.**
+    - Processor groups. Per-core counters were routed to group 0 only, so a CPU with more than 64
+      logical processors lost the rest. Discovery now keeps each processor's group and number, the
+      counters follow them, and the benchmarks count every group (Rust's `available_parallelism`
+      counts one).
+    - `OLLAMA_HOST` is followed as Ollama reads it, loopback only (DESKTOP_ARCHITECTURE.md §6).
+    - OpenVINO is found in more Python setups: Pythons registered with Windows, on `PATH`, conda,
+      pyenv-win, Poetry. The override is `MACHLUME_OPENVINO`; the old name still works.
+    - An x64 build running under emulation on an Arm PC no longer times the emulator. The native
+      benchmarks refuse there and say why.
+    - Leftovers of the web build and the old name: browser and tab wording in Measure and Verify, the
+      Vercel project link, two thread names.
+    - The profiler says what the run tag is, and each run saves it.
+  - **Kept, against that list.**
+    - The run tag is this project's fix for Ollama's prompt cache: no API option turns that cache off.
+      The profiler's prompts are its own, not the user's.
+    - The phases are not misaligned. In 21 of the 22 saved runs the first token reached the app within
+      18 ms of the computed start of decode (61 ms on one cold start), against samples 500 ms apart.
+    - No predictions for runs on the GPU, no Arm kernels, and no GPU bandwidth measured outside
+      WebGPU. Each would be a number this PC cannot check. The app says why instead, and the WebGPU
+      bandwidth, if anything, understates the GPU.
+    - The GPU engine key cannot panic (`str::get` returns None), and Windows writes LUIDs at a fixed
+      width.
+    - The NPU:
+      - every profiled run already reports measured NPU time, and Ollama used none;
+      - the DirectML check is how the app explains why DirectML cannot run;
+      - AMD and Qualcomm NPUs already say the app does not drive them.
+    - OpenVINO loads from the user's folders. The app runs as the user, so a planted DLL gains nothing it
+      did not have (§6).
+    - The 0.15 GB runtime estimate applies only to models Ollama has not loaded. For loaded ones, the
+      memory verdict uses Ollama's own size.
+    - The advice already says how to apply it: `num_thread` and `/set parameter num_thread`, and
+      `OLLAMA_IGPU_ENABLE=1`.
+    - Verify's engines stay (2026-11-04). The WebAssembly kernels and their build script are what Measure
+      and Verify run, checked in CI.
+    - Code signing needs a certificate; it is "Next" item 5.
+  - **Checked.**
+    - Rust: 56 tests and clippy with warnings denied, including a two-group processor layout and
+      `OLLAMA_HOST`'s forms.
+    - 223 unit tests, and 40 end-to-end tests in Chromium (20 skipped by design, one viewport being
+      enough).
+    - On this PC: the per-core counters read through the new routing (`0,0` to `0,13`), and the live
+      Ollama is reached with no `OLLAMA_HOST`, with 0.0.0.0:11434, and refused at a LAN address.
+    - Not run here: a CPU with more than 64 logical processors, an Arm PC, and a profiled run through
+      the app on Ollama 0.40.15 (the two cached-token runs went straight to Ollama's API).

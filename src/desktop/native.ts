@@ -76,8 +76,10 @@ export interface HardwareInfo {
     physicalCores: number;
     logicalProcessors: number;
     coreClasses: CoreClass[];
-    /** Efficiency class of each logical processor; the highest class is the performance cores. */
+    /** Efficiency class of each logical processor, in the order of `logicalIds`; the highest class is the performance cores. */
     logicalClasses: number[];
+    /** Each logical processor as "group,number" (a CPU with more than 64 spans several processor groups). */
+    logicalIds?: string[];
     caches: CacheInfo[];
     features: string[];
   };
@@ -222,7 +224,14 @@ export interface Phase {
 
 export interface EngineTimings {
   loadMs: number;
+  /** Every prompt token, including those Ollama reused from its cache. */
   promptTokens: number;
+  /**
+   * Prompt tokens Ollama reused from its cache instead of evaluating; `promptMs` times only the others
+   * and `prefillTps` leaves them out. Null from Ollama versions that do not report it, absent in older
+   * sessions.
+   */
+  promptCached?: number | null;
   promptMs: number;
   evalTokens: number;
   evalMs: number;
@@ -244,6 +253,8 @@ export interface NpuActivity {
 export interface ProfileResult {
   model: string;
   ollamaVersion: string | null;
+  /** The tag put before the prompt so Ollama cannot reuse a cached copy of it; absent in older sessions. */
+  promptTag?: string;
   requestMs: number;
   firstTokenMs: number | null;
   doneMs: number;

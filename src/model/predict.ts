@@ -132,14 +132,18 @@ export function predictDecode(m: ModelArch, quant: QuantId, c: Ceilings, w: Work
 }
 
 /** (R4) TTFT = prefill of P tokens (in chunks of the engine's prefill chunk) + first-token sampling. */
-export function predictPrefill(m: ModelArch, quant: QuantId, c: Ceilings, P: number, oh: OverheadModel = DEFAULT_OVERHEAD, chunk = DEFAULT_PREFILL_CHUNK): PhasePrediction {
+/**
+ * Prefill of P prompt tokens. `past` tokens are already in the KV cache (an engine that reused a
+ * cached prefix): they are not evaluated, but the P tokens attend to them.
+ */
+export function predictPrefill(m: ModelArch, quant: QuantId, c: Ceilings, P: number, oh: OverheadModel = DEFAULT_OVERHEAD, chunk = DEFAULT_PREFILL_CHUNK, past = 0): PhasePrediction {
   const chunks = Math.max(1, Math.ceil(P / chunk));
   // Each chunk is a separate forward pass: weights are re-read, and later chunks attend to the
   // tokens cached by earlier ones. Costs are summed per op class.
   let ops: OpCost[] = [];
   for (let i = 0; i < chunks; i++) {
     const n = Math.min(chunk, P - i * chunk);
-    const part = prefillOps(m, quant, n, i * chunk, i === chunks - 1);
+    const part = prefillOps(m, quant, n, past + i * chunk, i === chunks - 1);
     ops = i === 0 ? part : ops.map((o, k) => ({ ...o, flops: o.flops + part[k]!.flops, bytes: o.bytes + part[k]!.bytes, dequantOps: o.dequantOps + part[k]!.dequantOps }));
   }
   return timePhase(ops, "prefill", quant, c, chunks * dispatchesPerForward(m, oh), oh.syncsPerForward, m.engine[quant]?.headType);

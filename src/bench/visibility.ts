@@ -12,4 +12,4 @@ export function visibilityGuard(): { wasHidden: () => boolean; dispose: () => vo
   return { wasHidden: () => hidden, dispose: () => document.removeEventListener("visibilitychange", on) };
 }
 
-export const HIDDEN_MESSAGE = "The tab went to the background during the run, so the browser slowed it down. Keep this tab in front and run again.";
+export const HIDDEN_MESSAGE = "The app's window was minimised or hidden during the run, so it was slowed down. Keep the window in front and run again.";

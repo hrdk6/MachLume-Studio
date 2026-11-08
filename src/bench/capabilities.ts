@@ -84,7 +84,7 @@ function baseEnv(): EnvSummary {
 export async function detectCapabilities(): Promise<Capabilities> {
   const env = baseEnv();
   if (!("gpu" in navigator) || !navigator.gpu) {
-    return { env, gpu: { kind: "unsupported", reason: "This browser does not expose navigator.gpu (WebGPU)." } };
+    return { env, gpu: { kind: "unsupported", reason: "This window does not expose navigator.gpu (WebGPU)." } };
   }
   let adapter: GPUAdapter | null = null;
   try {

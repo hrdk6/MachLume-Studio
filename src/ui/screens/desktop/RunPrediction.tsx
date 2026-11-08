@@ -60,7 +60,7 @@ function Compare(props: { p: RunPrediction; cal: ShownCalibration | null }) {
         </thead>
         <tbody>
           <tr>
-            <th scope="row">Prefill ({p.promptTokens} tokens)</th>
+            <th scope="row">Prefill ({p.prefillTokens ?? p.promptTokens} tokens)</th>
             {cell(ms(p.prefill.predicted), p.prefill.error)}
             {cal?.prefillS ? cell(ms(cal.prefillS), phaseError("prefill", cal.prefillS, p.prefill.measured)) : <td class="faint">{calMissing(cal, "prefill")}</td>}
             <td>{ms(p.prefill.measured)}</td>
@@ -98,7 +98,7 @@ export function PredictionPanel(props: { p: RunPrediction; source: PredictionSou
   const { p, source, cal } = props;
   const bits = QUANTS[p.quant].weightBits === 8 ? 8 : 4;
   const points: ChartPoint[] = [
-    { id: "prefill-pred", label: `Prefill, predicted (${p.promptTokens} tokens)`, x: p.prefill.intensity, y: p.prefill.predictedGflops, kind: "pred", bound: "compute" },
+    { id: "prefill-pred", label: `Prefill, predicted (${p.prefillTokens ?? p.promptTokens} tokens)`, x: p.prefill.intensity, y: p.prefill.predictedGflops, kind: "pred", bound: "compute" },
     { id: "prefill-meas", label: "Prefill, this run", x: p.prefill.intensity, y: p.prefill.measuredGflops, kind: "meas" },
     { id: "decode-pred", label: "Decode, predicted", x: p.decode.intensity, y: p.decode.predictedGflops, kind: "pred", bound: "memory" },
     { id: "decode-meas", label: "Decode, this run", x: p.decode.intensity, y: p.decode.measuredGflops, kind: "meas" },
@@ -138,7 +138,12 @@ export function PredictionPanel(props: { p: RunPrediction; source: PredictionSou
         <div>
           <div class="tiles">
             <Tile label="Read per token" value={p.decode.phase.bytes / 1e9} unit="GB" sub="weights, KV cache and activations" />
-            <Tile label="Prefill work" value={p.prefill.phase.flops / 1e9} unit="GFLOP" sub={<>{p.promptTokens} prompt tokens</>} />
+            <Tile
+              label="Prefill work"
+              value={p.prefill.phase.flops / 1e9}
+              unit="GFLOP"
+              sub={p.cachedTokens ? <>{p.prefillTokens} of {p.promptTokens} prompt tokens; Ollama reused {p.cachedTokens} from its cache</> : <>{p.promptTokens} prompt tokens</>}
+            />
           </div>
           <div class="table-wrap">
             <table>

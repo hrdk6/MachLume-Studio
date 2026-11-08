@@ -92,7 +92,7 @@ export function measuredFor(cal: OllamaCalibration | null, model: string): { run
   return {
     runs: runs.length,
     decodeTps: median(runs.map((r) => 1 / r.decode.measS)),
-    prefillTps: median(runs.filter((r) => r.prefill).map((r) => r.promptTokens / r.prefill!.measS)),
+    prefillTps: median(runs.filter((r) => r.prefill).map((r) => r.prefillTokens / r.prefill!.measS)),
   };
 }
 

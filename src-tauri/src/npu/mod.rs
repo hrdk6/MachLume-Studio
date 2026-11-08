@@ -91,7 +91,7 @@ pub fn on_npu_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) 
     let jobs = JOBS.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Job>();
         std::thread::Builder::new()
-            .name("roofline-npu".into())
+            .name("machlume-npu".into())
             .spawn(move || {
                 for job in rx {
                     job();
@@ -192,7 +192,9 @@ fn runtimes_here(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
                 id: "openvino".into(),
                 label: "OpenVINO".into(),
                 status: "not-installed".into(),
-                detail: format!("{e} Install it (for example `pip install openvino`) to run work on the NPU; MachLume Studio finds it in Python's package folders or through INTEL_OPENVINO_DIR."),
+                detail: format!(
+                    "{e} Install it (for example `pip install openvino`) to run work on the NPU. MachLume Studio looks in the package folders of the Pythons installed on this PC, in conda environments, and in INTEL_OPENVINO_DIR. For a virtual environment elsewhere, set MACHLUME_OPENVINO to its `Lib\\site-packages\\openvino\\libs` folder and restart the app."
+                ),
                 facts: vec![],
             },
         });

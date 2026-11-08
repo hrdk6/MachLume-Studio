@@ -214,7 +214,23 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
             sub={<>Ollama counts {dur(e.loadMs / 1e3)} of loading</>}
             icon={<Glyph name="timer" />}
           />
-          <Tile label="Prefill" value={e.prefillTps} unit="tok/s" sub={<>{e.promptTokens} prompt tokens in {sig(e.promptMs, 3)} ms</>} icon={<Glyph name="prefill" />} />
+          <Tile
+            label="Prefill"
+            value={e.prefillTps}
+            unit="tok/s"
+            sub={
+              e.promptCached ? (
+                <>
+                  {e.promptTokens - e.promptCached} of {e.promptTokens} prompt tokens in {sig(e.promptMs, 3)} ms; Ollama reused {e.promptCached} from its cache
+                </>
+              ) : (
+                <>
+                  {e.promptTokens} prompt tokens in {sig(e.promptMs, 3)} ms
+                </>
+              )
+            }
+            icon={<Glyph name="prefill" />}
+          />
           <Tile label="Decode" value={e.decodeTps} unit="tok/s" sub={<>{e.evalTokens} tokens in {sig(e.evalMs / 1e3, 3)} s</>} icon={<Glyph name="decode" />} />
           <Tile
             icon={<Glyph name="layers" />}
@@ -510,6 +526,10 @@ export function Profiler() {
             <input type="checkbox" checked={cold} disabled={running} onChange={(e) => setCold((e.target as HTMLInputElement).checked)} />
             Cold start: unload the model first, so the run includes loading it
           </label>
+          <p class="small faint">
+            Each prompt starts with a tag such as <code>Run 1a1bbad4982.</code>, so that Ollama evaluates it instead of reusing a cached copy. Ollama can still reuse the
+            chat template's opening and the tag's first characters from the run before; it reports how many tokens it reused, and the prefill speed leaves them out.
+          </p>
           {status.loaded.length > 0 && (
             <p class="small faint">
               Loaded now: {status.loaded.map((m) => `${m.name} (${bytes(m.sizeBytes)}, ${sig((100 * m.sizeVramBytes) / Math.max(1, m.sizeBytes), 2)}% on GPU)`).join(", ")}

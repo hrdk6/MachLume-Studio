@@ -101,7 +101,15 @@ export interface PhaseVsMeasured {
 export interface RunPrediction {
   model: string;
   quant: QuantId;
+  /** Every prompt token; decode attends to all of them. */
   promptTokens: number;
+  /**
+   * Prompt tokens Ollama reused from its cache (0 when it reported none): prefill skips them. Absent,
+   * with `prefillTokens`, in predictions saved before Ollama's count was read.
+   */
+  cachedTokens?: number;
+  /** Prompt tokens prefill evaluated, the ones predicted and timed: promptTokens − cachedTokens. */
+  prefillTokens?: number;
   genTokens: number;
   prefillChunk: number;
   threads: number | null;
@@ -149,7 +157,10 @@ export function predictRun(r: ProfileResult, f: ModelFacts, c: Ceilings): RunPre
 
   const P = e.promptTokens;
   const G = e.evalTokens;
-  const prefill = predictPrefill(arch, quant, ceilings, P, undefined, chunk);
+  // Ollama times only the prompt tokens it evaluated; the ones it reused from its cache are context.
+  const C = Math.min(Math.max(0, e.promptCached ?? 0), P - 1);
+  if (C > 0) assumptions.push(`Ollama reused ${C} of the ${P} prompt tokens from its cache, so prefill evaluated ${P - C}; those are predicted and timed.`);
+  const prefill = predictPrefill(arch, quant, ceilings, P - C, undefined, chunk, C);
   const decode = predictDecode(arch, quant, ceilings, { promptTokens: P, genTokens: G, kvContext: ctx, batch: 1 });
   const measuredPrefillS = e.promptMs / 1e3;
   const predictedTps = 1 / decode.totalS;
@@ -157,6 +168,8 @@ export function predictRun(r: ProfileResult, f: ModelFacts, c: Ceilings): RunPre
     model: r.model,
     quant,
     promptTokens: P,
+    cachedTokens: C,
+    prefillTokens: P - C,
     genTokens: G,
     prefillChunk: chunk,
     threads,

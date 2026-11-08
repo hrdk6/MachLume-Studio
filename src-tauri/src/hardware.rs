@@ -28,9 +28,13 @@ pub struct CpuInfo {
     pub logical_processors: u32,
     /// Cores per efficiency class, highest class (fastest cores) first. One entry on non-hybrid CPUs.
     pub core_classes: Vec<CoreClass>,
-    /// Efficiency class of each logical processor (index = processor number in group 0), so the UI can
-    /// show which processors are performance cores.
+    /// Efficiency class of each logical processor, in the order of `logical_ids`, so the UI can show
+    /// which processors are performance cores.
     pub logical_classes: Vec<u8>,
+    /// Each logical processor as Windows names it in performance counters, "group,number", ordered by
+    /// group and then number. A processor group holds at most 64 logical processors, so a CPU with more
+    /// spans several groups ("0,0" to "0,63", then "1,0" ...).
+    pub logical_ids: Vec<String>,
     pub caches: Vec<CacheInfo>,
     /// Instruction-set extensions relevant to inference kernels, detected with CPUID.
     pub features: Vec<String>,
@@ -221,8 +225,66 @@ fn reg_string(sub: &str, name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..end]))
 }
 
+/// What the processor records say: cores and logical processors per efficiency class, every logical
+/// processor as (group, number in the group, efficiency class) ordered by group and number, and the
+/// caches by (level, type).
+#[derive(Debug, Default, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Topology {
+    classes: std::collections::BTreeMap<u8, (u32, u32)>,
+    logical: Vec<(u16, u8, u8)>,
+    caches: std::collections::BTreeMap<(u8, u32), (u64, u32)>,
+}
+
 /// Parses SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX records by offset (the union layout is documented
 /// in winnt.h): Relationship u32 @0, Size u32 @4, then PROCESSOR_RELATIONSHIP or CACHE_RELATIONSHIP @8.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parse_topology(bytes: &[u8]) -> Topology {
+    let u32_at = |o: usize| u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap());
+    let u16_at = |o: usize| u16::from_le_bytes(bytes[o..o + 2].try_into().unwrap());
+    let u64_at = |o: usize| u64::from_le_bytes(bytes[o..o + 8].try_into().unwrap());
+    let mut t = Topology::default();
+    let mut off = 0usize;
+    while off + 8 <= bytes.len() {
+        let rel = u32_at(off);
+        let size = u32_at(off + 4) as usize;
+        if size == 0 || off + size > bytes.len() {
+            break;
+        }
+        match rel {
+            0 if size >= 32 => {
+                // RelationProcessorCore: Flags u8 @8, EfficiencyClass u8 @9, GroupCount u16 @30,
+                // GROUP_AFFINITY[] @32 (16 bytes each: Mask u64, then Group u16).
+                let class = bytes[off + 9];
+                let groups = u16_at(off + 30) as usize;
+                let mut lps = 0u32;
+                for g in (0..groups).take_while(|g| 32 + g * 16 + 10 <= size) {
+                    let mask = u64_at(off + 32 + g * 16);
+                    let group = u16_at(off + 32 + g * 16 + 8);
+                    lps += mask.count_ones();
+                    t.logical.extend((0..64u8).filter(|bit| mask & (1u64 << bit) != 0).map(|bit| (group, bit, class)));
+                }
+                let e = t.classes.entry(class).or_default();
+                e.0 += 1;
+                e.1 += lps;
+            }
+            2 if size >= 20 => {
+                // RelationCache: Level u8 @8, Associativity u8 @9, LineSize u16 @10, CacheSize u32 @12, Type u32 @16.
+                let level = bytes[off + 8];
+                let size_b = u32_at(off + 12) as u64;
+                let kind = u32_at(off + 16);
+                let e = t.caches.entry((level, kind)).or_default();
+                e.0 = size_b;
+                e.1 += 1;
+            }
+            _ => {}
+        }
+        off += size;
+    }
+    t.logical.sort_unstable();
+    t
+}
+
 #[cfg(windows)]
 fn topology(cpu: &mut CpuInfo) -> Result<(), String> {
     use windows::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationAll, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX};
@@ -238,58 +300,9 @@ fn topology(cpu: &mut CpuInfo) -> Result<(), String> {
         GetLogicalProcessorInformationEx(RelationAll, Some(buf.as_mut_ptr() as *mut SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX), &mut len).map_err(|e| e.to_string())?;
     }
     let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr() as *const u8, len as usize) };
-    let u32_at = |o: usize| u32::from_le_bytes(bytes[o..o + 4].try_into().unwrap());
-    let u16_at = |o: usize| u16::from_le_bytes(bytes[o..o + 2].try_into().unwrap());
-    let u64_at = |o: usize| u64::from_le_bytes(bytes[o..o + 8].try_into().unwrap());
-    let mut classes: std::collections::BTreeMap<u8, (u32, u32)> = Default::default();
-    let mut logical: Vec<u8> = Vec::new();
-    let mut caches: std::collections::BTreeMap<(u8, u32), (u64, u32)> = Default::default();
-    let mut off = 0usize;
-    while off + 8 <= bytes.len() {
-        let rel = u32_at(off);
-        let size = u32_at(off + 4) as usize;
-        if size == 0 || off + size > bytes.len() {
-            break;
-        }
-        match rel {
-            0 => {
-                // RelationProcessorCore: Flags u8 @8, EfficiencyClass u8 @9, GroupCount u16 @30, GROUP_AFFINITY[] @32 (16 bytes each, Mask first).
-                let class = bytes[off + 9];
-                let groups = u16_at(off + 30) as usize;
-                let mut lps = 0u32;
-                for g in 0..groups {
-                    let mask = u64_at(off + 32 + g * 16);
-                    lps += mask.count_ones();
-                    let group = u16_at(off + 32 + g * 16 + 8);
-                    if group == 0 {
-                        for bit in 0..64 {
-                            if mask & (1u64 << bit) != 0 {
-                                if logical.len() <= bit {
-                                    logical.resize(bit + 1, 0);
-                                }
-                                logical[bit] = class;
-                            }
-                        }
-                    }
-                }
-                let e = classes.entry(class).or_default();
-                e.0 += 1;
-                e.1 += lps;
-            }
-            2 => {
-                // RelationCache: Level u8 @8, Associativity u8 @9, LineSize u16 @10, CacheSize u32 @12, Type u32 @16.
-                let level = bytes[off + 8];
-                let size_b = u32_at(off + 12) as u64;
-                let kind = u32_at(off + 16);
-                let e = caches.entry((level, kind)).or_default();
-                e.0 = size_b;
-                e.1 += 1;
-            }
-            _ => {}
-        }
-        off += size;
-    }
-    cpu.logical_classes = logical;
+    let Topology { classes, logical, caches } = parse_topology(bytes);
+    cpu.logical_classes = logical.iter().map(|l| l.2).collect();
+    cpu.logical_ids = logical.iter().map(|(group, number, _)| format!("{group},{number}")).collect();
     cpu.physical_cores = classes.values().map(|c| c.0).sum();
     cpu.logical_processors = classes.values().map(|c| c.1).sum();
     cpu.core_classes = classes.iter().rev().map(|(k, v)| CoreClass { efficiency_class: *k, cores: v.0, logical_processors: v.1 }).collect();
@@ -367,12 +380,40 @@ mod tests {
         assert_eq!(vendor_name(0x1002), "AMD");
     }
 
+    /// A RelationProcessorCore record with one GROUP_AFFINITY, laid out as winnt.h has it.
+    fn core_record(class: u8, group: u16, mask: u64) -> Vec<u8> {
+        let mut r = vec![0u8; 48];
+        r[4..8].copy_from_slice(&48u32.to_le_bytes());
+        r[9] = class;
+        r[30..32].copy_from_slice(&1u16.to_le_bytes());
+        r[32..40].copy_from_slice(&mask.to_le_bytes());
+        r[40..42].copy_from_slice(&group.to_le_bytes());
+        r
+    }
+
+    #[test]
+    fn logical_processors_keep_their_group() {
+        // A CPU with more than 64 logical processors spans two groups; Windows may list group 1 first.
+        // Group 0: two 2-thread cores at class 1; group 1: one 2-thread core at class 1, one 1-thread at class 0.
+        let bytes: Vec<u8> = [core_record(1, 1, 0b11), core_record(0, 1, 0b100), core_record(1, 0, 0b11), core_record(1, 0, 0b1100)].concat();
+        let t = parse_topology(&bytes);
+        let ids: Vec<String> = t.logical.iter().map(|(g, n, _)| format!("{g},{n}")).collect();
+        assert_eq!(ids, ["0,0", "0,1", "0,2", "0,3", "1,0", "1,1", "1,2"]);
+        assert_eq!(t.logical.iter().map(|l| l.2).collect::<Vec<_>>(), [1, 1, 1, 1, 1, 1, 0]);
+        assert_eq!(t.classes.get(&1), Some(&(3, 6)));
+        assert_eq!(t.classes.get(&0), Some(&(1, 1)));
+        // A truncated record ends the parse instead of reading past the buffer.
+        assert_eq!(parse_topology(&bytes[..40]), Topology::default());
+    }
+
     #[cfg(windows)]
     #[test]
     fn discovers_this_machine() {
         let h = discover();
         assert!(h.notes.is_empty(), "{:?}", h.notes);
         assert!(h.cpu.physical_cores >= 1 && h.cpu.logical_processors >= h.cpu.physical_cores);
+        assert_eq!(h.cpu.logical_ids.len(), h.cpu.logical_processors as usize);
+        assert_eq!(h.cpu.logical_classes.len(), h.cpu.logical_ids.len());
         assert!(h.memory.total_bytes > 1 << 30);
         // CI machines may have only the software renderer, so require an adapter, not a hardware one.
         assert!(!h.gpus.is_empty());

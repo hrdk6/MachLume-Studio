@@ -102,6 +102,35 @@ pub fn llama_cpp_default_threads(logical: usize) -> usize {
     if logical <= 4 { logical.max(1) } else { logical / 2 }
 }
 
+/// Logical processors in every processor group. Rust's `available_parallelism` reads GetSystemInfo
+/// on Windows, which counts only the calling thread's group: at most 64 on a CPU that has more.
+pub fn logical_processors() -> usize {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
+        let n = unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) } as usize;
+        if n > 0 {
+            return n;
+        }
+    }
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+}
+
+/// The native machine is an Arm64 PC running this x64 build under Windows' emulator. Timing x86
+/// kernels there measures the emulator, while Ollama runs llama.cpp's own Arm kernels natively.
+pub fn emulated_on_arm64() -> bool {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        use windows::Win32::System::SystemInformation::{IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_ARM64};
+        use windows::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2};
+        let (mut process, mut native) = (IMAGE_FILE_MACHINE::default(), IMAGE_FILE_MACHINE::default());
+        if unsafe { IsWow64Process2(GetCurrentProcess(), &mut process, Some(&mut native)) }.is_ok() {
+            return native == IMAGE_FILE_MACHINE_ARM64;
+        }
+    }
+    false
+}
+
 pub fn summarize(xs: &[f64]) -> Stat {
     let n = xs.len();
     let mean = xs.iter().sum::<f64>() / n as f64;
@@ -622,6 +651,9 @@ mod x86 {
 
     pub fn run(req: &BenchRequest, cancel: &AtomicBool, emit: impl Fn(BenchEvent)) -> Result<BenchOutput, String> {
         let t0 = Instant::now();
+        if emulated_on_arm64() {
+            return Err("This PC has an Arm processor, and this x64 build of MachLume Studio runs on it under Windows' emulation. Ollama runs llama.cpp's own Arm kernels here, which these benchmarks do not cover yet; timing the x86 kernels would measure the emulator, so no ceilings are made.".into());
+        }
         if !(is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma") && is_x86_feature_detected!("f16c")) {
             return Err("This CPU lacks AVX2, FMA or F16C. llama.cpp falls back to slower kernels there, which these benchmarks do not cover.".into());
         }
@@ -633,7 +665,8 @@ mod x86 {
         if is_x86_feature_detected!("avx512f") {
             isa_list.push("AVX-512F".into());
         }
-        let logical = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        // Windows 11 runs a process's threads in every processor group, so all of them can be used.
+        let logical = logical_processors();
         let threads = req.threads.unwrap_or_else(|| llama_cpp_default_threads(logical)).clamp(1, logical.max(1));
         let samples = req.reps.unwrap_or(7).clamp(3, 21);
         let stream = req.stream_mib.unwrap_or(256).clamp(64, 2048) * (1 << 20);
@@ -818,6 +851,8 @@ mod x86 {
             assert_eq!(llama_cpp_default_threads(14), 7);
             assert_eq!(llama_cpp_default_threads(4), 4);
             assert_eq!(llama_cpp_default_threads(1), 1);
+            // Every processor group counts, so never fewer than the calling thread's group.
+            assert!(logical_processors() >= std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
             let s = summarize(&[1.0, 2.0, 3.0, 4.0]);
             assert_eq!(s.median, 2.5);
             assert!((s.cv - (1.6667f64).sqrt() / 2.5).abs() < 1e-3);

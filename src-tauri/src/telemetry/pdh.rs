@@ -214,13 +214,15 @@ impl PdhProvider {
             );
             derived.push(Derived::EffectiveFreq { base, perf, out });
         }
-        // Per logical processor: instances "group,index"; "_Total" and "g,_Total" are skipped.
+        // Per logical processor: instances "group,number", as discovery listed them (a CPU with more than
+        // 64 logical processors spans several groups); "_Total" and "g,_Total" are skipped.
         let per_core = r"\Processor Information(*)\% Processor Utility";
         if let Some(handle) = add(query, per_core) {
+            let ids = if hw.cpu.logical_ids.is_empty() { (0..hw.cpu.logical_processors.max(1)).map(|i| format!("0,{i}")).collect() } else { hw.cpu.logical_ids.clone() };
             let mut route = Vec::new();
-            for i in 0..hw.cpu.logical_processors.max(1) {
+            for (i, id) in ids.into_iter().enumerate() {
                 let m = b.metric(&format!("core.{i}"), &format!("Logical processor {i}"), "core", "%", &format!("PDH {per_core}"), None);
-                route.push((format!("0,{i}"), m));
+                route.push((id, m));
             }
             b.counters.push(Counter { handle, map: Map::Many { route, combine: Combine::SumCap(100.0), scale: 1.0, offset: 0.0 } });
         }

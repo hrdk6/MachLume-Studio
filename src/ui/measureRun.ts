@@ -114,7 +114,7 @@ export async function runMeasurement(
   const backend: Backend = target;
   if (backend === "webgpu" && caps.gpu.kind !== "ok") return { output: null, profile: null, error: { kind: "unsupported", message: caps.gpu.reason } };
   if (backend === "cpu" && !cpuSimdSupported())
-    return { output: null, profile: null, error: { kind: "unsupported", message: "This browser does not support WebAssembly SIMD, which the CPU benchmarks need." } };
+    return { output: null, profile: null, error: { kind: "unsupported", message: "This window (WebView2) does not support WebAssembly SIMD, which the CPU benchmarks need." } };
   const lock = await wakeLock();
   try {
     let output: SuiteOutput;

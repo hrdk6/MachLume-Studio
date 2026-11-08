@@ -8,7 +8,7 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LoadLibraryExW};
-use windows::core::{HSTRING, PCSTR};
+use windows::core::{HSTRING, PCSTR, PCWSTR};
 
 pub const ELEMENT_U8: u32 = 16;
 
@@ -73,14 +73,21 @@ pub struct OpenVino {
 unsafe impl Send for OpenVino {}
 unsafe impl Sync for OpenVino {}
 
-/// Folders that may hold openvino_c.dll, most specific first: ROOFLINE_OPENVINO (a folder), an
-/// OpenVINO archive install (INTEL_OPENVINO_DIR or Program Files), then pip installs of every
-/// Python layout Windows has (python.org per user and system wide, the Python install manager, the
-/// Microsoft Store build, and `pip install --user`).
+/// Folders that may hold openvino_c.dll, most specific first:
+/// - MACHLUME_OPENVINO, a folder (ROOFLINE_OPENVINO, the app's name before 0.3.0, still works);
+/// - an OpenVINO archive install (INTEL_OPENVINO_DIR or Program Files);
+/// - pip installs in the usual Python layouts (python.org per user and system wide, the Python install
+///   manager, the Microsoft Store build, and `pip install --user`);
+/// - then Pythons elsewhere: registered with Windows (PEP 514, which covers custom install folders),
+///   on PATH, conda's environments (pip's or conda-forge's OpenVINO), pyenv-win's versions and
+///   Poetry's environments.
+///
+/// The later places come last so that a PC where an earlier one works keeps its OpenVINO. A virtual
+/// environment inside a project folder cannot be found this way; MACHLUME_OPENVINO can name it.
 pub fn candidates() -> Vec<PathBuf> {
-    let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let mut out = Vec::new();
-    if let Some(p) = env("ROOFLINE_OPENVINO") {
+    if let Some(p) = env("MACHLUME_OPENVINO").or_else(|| env("ROOFLINE_OPENVINO")) {
         out.push(p);
     }
     if let Some(p) = env("INTEL_OPENVINO_DIR") {
@@ -112,7 +119,82 @@ pub fn candidates() -> Vec<PathBuf> {
             }
         }
     }
-    out.into_iter().filter(|d| d.join("openvino_c.dll").is_file()).collect()
+    // Pythons in other places: each root is a Python (or environment) folder.
+    let mut roots = registered_pythons();
+    if let Some(path) = std::env::var_os("PATH") {
+        // Relative entries would resolve against the working folder, so only absolute ones count.
+        for d in std::env::split_paths(&path).filter(|d| d.is_absolute()) {
+            if d.join("python.exe").is_file() {
+                roots.push(d);
+            } else if d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Scripts")) && d.parent().is_some_and(|p| p.join("python.exe").is_file()) {
+                // An activated virtual environment or conda environment.
+                roots.extend(d.parent().map(Path::to_path_buf));
+            }
+        }
+    }
+    let home = env("USERPROFILE");
+    // conda records every environment it creates in ~\.conda\environments.txt.
+    let mut conda: Vec<PathBuf> = home.as_ref().and_then(|h| std::fs::read_to_string(h.join(r".conda\environments.txt")).ok()).map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).collect()).unwrap_or_default();
+    for base in [home.clone(), env("LOCALAPPDATA"), env("ProgramData")].into_iter().flatten() {
+        for name in ["anaconda3", "miniconda3", "miniforge3", "mambaforge"] {
+            let b = base.join(name);
+            if b.is_dir() {
+                glob(Some(b.join("envs")), "", "", &mut conda);
+                conda.push(b);
+            }
+        }
+    }
+    roots.extend(conda.iter().cloned());
+    glob(home.map(|h| h.join(r".pyenv\pyenv-win\versions")), "", "", &mut roots);
+    glob(env("LOCALAPPDATA").map(|p| p.join(r"pypoetry\Cache\virtualenvs")), "", "", &mut roots);
+    out.extend(roots.iter().map(|r| r.join(site)));
+    // conda-forge's OpenVINO puts its libraries in the environment's Library\bin.
+    out.extend(conda.iter().map(|r| r.join(r"Library\bin")));
+    let mut seen = std::collections::HashSet::new();
+    out.into_iter().filter(|d| seen.insert(d.to_string_lossy().trim_end_matches('\\').to_lowercase()) && d.join("openvino_c.dll").is_file()).collect()
+}
+
+/// Python installs registered with Windows under PEP 514: the InstallPath of every
+/// Software\Python\<company>\<tag> key, for this user and for all users. python.org's installer,
+/// the Python install manager and Anaconda register there, wherever they were installed.
+fn registered_pythons() -> Vec<PathBuf> {
+    use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyW, RegGetValueW, RegOpenKeyExW};
+    let subkeys = |root: HKEY, path: &str| -> Vec<String> {
+        let mut key = HKEY::default();
+        if unsafe { RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut key) }.is_err() {
+            return Vec::new();
+        }
+        let mut names = Vec::new();
+        let mut buf = [0u16; 256];
+        while unsafe { RegEnumKeyW(key, names.len() as u32, Some(&mut buf)) }.is_ok() {
+            let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            names.push(String::from_utf16_lossy(&buf[..end]));
+        }
+        unsafe {
+            let _ = RegCloseKey(key);
+        }
+        names
+    };
+    let default_value = |root: HKEY, path: &str| -> Option<String> {
+        let sub = HSTRING::from(path);
+        let mut size = 0u32;
+        unsafe { RegGetValueW(root, &sub, PCWSTR::null(), RRF_RT_REG_SZ, None, None, Some(&mut size)) }.ok().ok()?;
+        let mut buf = vec![0u16; (size as usize).div_ceil(2)];
+        unsafe { RegGetValueW(root, &sub, PCWSTR::null(), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut c_void), Some(&mut size)) }.ok().ok()?;
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..end]))
+    };
+    let mut out = Vec::new();
+    for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        for company in subkeys(root, r"Software\Python") {
+            for tag in subkeys(root, &format!(r"Software\Python\{company}")) {
+                if let Some(dir) = default_value(root, &format!(r"Software\Python\{company}\{tag}\InstallPath")).map(|d| PathBuf::from(d.trim())).filter(|d| d.is_absolute()) {
+                    out.push(dir);
+                }
+            }
+        }
+    }
+    out
 }
 
 fn sym<T>(lib: HMODULE, name: &str) -> Result<T, String> {
@@ -385,6 +467,19 @@ mod tests {
     fn luid_from_openvino_hex() {
         assert_eq!(luid_key_from_hex("7afd000000000000").as_deref(), Some("luid_0x00000000_0x0000fd7a"));
         assert_eq!(luid_key_from_hex("7afd"), None);
+    }
+
+    #[test]
+    fn candidates_hold_the_library_once_each() {
+        // Whatever this PC has installed: every folder returned holds openvino_c.dll, and none twice.
+        let dirs = candidates();
+        assert!(dirs.iter().all(|d| d.join("openvino_c.dll").is_file()), "{dirs:?}");
+        let mut keys: Vec<String> = dirs.iter().map(|d| d.to_string_lossy().trim_end_matches('\\').to_lowercase()).collect();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), dirs.len(), "{dirs:?}");
+        // The registry walk runs, and keeps only absolute folders, even where no Python is registered.
+        assert!(registered_pythons().iter().all(|p| p.is_absolute()));
     }
 
     #[test]

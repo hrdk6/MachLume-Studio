@@ -173,6 +173,25 @@ library version they belong to.
 - **Test in Chromium in CI** at a wide and at the narrowest window, with a real CPU measurement. WebView2
   is Chromium, so no other engine matters to the app.
 
+## Ollama profiling
+
+- **A unique tag before every profiled prompt, not an API option.** Ollama reuses the KV cache of a
+  matching prompt prefix, and its API has no option to stop that, so a repeated prompt reported a
+  1,093 tok/s "prefill". Unloading the model before each run would turn every run into a cold start.
+  The profiler's prompts are its own, not the user's; the profiler says what the tag is, and each run
+  saves it (`promptTag`).
+  - **Given up:** a few prompt tokens that are not the prompt's text.
+- **Prefill counts only the prompt tokens Ollama evaluated (2026-11-08).** Even with the tag, Ollama
+  0.40.15 reuses what still matches the run before (the chat template's opening and the tag's first
+  characters) and reports it as `prompt_eval_cached_count`; its prompt timer covers only the rest.
+  Prefill speed, its prediction and the calibration use the evaluated tokens, with the reused ones as
+  context. Older Ollama versions report no count, and their runs are taken as they are.
+- **Loopback only, even with `OLLAMA_HOST`.** The app follows `OLLAMA_HOST` as Ollama reads it, so a
+  changed port works, and reaches 0.0.0.0 or `::` on `127.0.0.1`. A run on another machine would be
+  paired with this PC's counters, so any other address is refused, with the reason.
+  - **Given up:** profiling an Ollama reachable only at a network address, such as one bound to a
+    single LAN interface.
+
 ## A desktop app only
 
 - **2026-11-04: desktop only.** MachLume Studio is a Windows desktop app and nothing else: no hosted

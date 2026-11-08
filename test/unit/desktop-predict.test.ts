@@ -122,6 +122,24 @@ describe("prediction for a recorded Ollama run", () => {
     expect("error" in gpu && gpu.error).toMatch(/60% of the model on the GPU/);
   });
 
+  it("predicts only the prompt tokens Ollama evaluated, with the ones it reused as context", () => {
+    // Ollama 0.40.15 on a warm run: 10 of the prompt's tokens came from its cache, and its timer left them out.
+    const { result, facts } = session("warm");
+    const all = predictRun(result, facts, NATIVE);
+    const reused = predictRun({ ...result, engine: { ...result.engine, promptCached: 10 } }, facts, NATIVE);
+    if ("error" in all || "error" in reused) throw new Error("prediction failed");
+    expect([all.cachedTokens, all.prefillTokens]).toEqual([0, result.engine.promptTokens]);
+    expect([reused.cachedTokens, reused.prefillTokens]).toEqual([10, result.engine.promptTokens - 10]);
+    expect(reused.prefill.predicted).toBeLessThan(all.prefill.predicted);
+    // The evaluated tokens still attend to the reused ones, so it is more than a fresh prompt of that length.
+    const fresh = predictRun({ ...result, engine: { ...result.engine, promptTokens: result.engine.promptTokens - 10 } }, facts, NATIVE);
+    if ("error" in fresh) throw new Error(fresh.error);
+    expect(reused.prefill.phase.flops).toBeGreaterThan(fresh.prefill.phase.flops);
+    expect(reused.assumptions.join(" ")).toMatch(/reused 10 of the 120 prompt tokens/);
+    // Decode attends to every prompt token either way.
+    expect(reused.decode.predicted).toBe(all.decode.predicted);
+  });
+
   it("ignores a log block that belongs to another model", () => {
     const { result, facts } = session("warm");
     const cfg = { fromThisRun: false, modelBlob: "aaaa", cpuBackend: "alderlake", threads: 7, threadsBatch: 7, hardwareThreads: 14, features: [], repackMib: 3744, cpuBufferMib: 694, gpuLayers: "0/33", nCtx: 2048, nBatch: 512, nUbatch: 128, flashAttn: "auto", igpuDropped: null };

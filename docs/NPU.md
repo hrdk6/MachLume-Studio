@@ -188,8 +188,16 @@ sequence: `npu_bench_after_check_on_another_thread`.
 - INT8 workloads: only FP16 is measured.
 - NPU clock, temperature and power, where the driver does not report them, as on the development PC.
 - OpenVINO is not shipped with the app. The user installs it (for example `pip install openvino`). The
-  app finds it in Python's package folders for every Windows Python layout, in an OpenVINO archive
-  install (`INTEL_OPENVINO_DIR`), or in a folder named by `ROOFLINE_OPENVINO`.
+  app finds it:
+  - in a folder named by `MACHLUME_OPENVINO` (`ROOFLINE_OPENVINO`, its name before 0.3.0, still works);
+  - in an OpenVINO archive install (`INTEL_OPENVINO_DIR`, or Program Files);
+  - in the package folders of the usual Windows Python layouts (python.org per user and system wide,
+    the Python install manager, the Microsoft Store build, `pip install --user`);
+  - then in Pythons found elsewhere: those registered with Windows (PEP 514, which covers custom install
+    folders), those on `PATH`, conda environments (from conda's own list, with conda-forge's
+    `Library\bin`), pyenv-win versions and Poetry environments.
+
+  A virtual environment inside a project folder cannot be found this way; `MACHLUME_OPENVINO` names it.
 
 ## Permissions
 

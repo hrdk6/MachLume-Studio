@@ -559,7 +559,7 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
         timing: timer.effectiveSource,
         detail: { threads: f16.wg * 256, flopPerDispatch: fmaFlops(f16.wg), dispatchesPerSample: f16.reps, sampleMs: +(f16.sampleS * 1e3).toFixed(2) },
       });
-    } else unavailable("fma-f16", "fma", "FMA peak, f16", "GFLOP/s", "This GPU/browser does not expose the shader-f16 feature.");
+    } else unavailable("fma-f16", "fma", "FMA peak, f16", "GFLOP/s", "This GPU or WebView2 does not expose the shader-f16 feature.");
     stepIdx++;
 
     progress("Kernel self-check (GEMM vs CPU)");
@@ -712,7 +712,7 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
           timing: "wall-clock",
           note: `Same readback as above, from a dedicated worker (where the Verify engine runs). submit + onSubmittedWorkDone alone: ${w.doneUs.toFixed(0)} µs.`,
         });
-      else unavailable("sync-worker", "dispatch", "Readback round trip (in a worker)", "µs", "WebGPU is not available in workers in this browser.");
+      else unavailable("sync-worker", "dispatch", "Readback round trip (in a worker)", "µs", "WebGPU is not available in workers here.");
     }
 
     progress("Thermal re-check (FMA f32 again)");

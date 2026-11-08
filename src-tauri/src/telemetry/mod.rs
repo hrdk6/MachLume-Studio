@@ -126,7 +126,7 @@ pub fn start(providers: Vec<Box<dyn Provider>>) -> Shared {
     }));
     let state = shared.clone();
     std::thread::Builder::new()
-        .name("roofline-telemetry".into())
+        .name("machlume-telemetry".into())
         .spawn(move || sampler(state, providers))
         .expect("telemetry thread");
     shared

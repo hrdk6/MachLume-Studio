@@ -160,7 +160,7 @@ mod tests {
         assert_eq!(report_name("C:\\a"), "C- a.html");
         assert_eq!(report_name("report.html"), "report.html");
         assert_eq!(report_name("  "), "MachLume Studio report.html");
-        let dir = std::env::temp_dir().join(format!("roofline-reports-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("machlume-reports-test-{}", std::process::id()));
         let a = save_report(&dir, "run", "<p>1</p>").unwrap();
         let b = save_report(&dir, "run", "<p>2</p>").unwrap();
         assert_ne!(a, b);
@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn save_list_load_delete() {
-        let dir = std::env::temp_dir().join(format!("roofline-sessions-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("machlume-sessions-test-{}", std::process::id()));
         let meta = save(&dir, json!({ "label": "test run", "result": { "model": "m:1" }, "samples": [1, 2, 3] })).unwrap();
         let all = list(&dir);
         assert_eq!(all.len(), 1);

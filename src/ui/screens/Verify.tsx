@@ -40,7 +40,7 @@ export function CacheManager(props: { webgpu: boolean }) {
     <section class="panel" aria-labelledby="cache-h">
       <h2 id="cache-h">Downloaded models</h2>
       {present.length === 0 ? (
-        <p class="small muted">No model weights are stored in this browser.</p>
+        <p class="small muted">The app holds no downloaded model weights.</p>
       ) : (
         <ul class="small">
           {present.map((b) => (
@@ -194,7 +194,7 @@ export function Verify() {
       <ProfilePicker />
 
       {profile && caps && !engineReady && (
-        <Notice kind="warn" title={cpu ? "The CPU engine cannot run in this browser" : "This profile is for a GPU, but WebGPU is not available here"}>
+        <Notice kind="warn" title={cpu ? "The CPU engine cannot run in this window" : "This profile is for a GPU, but WebGPU is not available here"}>
           <p class="small">
             {cpu ? "It needs WebAssembly SIMD." : "Measure the CPU and pick that profile: Verify then runs llama.cpp on the CPU instead."}{" "}
             <a href={href("measure")}>Go to Measure</a>.
@@ -207,7 +207,7 @@ export function Verify() {
           <h2 id="cfg-h">Run setup</h2>
           <p class="small muted">
             {cpu
-              ? `Engine: llama.cpp on the CPU (wllama), ${cpuThreads()} thread${cpuThreads() === 1 ? "" : "s"}${wllamaNeedsCompat() ? ", compatibility build (slower: this browser lacks JSPI or Memory64)" : ""}.`
+              ? `Engine: llama.cpp on the CPU (wllama), ${cpuThreads()} thread${cpuThreads() === 1 ? "" : "s"}${wllamaNeedsCompat() ? ", compatibility build (slower: WebView2 here lacks JSPI or Memory64)" : ""}.`
               : "Engine: WebLLM on the GPU (WebGPU)."}
           </p>
           <div class="fields">
@@ -293,7 +293,7 @@ export function Verify() {
           )}
           {largeForPhone && (
             <Notice kind="warn" title="Large for a phone">
-              <p class="small">This needs about {bytes(mem.total)} of memory; phone browsers may kill the tab. Start with {cpu ? "SmolLM2-135M" : "SmolLM2-360M"}.</p>
+              <p class="small">This needs about {bytes(mem.total)} of memory, which a small device may not spare. Start with {cpu ? "SmolLM2-135M" : "SmolLM2-360M"}.</p>
             </Notice>
           )}
           {confirmDownload && (

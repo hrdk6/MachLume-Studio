@@ -47,7 +47,7 @@ const NO_STORAGE = {
   isSupported: () => true,
   read: async () => null,
   write: async () => {
-    throw new Error("No persistent storage in this browser.");
+    throw new Error("No persistent storage in this window.");
   },
   getSize: async () => -1,
   list: async () => [],

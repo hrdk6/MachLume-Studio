@@ -377,6 +377,14 @@ are measured against one set of ceilings. Then, per phase:
   - a prefill more than 2× faster than the roofline allows (Ollama answered from its prompt cache);
   - the first prompt after Ollama loads the model (a cold start), which is not the steady state the
     roofline describes. Its penalty is reported against the warm fit.
+- **Reused prompt tokens.** `prompt_eval_count` includes the tokens Ollama reused from its cache, and
+  `prompt_eval_duration` times only the others. Ollama 0.40.15 reports the reused ones as
+  `prompt_eval_cached_count`: on warm Llama 3 runs on 2026-11-08, 10 and 12 of about 40 (the chat
+  template's opening and the run tag's first characters), which would have read as a third faster
+  prefill. So prefill is predicted for the evaluated tokens, with the reused ones as context
+  (`predictPrefill`'s `past`), and timed for them. The runs below, from Ollama 0.40.10, report no such
+  count and show no such reuse: an unclamped fit of (C1) to their warm prefills gives τ = −0.02 s, about
+  one token.
 
 **Decode attention (R1s).** llama.cpp's decode attention handles each cached position in a dependent
 chain: read the key row, take a dot product and an `expf`, then read and accumulate the value row. Memory

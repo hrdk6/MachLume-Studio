@@ -1,4 +1,5 @@
-//! AI workload profiling against a local Ollama server (http://127.0.0.1:11434 only).
+//! AI workload profiling against the Ollama server on this PC, over the loopback interface only
+//! (http://127.0.0.1:11434, or the port OLLAMA_HOST names).
 //! The generation runs while the telemetry collector keeps sampling; its phases are placed on the
 //! collector's clock, so every hardware sample can be attributed to load, prefill or decode.
 
@@ -7,9 +8,58 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
+use std::net::IpAddr;
+use std::sync::OnceLock;
 use std::time::Duration;
 
-const OLLAMA: &str = "http://127.0.0.1:11434";
+/// Ollama's address on this PC, from OLLAMA_HOST read the way Ollama reads it (envconfig.Host:
+/// default 127.0.0.1:11434; port 80 when the value starts with "http://" and names no port; an empty
+/// host or 0.0.0.0 or :: is every interface). Only this PC is profiled, so only a loopback or
+/// every-interface address is accepted, and reached over loopback.
+pub fn ollama_url(host: Option<&str>) -> Result<String, String> {
+    let raw = host.unwrap_or("").trim().trim_matches(['"', '\'']);
+    if raw.is_empty() {
+        return Ok("http://127.0.0.1:11434".into());
+    }
+    let (rest, default_port) = match raw.split_once("://") {
+        None => (raw, 11434),
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") => (rest, 80),
+        Some(_) => return Err(format!("OLLAMA_HOST is \"{raw}\". MachLume Studio talks to Ollama on this PC over plain HTTP, so it cannot use that address.")),
+    };
+    let (hostport, path) = rest.split_once('/').map_or((rest, ""), |(h, p)| (h, p.trim_end_matches('/')));
+    // Go's net.SplitHostPort: "[v6]:port" or "host:port"; anything else is a bare host (or IP).
+    let split = if let Some(inner) = hostport.strip_prefix('[') {
+        inner.split_once(']').and_then(|(h, p)| p.strip_prefix(':').map(|p| (h, p)))
+    } else {
+        hostport.split_once(':').filter(|(_, p)| !p.contains(':'))
+    };
+    let (host, port) = match split {
+        Some((h, p)) => (h, p.parse::<u16>().unwrap_or(default_port)),
+        None => (hostport.trim_matches(['[', ']']), default_port),
+    };
+    let local = match host.to_ascii_lowercase().as_str() {
+        "" | "localhost" => Some("127.0.0.1".to_string()),
+        h => match h.parse::<IpAddr>() {
+            // Ollama listens on every interface; reach it on loopback.
+            Ok(ip) if ip.is_unspecified() => Some("127.0.0.1".to_string()),
+            Ok(IpAddr::V4(ip)) if ip.is_loopback() => Some(ip.to_string()),
+            Ok(IpAddr::V6(ip)) if ip.is_loopback() => Some(format!("[{ip}]")),
+            _ => None,
+        },
+    };
+    let Some(local) = local else {
+        return Err(format!(
+            "OLLAMA_HOST points Ollama at \"{host}\", which is not a loopback address. MachLume Studio profiles Ollama on this PC and connects to it only over loopback: set OLLAMA_HOST to 127.0.0.1 or 0.0.0.0, with any port, and restart Ollama and the app."
+        ));
+    };
+    Ok(if path.is_empty() { format!("http://{local}:{port}") } else { format!("http://{local}:{port}/{path}") })
+}
+
+/// Ollama's base URL, from this process's OLLAMA_HOST (read once: Ollama, too, reads it when it starts).
+fn base() -> Result<&'static str, String> {
+    static BASE: OnceLock<Result<String, String>> = OnceLock::new();
+    BASE.get_or_init(|| ollama_url(std::env::var("OLLAMA_HOST").ok().as_deref())).as_deref().map_err(|e| e.clone())
+}
 
 fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -52,7 +102,7 @@ pub struct OllamaStatus {
 }
 
 fn get_json(path: &str) -> Result<Value, String> {
-    agent(Duration::from_secs(5)).get(&format!("{OLLAMA}{path}")).call().map_err(|e| e.to_string())?.body_mut().read_json::<Value>().map_err(|e| e.to_string())
+    agent(Duration::from_secs(5)).get(&format!("{}{path}", base()?)).call().map_err(|e| e.to_string())?.body_mut().read_json::<Value>().map_err(|e| e.to_string())
 }
 
 pub fn loaded() -> Vec<LoadedModel> {
@@ -70,12 +120,16 @@ pub fn loaded() -> Vec<LoadedModel> {
 }
 
 pub fn status() -> OllamaStatus {
+    let url = match base() {
+        Ok(u) => u,
+        Err(e) => return OllamaStatus { running: false, error: Some(e), ..Default::default() },
+    };
     let version = match get_json("/api/version") {
         Ok(v) => v["version"].as_str().map(str::to_string),
         Err(e) => {
             return OllamaStatus {
                 running: false,
-                error: Some(format!("Ollama is not reachable at {OLLAMA} ({e}). Install it from ollama.com or start it, then refresh.")),
+                error: Some(format!("Ollama is not reachable at {url} ({e}). Install it from ollama.com or start it, then refresh.")),
                 ..Default::default()
             };
         }
@@ -276,7 +330,7 @@ pub fn facts_from_show(name: &str, show: &Value) -> Result<ModelFacts, String> {
 
 pub fn model_facts(name: &str) -> Result<ModelFacts, String> {
     let show = agent(Duration::from_secs(20))
-        .post(&format!("{OLLAMA}/api/show"))
+        .post(&format!("{}/api/show", base()?))
         .send_json(json!({ "model": name, "verbose": true }))
         .map_err(|e| e.to_string())?
         .body_mut()
@@ -289,7 +343,9 @@ pub fn model_facts(name: &str) -> Result<ModelFacts, String> {
 
 /// Ask Ollama to unload a model now (keep_alive 0); errors are ignored, the model may not be loaded.
 pub fn unload(model: &str) {
-    let _ = agent(Duration::from_secs(30)).post(&format!("{OLLAMA}/api/generate")).send_json(json!({ "model": model, "keep_alive": 0 }));
+    if let Ok(url) = base() {
+        let _ = agent(Duration::from_secs(30)).post(&format!("{url}/api/generate")).send_json(json!({ "model": model, "keep_alive": 0 }));
+    }
 }
 
 /* ------------------------------------------------------------------ engine configuration */
@@ -432,14 +488,42 @@ pub struct Phase {
 #[serde(rename_all = "camelCase")]
 pub struct EngineTimings {
     pub load_ms: f64,
+    /// Every prompt token, including those Ollama took from its cache.
     pub prompt_tokens: u64,
+    /// Prompt tokens Ollama reused from its cache instead of evaluating (`prompt_eval_cached_count`);
+    /// `prompt_ms` times only the others. None from Ollama versions that do not report it.
+    pub prompt_cached: Option<u64>,
     pub prompt_ms: f64,
     pub eval_tokens: u64,
     pub eval_ms: f64,
     pub total_ms: f64,
     /// Decode speed by the same definition as the in-browser engines: (tokens − 1) / generation time.
     pub decode_tps: f64,
+    /// Prompt tokens Ollama evaluated (cached ones left out) per second of prompt evaluation.
     pub prefill_tps: f64,
+}
+
+/// Ollama's own timings from the final streamed object.
+pub fn engine_timings(last: &Value) -> EngineTimings {
+    let ns = |k: &str| last[k].as_f64().unwrap_or(0.0) / 1e6;
+    let mut e = EngineTimings {
+        load_ms: ns("load_duration"),
+        prompt_tokens: last["prompt_eval_count"].as_u64().unwrap_or(0),
+        prompt_cached: last["prompt_eval_cached_count"].as_u64(),
+        prompt_ms: ns("prompt_eval_duration"),
+        eval_tokens: last["eval_count"].as_u64().unwrap_or(0),
+        eval_ms: ns("eval_duration"),
+        total_ms: ns("total_duration"),
+        ..Default::default()
+    };
+    if e.eval_tokens > 1 && e.eval_ms > 0.0 {
+        e.decode_tps = (e.eval_tokens - 1) as f64 / (e.eval_ms / 1e3);
+    }
+    let evaluated = e.prompt_tokens.saturating_sub(e.prompt_cached.unwrap_or(0));
+    if e.prompt_ms > 0.0 && evaluated > 0 {
+        e.prefill_tps = evaluated as f64 / (e.prompt_ms / 1e3);
+    }
+    e
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -447,6 +531,8 @@ pub struct EngineTimings {
 pub struct ProfileResult {
     pub model: String,
     pub ollama_version: Option<String>,
+    /// The tag put before the user's prompt, so Ollama cannot answer from a cached copy of it.
+    pub prompt_tag: String,
     pub request_ms: f64,
     /// When the first token arrived over HTTP, on the collector's clock (a cross-check of the phases).
     pub first_token_ms: Option<f64>,
@@ -536,9 +622,10 @@ fn npu_activity(name: &str, luid: &str, before: &NpuSnapshot, after: &NpuSnapsho
 
 /// `npus` are the (name, LUID) of the NPUs whose activity the run records.
 pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], emit: impl Fn(ProfileEvent)) -> Result<ProfileResult, String> {
+    let url = base()?;
     let version = get_json("/api/version").ok().and_then(|v| v["version"].as_str().map(str::to_string));
     if version.is_none() {
-        return Err(format!("Ollama is not reachable at {OLLAMA}. Start Ollama and try again."));
+        return Err(format!("Ollama is not reachable at {url}. Start Ollama and try again."));
     }
     if req.unload_before.unwrap_or(false) {
         unload(&req.model);
@@ -559,11 +646,13 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], e
         options["num_thread"] = json!(n.clamp(1, 1024));
     }
     // Ollama reuses the KV cache of a matching prompt prefix and has no switch to turn that off, so a
-    // repeated prompt would report a few milliseconds of "prefill". A unique tag at the very start makes
-    // every run evaluate its whole prompt.
-    let prompt = format!("Run {:x}. {}", telemetry::wall_ms() as u64, req.prompt);
+    // repeated prompt would report a few milliseconds of "prefill". A unique tag at the start of the
+    // user's prompt makes every run evaluate it; what still matches the previous run (the chat
+    // template's opening, the tag's first characters) is counted by Ollama as cached, see below.
+    let prompt_tag = format!("Run {:x}. ", telemetry::wall_ms() as u64);
+    let prompt = format!("{prompt_tag}{}", req.prompt);
     let body = json!({ "model": req.model, "prompt": prompt, "stream": true, "options": options });
-    let resp = agent(Duration::from_secs(1800)).post(&format!("{OLLAMA}/api/generate")).send_json(body).map_err(|e| e.to_string())?;
+    let resp = agent(Duration::from_secs(1800)).post(&format!("{url}/api/generate")).send_json(body).map_err(|e| e.to_string())?;
     let reader = BufReader::new(resp.into_body().into_reader());
     let mut first: Option<f64> = None;
     let mut tokens = 0u32;
@@ -598,22 +687,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], e
     let t_done = now();
     emit(ProfileEvent::Done { t_ms: t_done });
     let npu = npus.iter().zip(&npu_before).map(|((name, l), before)| npu_activity(name, l, before, &npu_snapshot(l), t_done - t_request)).collect();
-    let ns = |k: &str| last[k].as_f64().unwrap_or(0.0) / 1e6;
-    let mut engine = EngineTimings {
-        load_ms: ns("load_duration"),
-        prompt_tokens: last["prompt_eval_count"].as_u64().unwrap_or(0),
-        prompt_ms: ns("prompt_eval_duration"),
-        eval_tokens: last["eval_count"].as_u64().unwrap_or(0),
-        eval_ms: ns("eval_duration"),
-        total_ms: ns("total_duration"),
-        ..Default::default()
-    };
-    if engine.eval_tokens > 1 && engine.eval_ms > 0.0 {
-        engine.decode_tps = (engine.eval_tokens - 1) as f64 / (engine.eval_ms / 1e3);
-    }
-    if engine.prompt_ms > 0.0 {
-        engine.prefill_tps = engine.prompt_tokens as f64 / (engine.prompt_ms / 1e3);
-    }
+    let engine = engine_timings(&last);
     // Phases are anchored at the end of the response (our clock) and laid backwards using the engine's
     // own durations, so decode and prefill have the engine's lengths; whatever remains between the
     // request and prefill is loading plus HTTP and scheduling.
@@ -648,6 +722,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], e
     Ok(ProfileResult {
         model: req.model,
         ollama_version: version,
+        prompt_tag,
         request_ms: t_request,
         first_token_ms: first,
         done_ms: t_done,
@@ -683,6 +758,42 @@ mod tests {
     fn lists_processes_without_this_one() {
         // A process list is readable; this test process is not Ollama.
         assert!(!ollama_pids().contains(&std::process::id()));
+    }
+
+    #[test]
+    fn ollama_address_from_ollama_host() {
+        let url = |h: &str| ollama_url(Some(h));
+        assert_eq!(ollama_url(None).unwrap(), "http://127.0.0.1:11434");
+        assert_eq!(url("").unwrap(), "http://127.0.0.1:11434");
+        // Every interface, as Ollama's server reads it, is reached over loopback.
+        assert_eq!(url("0.0.0.0").unwrap(), "http://127.0.0.1:11434");
+        assert_eq!(url("0.0.0.0:8080").unwrap(), "http://127.0.0.1:8080");
+        assert_eq!(url(":11500").unwrap(), "http://127.0.0.1:11500");
+        assert_eq!(url("[::]:9000").unwrap(), "http://127.0.0.1:9000");
+        assert_eq!(url("\"127.0.0.1:1234\"").unwrap(), "http://127.0.0.1:1234");
+        assert_eq!(url("localhost:11434").unwrap(), "http://127.0.0.1:11434");
+        assert_eq!(url("::1").unwrap(), "http://[::1]:11434");
+        assert_eq!(url("[::1]:11434").unwrap(), "http://[::1]:11434");
+        // Ollama's own defaults: port 80 after "http://", and its default port for a bad one.
+        assert_eq!(url("http://127.0.0.1").unwrap(), "http://127.0.0.1:80");
+        assert_eq!(url("127.0.0.1:99999").unwrap(), "http://127.0.0.1:11434");
+        assert_eq!(url("http://127.0.0.1:11434/ollama/").unwrap(), "http://127.0.0.1:11434/ollama");
+        // Another machine, or TLS, is refused: the profile would pair its timings with this PC's sensors.
+        assert!(url("192.168.1.5:11434").unwrap_err().contains("192.168.1.5"));
+        assert!(url("ollama.com").is_err());
+        assert!(url("https://127.0.0.1:11434").is_err());
+    }
+
+    #[test]
+    fn prefill_speed_leaves_out_cached_prompt_tokens() {
+        let last = json!({ "load_duration": 30e6, "prompt_eval_count": 60, "prompt_eval_cached_count": 10, "prompt_eval_duration": 1e9, "eval_count": 65, "eval_duration": 4e9, "total_duration": 5.1e9 });
+        let e = engine_timings(&last);
+        assert_eq!((e.prompt_tokens, e.prompt_cached), (60, Some(10)));
+        assert_eq!(e.prefill_tps, 50.0);
+        assert_eq!(e.decode_tps, 16.0);
+        // Older Ollama versions do not report the cached count: every prompt token counts.
+        let old = engine_timings(&json!({ "prompt_eval_count": 60, "prompt_eval_duration": 1e9 }));
+        assert_eq!((old.prompt_cached, old.prefill_tps), (None, 60.0));
     }
 
     #[test]

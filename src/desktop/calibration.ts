@@ -76,6 +76,8 @@ export interface CalRun {
   model: string;
   createdMs?: number;
   promptTokens: number;
+  /** Prompt tokens prefill evaluated: promptTokens less those Ollama reused from its cache. */
+  prefillTokens: number;
   /** Ollama loaded the model during the request, so this was the first prompt after loading. */
   coldStart: boolean;
   /** Seconds for the whole prompt; null when the run does not enter the prefill fit (see `prefillExcluded`). */
@@ -149,6 +151,7 @@ export function calibrationRuns(sessions: SavedSession[], profile: DeviceProfile
       model: s.result.model,
       createdMs: s.createdMs,
       promptTokens: p.promptTokens,
+      prefillTokens: p.prefillTokens ?? p.promptTokens,
       coldStart,
       prefill: tooFast || coldStart ? null : prefill,
       prefillExcluded: tooFast

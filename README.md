@@ -138,8 +138,8 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
   GPUs it also loads the driver's `ControlLib.dll` from System32, read only.
 - For the NPU it loads Level Zero and Direct3D 12 from System32. When you open the Hardware screen it
   also loads OpenVINO, from your own install.
-- It talks to Ollama on `127.0.0.1`. It downloads a model from Hugging Face only when you ask the Verify
-  screen to run one.
+- It talks to Ollama on this PC only, over loopback: `127.0.0.1:11434`, or the port `OLLAMA_HOST` sets.
+  It downloads a model from Hugging Face only when you ask the Verify screen to run one.
 - Nothing is uploaded: there are no accounts, analytics or trackers.
 - Recorded sessions stay in its data folder. Exported reports go to `Downloads\MachLume Studio`, never
   over an existing file.

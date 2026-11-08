@@ -14,11 +14,11 @@ import { ManualCeilings } from "../components/ManualCeilings";
 import { RooflineChart } from "../components/RooflineChart";
 
 const ERROR_TEXT: Record<string, string> = {
-  "device-lost": "The GPU device was lost (the driver reset it, or the browser reclaimed it). Close other GPU-heavy tabs and try again.",
-  oom: "The GPU ran out of memory for the bandwidth buffers. Close other tabs or apps and try again.",
-  validation: "The browser rejected one of the benchmark shaders. This is a bug or an unsupported GPU; the message below has details.",
+  "device-lost": "The GPU device was lost (the driver reset it, or WebView2 reclaimed it). Close other programs that use the GPU heavily and try again.",
+  oom: "The GPU ran out of memory for the bandwidth buffers. Close other programs and try again.",
+  validation: "WebGPU rejected one of the benchmark shaders. This is a bug or an unsupported GPU; the message below has details.",
   internal: "The benchmark failed unexpectedly.",
-  unsupported: "This backend is not available in this browser.",
+  unsupported: "This backend is not available in this window.",
   hidden: HIDDEN_MESSAGE,
 };
 
@@ -315,8 +315,8 @@ export function Measure() {
             </p>
           ) : (
             <p class="small">
-              Takes up to about {benchBudgetS} s with the {unit} at full load. Phones get warm and use battery: plug in if you can, keep the screen on and
-              this tab in front. You can cancel at any time.
+              Takes up to about {benchBudgetS} s with the {unit} at full load. A laptop gets warm and uses battery: plug it in if you can, and keep the app's
+              window in front. You can cancel at any time.
             </p>
           )}
           <div class="fields" style={{ marginBottom: 12 }}>
@@ -415,22 +415,22 @@ export function Measure() {
 
       {caps && (
         <details class="why">
-          <summary>What the browser reports about this device</summary>
+          <summary>What the app's web engine (WebView2) reports about this device</summary>
           <div class="body">
-            <p class="small muted">Adapter strings are best effort; browsers may leave them empty on purpose.</p>
+            <p class="small muted">Adapter strings are best effort; WebView2 may leave them empty on purpose.</p>
             <div class="table-wrap">
               <table>
                 <tbody>
                   {(
                     [
-                      ["Browser", `${caps.env.browser} ${caps.env.browserMajor ?? ""}`],
+                      ["Web engine", `${caps.env.browser} ${caps.env.browserMajor ?? ""}`],
                       ["OS", caps.env.os + (caps.env.mobile ? " (mobile)" : "")],
                       ["GPU vendor", caps.env.gpuVendor || "(not exposed)"],
                       ["GPU architecture", caps.env.gpuArchitecture || "(not exposed)"],
                       ["GPU device", caps.env.gpuDevice || "(not exposed)"],
                       ["Description", caps.env.gpuDescription || "(not exposed)"],
                       ["Fallback adapter", caps.env.isFallbackAdapter ? "yes (software)" : "no"],
-                      ["Device memory hint", caps.env.deviceMemoryGB ? `${caps.env.deviceMemoryGB} GB (capped by the browser)` : "(not exposed)"],
+                      ["Device memory hint", caps.env.deviceMemoryGB ? `${caps.env.deviceMemoryGB} GB (capped by WebView2)` : "(not exposed)"],
                       ...Object.entries(caps.env.limits).map(([k, v]) => [k, v >= 2 ** 20 ? `${(v / 2 ** 20).toFixed(0)} MiB` : String(v)]),
                     ] as [string, string][]
                   ).map(([k, v]) => (
