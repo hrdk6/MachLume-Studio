@@ -63,7 +63,7 @@ window. What it does:
   - point at any chart, or use the arrow keys, to read every chart on the screen at that moment;
   - findings and advice as rows that lead with what may have cost speed, each with its numbers beside it;
   - Ctrl+K (or /) opens a command palette for every screen, the theme and each Ollama model;
-  - a true-black theme for OLED screens and a white one, with square geometry and no gradients;
+  - a true-black theme for OLED screens and a light one, with rounded panels and keys and no gradients;
   - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale;
   - each CPU, GPU and NPU shown with its icon and its exact name, as hardware discovery reports it;
   - a short film on first start, flowing from the PC's parts up into the logo, which then follows the

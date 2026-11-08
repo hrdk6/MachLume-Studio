@@ -29,8 +29,8 @@ test("the shell lists every screen, and each opens without an error", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This PC, live");
   const nav = page.getByRole("navigation", { name: "Screens" });
   await expect(nav).toBeVisible();
-  // WebGPU state resolves to one of the two explicit states, never stays "checking".
-  await expect(page.getByRole("status").filter({ hasText: /WebGPU ready|No WebGPU/ })).toBeVisible();
+  // The top bar carries no WebGPU status: the screens that need WebGPU say so themselves.
+  await expect(page.locator(".topbar")).not.toContainText("WebGPU");
   for (const name of ["Hardware", "Live monitor", "Your models", "AI profiler", "Measure", "Predict", "Verify", "Recommend"]) {
     await nav.getByRole("link", { name: new RegExp(name) }).click();
     await expect(page.locator("main h1")).toBeVisible();

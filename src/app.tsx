@@ -9,7 +9,6 @@ import { sig } from "./ui/format";
 import { isStale, latest, useTelemetry } from "./desktop/telemetry";
 import { native } from "./desktop/native";
 import { gpuLuids, npuLuids } from "./ui/screens/desktop/common";
-import { useCaps } from "./ui/caps";
 import { activeProfile, setState, useAppState } from "./state/store";
 import { Measure } from "./ui/screens/Measure";
 import { Predict } from "./ui/screens/Predict";
@@ -36,24 +35,27 @@ const DESKTOP_NAV: { route: Route; label: string; glyph: GlyphName; group?: stri
 const WIDE_ROUTES: Route[] = ["home", "monitor", "models", "profiler"];
 
 
-/** Four instruments in the top bar, readable from any screen; it opens the Live monitor. */
+/**
+ * The live readings in the top bar, readable from any screen; it opens the Live monitor. Each reading's
+ * mark is its part's trace colour on the charts; package power belongs to no one part, so its mark is neutral.
+ */
 function Ticker() {
   const t = useTelemetry();
   const gpu = gpuLuids(t.catalog)[0];
   const npu = npuLuids(t.catalog)[0];
-  const cells: { label: string; id: string; unit: string }[] = [
-    { label: "CPU", id: "cpu.util", unit: "%" },
-    { label: "Power", id: "power.package", unit: "W" },
-    { label: "Memory", id: "mem.used_pct", unit: "%" },
-    ...(gpu ? [{ label: "GPU", id: `gpu.${gpu}.util`, unit: "%" }] : []),
-    ...(npu ? [{ label: "NPU", id: `npu.${npu}.util`, unit: "%" }] : []),
+  const cells: { label: string; id: string; unit: string; part: string }[] = [
+    { label: "CPU", id: "cpu.util", unit: "%", part: "comp" },
+    { label: "Power", id: "power.package", unit: "W", part: "none" },
+    { label: "Memory", id: "mem.used_pct", unit: "%", part: "mem" },
+    ...(gpu ? [{ label: "GPU", id: `gpu.${gpu}.util`, unit: "%", part: "meas" }] : []),
+    ...(npu ? [{ label: "NPU", id: `npu.${npu}.util`, unit: "%", part: "meas" }] : []),
   ];
   return (
     <a class="ticker" data-stale={isStale(t) || undefined} href={href("monitor")} title="Open the Live monitor" aria-label="Live readings: open the Live monitor">
       {cells.map((c) => {
         const v = latest(t, c.id);
         return (
-          <span class="ticker-cell">
+          <span class="ticker-cell" data-part={c.part}>
             <span class="ticker-label">{c.label}</span>
             <span class="ticker-value">
               {v === null ? "–" : sig(v, c.unit === "W" ? 3 : 2)}
@@ -84,7 +86,7 @@ const LOGO_LEGS = [
 function Logo() {
   return (
     <svg viewBox="0 0 512 512" aria-hidden="true">
-      <rect width="512" height="512" fill="var(--ink)" />
+      <rect width="512" height="512" rx="116" fill="var(--ink)" />
       <g transform="translate(82 46) scale(0.68)" fill="var(--paper)">
         {LOGO_LEGS.map((d) => (
           <path key={d} d={d} />
@@ -113,10 +115,21 @@ function ThemeToggle() {
       title={label}
       onClick={() => setState((st) => ({ ...st, settings: { ...st.settings, theme: next } }))}
     >
-      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-        <path d="M3 3h14v14H3z" fill="none" stroke="currentColor" stroke-width="1.6" />
-        {s.settings.theme === "system" && <path d="M10 3h7v14h-7z" fill="currentColor" />}
-        {s.settings.theme === "dark" && <path d="M3 3h14v14H3z" fill="currentColor" />}
+      {/* What the window follows now: the sun, the moon, or half of each for the system's choice. */}
+      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        {s.settings.theme === "light" && (
+          <>
+            <circle cx="10" cy="10" r="3.4" />
+            <path d="M10 1.8v1.9M10 16.3v1.9M1.8 10h1.9M16.3 10h1.9M4.2 4.2l1.35 1.35M14.45 14.45l1.35 1.35M4.2 15.8l1.35-1.35M14.45 5.55l1.35-1.35" />
+          </>
+        )}
+        {s.settings.theme === "dark" && <path d="M16.6 12.4A7 7 0 0 1 7.6 3.4a7 7 0 1 0 9 9z" />}
+        {s.settings.theme === "system" && (
+          <>
+            <circle cx="10" cy="10" r="7.2" />
+            <path d="M10 2.8a7.2 7.2 0 0 1 0 14.4z" fill="currentColor" />
+          </>
+        )}
       </svg>
     </button>
   );
@@ -136,7 +149,6 @@ export function App() {
   const [intro, setIntro] = useState(() => !introSeen());
   const introOpen = useRef(intro);
   introOpen.current = intro;
-  const caps = useCaps();
   const state = useAppState();
   const profile = activeProfile(state);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -180,9 +192,6 @@ export function App() {
     return () => cancelAnimationFrame(raf);
   }, [state.settings.theme]);
 
-  // Without WebGPU the app still works on the CPU, so that is a notice, not an error.
-  const gpuState = !caps ? "" : caps.gpu.kind === "ok" ? "ok" : "warn";
-  const gpuText = !caps ? "Checking WebGPU" : caps.gpu.kind === "ok" ? "WebGPU ready" : "No WebGPU: CPU mode";
   const done: Partial<Record<Route, boolean>> = {
     measure: profile?.source === "measured",
     verify: state.runs.length > 0,
@@ -265,15 +274,11 @@ export function App() {
         </a>
         <Ticker />
         <div class="topbar-actions">
-          <button type="button" class="icon-btn palette-open" aria-label="Open the command palette (Ctrl+K)" title="Command palette (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
-            <Glyph name="search" />
-            <span class="label">
-              <kbd>Ctrl K</kbd>
-            </span>
+          <button type="button" class="search-key" aria-label="Search screens and commands (Ctrl+K)" title="Search screens and commands (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
+            <Glyph name="search" size={18} />
+            <span class="search-key-text">Search</span>
+            <kbd>Ctrl K</kbd>
           </button>
-          <span class="status-dot" data-state={gpuState} role="status" title={gpuText}>
-            <span class="status-text">{gpuText}</span>
-          </span>
           <ThemeToggle />
         </div>
       </header>

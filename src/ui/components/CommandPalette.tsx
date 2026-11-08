@@ -89,7 +89,7 @@ export function CommandPalette(props: { commands: Command[]; onClose: () => void
           aria-controls={listId}
           aria-activedescendant={results[active] ? `${listId}-${active}` : undefined}
           aria-autocomplete="list"
-          placeholder="Go to a screen or run a command"
+          placeholder="Search screens and commands"
           value={query}
           onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
           onKeyDown={onKey}

@@ -94,11 +94,26 @@ library version they belong to.
 
 ## Design
 
-- **A bench instrument.**
-  - The page is a matte faceplate, and every chart is a recessed display screen in both themes. The
-    semantic colour tokens switch to phosphor traces inside a screen, so charts need no theme code.
+- **A bench instrument with a machined faceplate.**
+  - The page is one faceplate: true black in the dark theme for OLED screens, a pale grey in the light
+    one. What you read sits in pockets set into it, and what you press is a rounded key.
+  - Radius follows size: pockets (panels, tiles, charts) 16px, the wells, fields and keys inside them
+    10px, and tags, lamps and step badges fully round.
+  - Structure comes from tone and space. A hairline is drawn only where rows must line up (tables,
+    findings) or content scrolls under the window's chrome. Only floating layers (the command palette,
+    toasts) cast shadows; there are no gradients, glows or blur, which also keeps the app's own cost low.
+  - Every chart is black glass in both themes. The semantic colour tokens switch to phosphor traces
+    inside a screen, so charts need no theme code.
   - One typeface, Archivo, self-hosted under the OFL. Its width axis does the work: extended for
     headings, condensed for readouts.
+- **Rounded, not square (2026-11-09, at the owner's request).** The 2026-10-25 redesign made every
+  corner square and drew every structure as a 1px rule; the owner found the boxes and corners
+  unnecessary and asked for a softer interface. The true-black theme, the colours, the type and the
+  charts stayed.
+  - **Given up:** the ruled, rack-panel look of the 0.2.0 and 0.3.0 releases.
+- **No WebGPU status in the top bar (2026-11-09).** It said "WebGPU ready" on every screen, which is
+  true whenever the app works. The screens that use WebGPU (Measure and Verify) say when it is missing
+  and that the CPU path still works.
 - **Colour follows the part.**
   - On every chart the CPU is amber, memory teal, the GPU and NPU blue, and heat red, wherever the
     series sits in its chart. Package power, disk and network belong to no one part, so they are neutral.

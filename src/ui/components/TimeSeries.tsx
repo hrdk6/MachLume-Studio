@@ -54,7 +54,7 @@ function Cursor(props: {
       <line class="cursor-line" x1={x} x2={x} y1={props.top} y2={props.bottom} />
       {props.series.map((s) => {
         const p = nearest(s.points, t, props.within);
-        return p && <rect class="cursor-mark" x={props.x(p[0]) - 3.5} y={props.y(p[1]) - 3.5} width={7} height={7} fill={s.color} />;
+        return p && <circle class="cursor-mark" cx={props.x(p[0])} cy={props.y(p[1])} r={3.75} fill={s.color} />;
       })}
       {/* A time label the tag would cut in half goes whole. */}
       {props.labels
@@ -62,7 +62,7 @@ function Cursor(props: {
         .map(([from, to]) => (
           <rect class="cursor-clear" x={from} y={props.bottom + 2} width={to - from} height={16} />
         ))}
-      <rect class="cursor-tag" x={tagX} y={props.bottom + 2} width={w} height={16} />
+      <rect class="cursor-tag" x={tagX} y={props.bottom + 2} width={w} height={16} rx={8} />
       <text class="cursor-time" x={tagX + w / 2} y={props.bottom + 14} text-anchor="middle">
         {label}
       </text>

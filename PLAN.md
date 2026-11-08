@@ -255,3 +255,23 @@ without disturbing it?* Yes, on the development PC:
       Ollama is reached with no `OLLAMA_HOST`, with 0.0.0.0:11434, and refused at a LAN address.
     - Not run here: a CPU with more than 64 logical processors, an Arm PC, and a profiled run through
       the app on Ollama 0.40.15 (the two cached-token runs went straight to Ollama's API).
+- 2026-11-09: interface softened, at the owner's request: the square corners and boxes everywhere
+  "ruin the UI", and the top bar's "WebGPU ready" said nothing while the app works.
+  - **Look.** Rounded instead of square: panels, tiles and charts 16px, the wells, fields and keys
+    inside them 10px, tags, lamps and step badges round. Tone and spacing separate things instead of a
+    1px rule around everything: the light theme's page is a pale grey under white panels, and the dark
+    theme stays true black with its panels lifted a little. Segmented controls are keys in a track, the
+    rail's current screen is a lit key, the roofline steps are round badges, and the icons have round
+    caps and joins, with circular search, info and theme icons. Only the command palette and toasts
+    cast shadows.
+  - **Top bar.** No WebGPU status: Measure and Verify already say when WebGPU is missing. Each live
+    reading carries a mark in its part's trace colour. Search is a field-like key with its Ctrl K hint,
+    and the theme key shows a sun, a moon, or half of each for the system.
+  - **Kept.** True black, the colours, Archivo, the black-glass charts, plain hardware icons with exact
+    names, and no gradients, glows or blur. The web home page's leftover rules were removed.
+  - **Checked.**
+    - 223 unit tests, and 40 end-to-end tests in Chromium (20 skipped by design); typecheck and lint.
+    - On this PC in both themes: every screen on live telemetry, a saved profiler run, the NPU
+      section, the command palette, the chart cursor, and a 390 px window with no horizontal scroll.
+  - **Not done.** The app's own CPU cost was not measured again; nothing new animates, and the
+    changes are static paint. The README's screenshots still show the square look.
