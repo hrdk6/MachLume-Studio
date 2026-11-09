@@ -217,3 +217,31 @@ library version they belong to.
     hosted would be a second product to maintain, and a way for data to leave the PC.
   - **Given up.** Comparing devices through shared medians, and tests in Firefox and Safari engines,
     which the app never runs.
+
+## Customer release hardening (2026-11-09)
+
+At the owner's request, before the app goes to many customers. Four reviews by the ECC plugin's agents
+(the Rust core, security, the TypeScript interface, silent failures) were checked against the code and
+these decisions; PLAN.md's status note lists what was fixed and what was kept.
+
+- **One measurement at a time.** A benchmark and a profiled run share one slot in the native core. Each
+  loads the processor and would spoil the other's numbers, and two profiled runs would unload each
+  other's model. A second request is refused, naming what is running. Stop (the benchmarks' cancel)
+  also stops a profiled run, even while Ollama is still loading the model.
+- **Nothing that waits runs on the window's thread.** Reading and writing sessions and reports, and
+  every call to Ollama, run on worker threads, so a hung Ollama or a slow disk cannot freeze the window.
+- **Ollama's own words.** When Ollama refuses (a model too big for the free memory, a model not found),
+  the app shows Ollama's message rather than the HTTP status.
+- **A record of internal errors, kept on the PC.** Release builds have no console, so a panic is written
+  to `logs\crash.log` in the app's local data folder, and a failure while starting says so in a message
+  box. A telemetry source that fails is dropped and named, and the other sources go on. Nothing is sent:
+  a customer attaches the file to a report if they choose.
+  - **Given up:** crash reports that reach the developer on their own.
+- **Links open in the browser.** The window shows only the app. A web link the user clicks opens in the
+  default browser, and the window never navigates away; left to WebView2, a plain link replaced the app
+  with no way back, and a `target="_blank"` link did nothing.
+- **OpenVINO only from folders no other account can change.** The search covers the user's profile and
+  Program Files. One found elsewhere (`C:\ProgramData`, a folder at the root of a drive) is named and
+  left alone unless `MACHLUME_OPENVINO` names it. That keeps the 2026-11-08 reasoning, that a planted
+  library gains nothing the user did not already have, true of every folder the app loads from unasked.
+  - **Given up:** finding an all-users conda install in ProgramData without the variable.

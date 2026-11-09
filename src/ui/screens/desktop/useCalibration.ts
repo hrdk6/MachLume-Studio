@@ -14,16 +14,26 @@ export function sessionsChanged(): void {
   for (const l of listeners) l();
 }
 
+type StoredSession = { label?: string; result: ProfileResult; facts?: ModelFacts | null; prompt?: SavedSession["prompt"] };
+
+/** Whether a stored session has the run the analysis reads: a model, the engine's timings and phases. */
+export function isUsableSession(s: unknown): s is StoredSession {
+  const r = (s as { result?: Partial<ProfileResult> } | null)?.result;
+  return Boolean(r && typeof r === "object" && typeof r.model === "string" && r.engine && typeof r.engine === "object" && Array.isArray(r.phases));
+}
+
 export async function loadSavedSessions(): Promise<SavedSession[]> {
   const metas = await native.sessionsList();
   const ids = new Set(metas.map((m) => m.id));
   for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
+  // Each session on its own: one that cannot be read, or that has another shape, is left out
+  // instead of hiding every saved run. The Profiler's list still offers to open or delete it.
   await Promise.all(
     metas
       .filter((m) => !cache.has(m.id))
       .map(async (m) => {
-        const s = await native.sessionLoad<{ label?: string; result: ProfileResult; facts?: ModelFacts | null; prompt?: SavedSession["prompt"] }>(m.id);
-        cache.set(m.id, { id: m.id, label: s.label ?? m.label, createdMs: m.createdMs, result: s.result, facts: s.facts ?? null, prompt: s.prompt });
+        const s = await native.sessionLoad<unknown>(m.id).catch(() => null);
+        if (isUsableSession(s)) cache.set(m.id, { id: m.id, label: s.label ?? m.label, createdMs: m.createdMs, result: s.result, facts: s.facts ?? null, prompt: s.prompt });
       }),
   );
   return metas.map((m) => cache.get(m.id)).filter((s): s is SavedSession => Boolean(s));
@@ -45,9 +55,14 @@ export function useSavedSessions(): SavedSession[] | null {
   }, []);
   useEffect(() => {
     if (!isDesktop()) return;
+    // A slower, older load must not replace a newer one.
+    let live = true;
     void loadSavedSessions()
-      .then(setSessions)
-      .catch(() => setSessions([]));
+      .then((s) => live && setSessions(s))
+      .catch(() => live && setSessions([]));
+    return () => {
+      live = false;
+    };
   }, [v]);
   return sessions;
 }

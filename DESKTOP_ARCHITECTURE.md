@@ -295,30 +295,41 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
     quarantines as vulnerable (CVE-2020-14979).
   - Intel Unified Telemetry, a beta that needs an administrator console, stays out of the product.
 - **Allow-listed native surface.** Tauri capability files list the commands the UI may call. Network
-  access from Rust is limited to the loopback interface (Ollama). `OLLAMA_HOST` is read as Ollama reads
-  it, so a changed port is followed, and 0.0.0.0 or `::` (every interface) is reached on `127.0.0.1`;
-  an address that is not loopback is refused with the reason, since this PC's counters would not
-  describe a run elsewhere. Version 1 spawns no subprocesses. Any later subprocess, such as
+  access from Rust is limited to the loopback interface (Ollama), and redirects are not followed, so
+  whatever answers on Ollama's port cannot send a request elsewhere. `OLLAMA_HOST` is read as Ollama
+  reads it, so a changed port is followed, and 0.0.0.0 or `::` (every interface) is reached on
+  `127.0.0.1`; an address that is not loopback is refused with the reason, since this PC's counters
+  would not describe a run elsewhere. Version 1 spawns no subprocesses. Any later subprocess, such as
   `llama-server`, is a fixed binary with validated arguments.
+- **The window shows only the app.** A web link (http or https) that the user clicks opens in the
+  default browser, through the Windows shell. The window never navigates away from the app, and any
+  other kind of address is refused.
 - **What is read:** hardware counters and the names of processes using the GPU, the same as Task Manager.
   One file is read: Ollama's own server log, for the fields listed in §3 D. No documents, no
   credentials. Everything stays local.
 - **What is loaded for the NPU:** `ze_loader.dll` and `d3d12.dll` from System32 only. When the Hardware
   screen opens, OpenVINO's `openvino_c.dll` loads from the user's own install. That folder is
-  user-writable, so the DLL is trusted as much as the user's own Python packages. All of it runs on
-  one thread (docs/NPU.md).
+  user-writable, so the DLL is trusted as much as the user's own Python packages. The search loads
+  only from folders no other account can change: inside the user's profile, or under Program Files.
+  An OpenVINO found elsewhere (`C:\ProgramData`, or a folder at the root of a drive, which every
+  account can usually write to) is named and left alone, unless `MACHLUME_OPENVINO` names its folder.
+  All of it runs on one thread (docs/NPU.md).
 - **What is loaded:** on a PC with an Intel GPU, the driver's `ControlLib.dll`, from System32 only
   (`LOAD_LIBRARY_SEARCH_SYSTEM32`, so a DLL planted next to the app is never picked up). Only its
   telemetry query is called. Struct sizes are checked at compile time against igcl_api.h 1.1, and the
   driver writes into buffers with slack after them. A driver reporting another major version is refused.
 - **What is written:** sessions in the app's data folder, and reports the user exports, to
   `Downloads\MachLume Studio`. Report names are reduced to letters, digits, spaces, dots, dashes and
-  underscores, with no leading dots, so they cannot leave that folder. An existing file is never overwritten, and a report is
-  capped at 32 MB.
+  underscores, with no leading dots, so they cannot leave that folder. An existing file is never
+  overwritten (each name is created only if it does not exist yet), and a report is capped at 32 MB.
+  A session is written to a temporary file and then renamed, so a crash or a power cut never leaves a
+  half-written one. If the app hits an internal error (a Rust panic), it appends what failed and where
+  to `%LOCALAPPDATA%\app.machlumestudio.desktop\logs\crash.log`, which starts over past 1 MB and is
+  never sent anywhere.
 - **The command surface (18):**
   - hardware and telemetry (6): hardware info, catalogue, subscribe, history, sampling interval, pause;
   - Ollama (3): status, model facts, profile a run;
-  - native CPU benchmarks (2): run, cancel;
+  - native CPU benchmarks (2): run, and stop (which also stops a profiled run);
   - NPU (2): runtime check, benchmark;
   - sessions (4): save, list, load, delete;
   - reports (1): save.
@@ -330,10 +341,12 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
 
 ## 7. Data
 
-- **Sessions** are one directory each: `session.json` (machine summary, settings, workload events,
-  results) plus `samples.jsonl` (one line per sample).
-- **Retention:** up to a size limit set in Settings; old sessions are deleted first.
-- **Export:** JSON, plus a self-contained HTML report.
+- **Sessions** are one JSON file each, `<id>.json` in the app's data folder: the run's result with every
+  sample taken during it, the model's facts, and the prediction and calibration made when it was
+  recorded. At most 32 MB; a typical run is 50–80 KB.
+- **Retention:** sessions are kept until the user deletes them. Nothing is deleted automatically.
+- **Export:** a self-contained HTML report of a run. It carries its own content policy, so no script
+  can run in it when it is opened from disk.
 
 ## 8. Risks
 

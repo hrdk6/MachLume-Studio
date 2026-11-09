@@ -378,6 +378,10 @@ impl IgclProvider {
 }
 
 impl Provider for IgclProvider {
+    fn name(&self) -> &'static str {
+        "The Intel GPU sensors (Intel GPU Control Library)"
+    }
+
     fn metrics(&self) -> &[MetricInfo] {
         &self.metrics
     }

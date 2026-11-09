@@ -2,16 +2,17 @@ import { defineConfig } from "vitest/config";
 import preact from "@preact/preset-vite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import pkg from "./package.json" with { type: "json" };
+
+/** The desktop app's configuration: the installer's version and the window's policy come from here. */
+const tauriConf = JSON.parse(readFileSync(join(process.cwd(), "src-tauri", "tauri.conf.json"), "utf8")) as { version: string; app: { security: { csp: string } } };
 
 /**
  * The window's content-security policy, reused by `vite preview` so a policy problem shows up in the
  * end-to-end tests and not only inside the app.
  */
 function windowHeaders(): Record<string, string> {
-  const cfg = JSON.parse(readFileSync(join(process.cwd(), "src-tauri", "tauri.conf.json"), "utf8")) as { app: { security: { csp: string } } };
   return {
-    "Content-Security-Policy": cfg.app.security.csp,
+    "Content-Security-Policy": tauriConf.app.security.csp,
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "require-corp",
   };
@@ -27,7 +28,8 @@ export default defineConfig({
     headers: windowHeaders(),
   },
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    // The version the installer and Windows show, so a report names the build a customer runs.
+    __APP_VERSION__: JSON.stringify(tauriConf.version),
   },
   build: {
     target: "es2022",

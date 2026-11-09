@@ -39,11 +39,16 @@ function useSetup(): { steps: Step[]; next: Step | undefined; sessions: SavedSes
     {
       done: Boolean(ollama?.running && ollama.models.length),
       title: "Ollama with a model",
+      // Ollama's own problem when it has one (a model list it could not give, an OLLAMA_HOST the app
+      // cannot use); otherwise the next step.
       detail: ollama?.running
-        ? ollama.models.length
-          ? `Ollama ${ollama.version ?? ""} is running with ${ollama.models.length} model${ollama.models.length === 1 ? "" : "s"}.`
-          : "Ollama is running but has no models yet: in a terminal, ollama pull llama3.2:3b."
-        : "Install Ollama from ollama.com and start it: the profiler runs your models through it.",
+        ? (ollama.error ??
+          (ollama.models.length
+            ? `Ollama ${ollama.version ?? ""} is running with ${ollama.models.length} model${ollama.models.length === 1 ? "" : "s"}.`
+            : "Ollama is running but has no models yet: in a terminal, ollama pull llama3.2:3b."))
+        : ollama?.error?.startsWith("OLLAMA_HOST")
+          ? ollama.error
+          : "Install Ollama from ollama.com and start it: the profiler runs your models through it.",
     },
     {
       done: Boolean(profile),

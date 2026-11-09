@@ -38,6 +38,10 @@ windows = { version = "=0.62.2", features = [
   "Win32_Devices_Properties",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Time",
+  # Links open in the default browser (ShellExecuteW); a start-up failure is shown in a message box.
+  "Win32_System_Com",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
 ] }
 
 [profile.release]

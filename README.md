@@ -140,9 +140,13 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
   also loads OpenVINO, from your own install.
 - It talks to Ollama on this PC only, over loopback: `127.0.0.1:11434`, or the port `OLLAMA_HOST` sets.
   It downloads a model from Hugging Face only when you ask the Verify screen to run one.
-- Nothing is uploaded: there are no accounts, analytics or trackers.
+- Nothing is uploaded: there are no accounts, analytics or trackers. A link to a web page opens in your
+  browser, and only when you click it.
 - Recorded sessions stay in its data folder. Exported reports go to `Downloads\MachLume Studio`, never
   over an existing file.
+- If something inside the app fails, it notes what and where in
+  `%LOCALAPPDATA%\app.machlumestudio.desktop\logs\crash.log`, on this PC only. Attach that file if you
+  report a problem; the About screen shows the version to quote.
 - On first start it copies runs saved by Roofline Lab (`%APPDATA%\app.rooflinelab.desktop\sessions`)
   into its own folder. It leaves the originals in place.
 - The UI can call only the 18 commands its capability file allows.
@@ -393,7 +397,8 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
   the official config.
 
 **Release.**
-- Raise the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, then run `npx tauri build`.
+- Raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` (a unit
+  test fails if they differ), then run `npx tauri build`.
   The installer is in `src-tauri/target/release/bundle/nsis/`.
 - Tag the commit `desktop-vX.Y.Z` and publish the installer as a GitHub pre-release with its SHA-256 in the
   notes.

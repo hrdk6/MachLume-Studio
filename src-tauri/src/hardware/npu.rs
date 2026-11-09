@@ -111,7 +111,7 @@ pub fn parse_hwid(id: &str) -> Option<HwId> {
         _ => {
             // "ACPI\QCOM0D0A": four-letter vendor, four hex digits of device.
             let core = u.strip_prefix("ACPI\\")?.get(..8)?;
-            (core[..4].to_string(), core[4..].to_string())
+            (core.get(..4)?.to_string(), core.get(4..)?.to_string())
         }
     };
     let vendor = if hex4(&ven) { u32::from_str_radix(&ven, 16).ok()? } else { pack(&ven) };

@@ -275,3 +275,72 @@ without disturbing it?* Yes, on the development PC:
       section, the command palette, the chart cursor, and a 390 px window with no horizontal scroll.
   - **Not done.** The app's own CPU cost was not measured again; nothing new animates, and the
     changes are static paint. The README's screenshots still show the square look.
+- 2026-11-09 (later): customer-readiness review with the ECC plugin, at the owner's request, before the
+  app goes to many customers. ECC's production audit and four of its review agents (the Rust core,
+  security, the TypeScript interface, silent failures) gave about 55 findings, each checked against the
+  code and docs/DECISIONS.md before acting (DECISIONS.md, Customer release hardening).
+  - **Fixed, native core.**
+    - Commands that read or write files, or wait for Ollama, ran on the window's thread: a hung Ollama
+      could freeze the window for up to 15 s per check. They run on worker threads.
+    - Two profiled runs, or a run and a benchmark, could overlap and spoil each other (a cold start
+      unloads the other run's model). One measurement slot now, and Stop also stops a profiled run:
+      within a tenth of a second, even while Ollama loads the model and answers nothing.
+    - Ollama's refusals read "http status: 404": ureq turned the status into an error and dropped
+      Ollama's reason. The app now shows Ollama's own words ("Ollama: model 'x' not found"). A stream
+      that ended early was returned as a run of zeros, and is now an error. A run while collection is
+      paused, which would record no hardware, is refused with the reason.
+    - Release builds left no trace of a failure. A panic is recorded in `logs\crash.log` in the local
+      data folder (1 MB at most), a failed start shows a message box, a telemetry source that panics is
+      dropped and named while the others go on, and a lock held by a failed thread no longer fails
+      every later command.
+    - Smaller: no redirects (loopback only); 1 MiB at most per line of Ollama's stream; only the last
+      8 MiB of server.log read; atomic session writes with names that cannot collide; reports created
+      with no check-then-write gap; oversized session files not read; absurd tensor shapes listed as
+      unknown rather than wrapped; a failed OpenVINO search no longer kept until restart, so Check again
+      finds an OpenVINO installed later; two slices that could panic on odd input; a reloaded page no
+      longer leaves its telemetry stream running.
+    - OpenVINO loads only from folders no other account can change; the window opens only once the
+      app's state is in place (it could open before).
+  - **Fixed, interface.**
+    - A plain web link replaced the app with no way back, and `target="_blank"` links, "Report the
+      problem" among them, did nothing. Web links open in the default browser.
+    - One unreadable or old-shaped saved run emptied every saved-run view; each is now read on its own.
+    - Stored state of the wrong shape stopped the app at every start, outside any error boundary. It is
+      checked field by field (a damaged copy is kept), and the top bar's readings have their own boundary.
+    - The stale-readings warning could never appear once samples stopped; a check each second shows it.
+      The pause button forgot the collector's state when its screen was left; it reads it from the collector.
+    - Profiler: saving, opening and deleting failed silently or under "The run failed", and a finished
+      run was lost if its analysis threw. Each now says what failed, a run keeps its data, and a Stop
+      button shows while recording. Your models and the Overview showed "no models" when Ollama could not
+      list them, and "Install Ollama" when OLLAMA_HOST was the problem; they show Ollama's reason.
+    - The app showed no version, and package.json said 1.0.0 against the installer's 0.3.0. About shows
+      the installer's version, error reports carry it, and a unit test keeps the three numbers in step.
+      Exported reports carry their own content policy. Long code text wraps in a narrow window.
+  - **Repository.** CI's actions moved to their Node 24 majors (v7), cargo runs `--locked`, and clippy
+    covers the tests. Python bytecode is no longer tracked. DESKTOP_ARCHITECTURE.md §7 described a
+    retention limit, a JSON export and a session layout that do not exist; corrected.
+  - **Kept, against the reviews.**
+    - The PDH "buffer race": both calls format the same collection, which only the sampler makes.
+    - Aborting a measurement when its screen is left: it would throw away 25 s of work for a glance at
+      another screen. The measurement slot answers a second start instead.
+    - `freezePrototype` and a process-wide DLL search policy: they risk breaking WebLLM, wllama or
+      OpenVINO's own loading, against no gadget that exists.
+    - Pinning actions by commit: they are GitHub's own; moved to the current majors instead.
+    - A failed unload labelled as a cold start: calibration already classes cold starts by load time.
+  - **Not done.**
+    - Code signing (a certificate).
+    - An update channel: customers install new versions by hand. An updater needs a signing key, a
+      release feed, and a decision to let the app reach the internet on its own.
+    - Model files from Hugging Face come from `main`, not pinned revisions with checked hashes.
+    - Discovery still runs before the window opens, so a driver that hangs there shows nothing.
+    - A benchmark thread that panicked would leave the pool waiting; none does.
+  - **Checked.**
+    - Rust: 72 tests (16 new) and clippy with warnings denied, the tests included.
+    - 228 unit tests (5 new), typecheck, lint, and 40 end-to-end tests in Chromium (20 skipped by design).
+    - The release build on this PC, driven over CDP against Ollama 0.40.15:
+      - the window and the version;
+      - both kinds of link: the Intel specification opened in Chrome, and the window stayed on the app;
+      - pause across screens, Ollama's error text, and the refusal while paused;
+      - one measurement at a time, and Stop 23 ms after it was pressed during a cold load of Llama 3 8B;
+      - a full run (10.8 tok/s, 8 samples) and the Profiler's Stop button;
+      - every screen with no console errors, and no crash record.

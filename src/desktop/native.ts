@@ -111,6 +111,10 @@ export interface Catalog {
   metrics: MetricInfo[];
   unavailable: UnavailableMetric[];
   intervalMs: number;
+  /** Collection is paused (from the Live monitor). Absent from catalogues saved by 0.3.0 and earlier. */
+  paused?: boolean;
+  /** Sources that stopped after an internal error; their metrics read as missing from then on. Absent from catalogues saved by 0.3.0 and earlier. */
+  errors?: string[];
 }
 
 export interface Sample {

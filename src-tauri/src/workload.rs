@@ -7,10 +7,14 @@ use crate::telemetry::{self, Sample, Shared};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::net::IpAddr;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::Duration;
+
+type Response = ureq::http::Response<ureq::Body>;
 
 /// Ollama's address on this PC, from OLLAMA_HOST read the way Ollama reads it (envconfig.Host:
 /// default 127.0.0.1:11434; port 80 when the value starts with "http://" and names no port; an empty
@@ -65,11 +69,41 @@ fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .timeout_connect(Some(Duration::from_secs(2)))
-        // Loopback only: never route through a system proxy.
+        // Loopback only: never route through a system proxy, and never follow a redirect, which
+        // could send the request to another machine.
         .proxy(None)
+        .max_redirects(0)
+        // Ollama explains a refusal in the body; `checked` reads it instead of failing on the status.
+        .http_status_as_error(false)
         .user_agent("machlume-studio-desktop")
         .build()
         .into()
+}
+
+/// Ollama's answer, or why it refused. Ollama explains an error in the body (`{"error": "..."}`, for
+/// example that a model needs more memory than is free), which the bare status would lose.
+fn checked(mut resp: Response) -> Result<Response, String> {
+    let status = resp.status();
+    if status.is_success() {
+        return Ok(resp);
+    }
+    let body = resp.body_mut().with_config().limit(64 * 1024).read_to_string().unwrap_or_default();
+    Err(ollama_error(status.as_u16(), &body))
+}
+
+/// "Ollama: <its message>" from an error response, or the status when the body gives no reason.
+pub fn ollama_error(status: u16, body: &str) -> String {
+    if (300..400).contains(&status) {
+        return format!("Ollama's address answered with a redirect (HTTP {status}). MachLume Studio talks to Ollama on this PC only and follows no redirects.");
+    }
+    let said = serde_json::from_str::<Value>(body).ok().and_then(|v| v["error"].as_str().map(str::to_string)).or_else(|| {
+        let t = body.trim();
+        (!t.is_empty() && t.len() <= 300 && !t.starts_with('<')).then(|| t.to_string())
+    });
+    match said {
+        Some(m) => format!("Ollama: {m}"),
+        None => format!("Ollama answered HTTP {status}."),
+    }
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -102,7 +136,8 @@ pub struct OllamaStatus {
 }
 
 fn get_json(path: &str) -> Result<Value, String> {
-    agent(Duration::from_secs(5)).get(&format!("{}{path}", base()?)).call().map_err(|e| e.to_string())?.body_mut().read_json::<Value>().map_err(|e| e.to_string())
+    let resp = agent(Duration::from_secs(5)).get(&format!("{}{path}", base()?)).call().map_err(|e| e.to_string())?;
+    checked(resp)?.body_mut().read_json::<Value>().map_err(|e| e.to_string())
 }
 
 pub fn loaded() -> Vec<LoadedModel> {
@@ -134,9 +169,14 @@ pub fn status() -> OllamaStatus {
             };
         }
     };
-    let models = get_json("/api/tags")
-        .ok()
-        .and_then(|v| v["models"].as_array().cloned())
+    // Running but unable to list its models is not the same as having none: say so.
+    let (tags, error) = match get_json("/api/tags") {
+        Ok(v) => (v, None),
+        Err(e) => (Value::Null, Some(format!("Ollama is running but did not list its models ({e}). Check that Ollama is up to date, then check again."))),
+    };
+    let models = tags["models"]
+        .as_array()
+        .map(|a| a.as_slice())
         .unwrap_or_default()
         .iter()
         .map(|m| OllamaModel {
@@ -147,7 +187,7 @@ pub fn status() -> OllamaStatus {
             quantization: m["details"]["quantization_level"].as_str().unwrap_or_default().into(),
         })
         .collect();
-    OllamaStatus { running: true, version, models, loaded: loaded(), error: None }
+    OllamaStatus { running: true, version, models, loaded: loaded(), error }
 }
 
 /* ------------------------------------------------------------------ model facts */
@@ -274,11 +314,20 @@ pub fn facts_from_show(name: &str, show: &Value) -> Result<ModelFacts, String> {
         let tname = t["name"].as_str().unwrap_or_default();
         let ttype = t["type"].as_str().unwrap_or_default().to_string();
         let shape: Vec<u64> = t["shape"].as_array().map(|s| s.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
-        let elems: u64 = shape.iter().product();
+        // The shape comes from the model file's header, which can say anything: one whose size would
+        // not fit is listed as unknown rather than wrapped into a wrong number of bytes.
+        let Some(elems) = shape.iter().try_fold(1u64, |a, &d| a.checked_mul(d)).filter(|&e| e < 1 << 48) else {
+            if f.unknown_types.len() < 100 {
+                f.unknown_types.push(format!("{tname} (shape {shape:?})"));
+            }
+            continue;
+        };
         // GGUF shapes list the input width first: [d, outputs].
         let outputs = shape.get(1).copied().unwrap_or(0);
         let Some((blk, bytes)) = ggml_type(&ttype) else {
-            f.unknown_types.push(format!("{tname} ({ttype})"));
+            if f.unknown_types.len() < 100 {
+                f.unknown_types.push(format!("{tname} ({ttype})"));
+            }
             continue;
         };
         let b = elems / blk * bytes;
@@ -329,15 +378,8 @@ pub fn facts_from_show(name: &str, show: &Value) -> Result<ModelFacts, String> {
 }
 
 pub fn model_facts(name: &str) -> Result<ModelFacts, String> {
-    let show = agent(Duration::from_secs(20))
-        .post(&format!("{}/api/show", base()?))
-        .send_json(json!({ "model": name, "verbose": true }))
-        .map_err(|e| e.to_string())?
-        .body_mut()
-        .with_config()
-        .limit(64 * 1024 * 1024)
-        .read_json::<Value>()
-        .map_err(|e| e.to_string())?;
+    let resp = agent(Duration::from_secs(20)).post(&format!("{}/api/show", base()?)).send_json(json!({ "model": name, "verbose": true })).map_err(|e| e.to_string())?;
+    let show = checked(resp)?.body_mut().with_config().limit(64 * 1024 * 1024).read_json::<Value>().map_err(|e| e.to_string())?;
     facts_from_show(name, &show)
 }
 
@@ -437,11 +479,16 @@ pub fn parse_engine_config(text: &str, since: usize) -> Option<EngineConfig> {
 }
 
 pub fn engine_config(since: u64) -> Option<EngineConfig> {
-    let bytes = std::fs::read(ollama_log_path()?).ok()?;
-    // The current server.log covers this Ollama session only; keep at most its last 8 MiB.
-    let skip = bytes.len().saturating_sub(8 << 20);
-    let text = String::from_utf8_lossy(&bytes[skip..]);
-    parse_engine_config(&text, (since as usize).saturating_sub(skip))
+    // The current server.log covers this Ollama session only; read at most its last 8 MiB, so a
+    // log that has grown large costs no more than that.
+    const TAIL: u64 = 8 << 20;
+    let mut f = std::fs::File::open(ollama_log_path()?).ok()?;
+    let skip = f.metadata().ok()?.len().saturating_sub(TAIL);
+    f.seek(SeekFrom::Start(skip)).ok()?;
+    let mut bytes = Vec::new();
+    f.take(TAIL).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    parse_engine_config(&text, since.saturating_sub(skip) as usize)
 }
 
 /* ------------------------------------------------------------------ profiling */
@@ -620,19 +667,94 @@ fn npu_activity(name: &str, luid: &str, before: &NpuSnapshot, after: &NpuSnapsho
     NpuActivity { name: name.into(), luid: luid.into(), busy_ms, ollama_busy_ms, ollama_processes, window_ms }
 }
 
-/// `npus` are the (name, LUID) of the NPUs whose activity the run records.
-pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], emit: impl Fn(ProfileEvent)) -> Result<ProfileResult, String> {
+/// Longest line accepted from Ollama's stream. One token's line is a few hundred bytes; 1 MiB is far
+/// beyond a real one, and still bounded.
+const MAX_LINE: u64 = 1 << 20;
+
+const STOPPED: &str = "Stopped. The run was not recorded.";
+
+/// The non-empty lines of a streamed response, requested and read on their own thread so that the
+/// caller can stop waiting at any time: Ollama answers nothing, not even its headers, until it has
+/// loaded the model and evaluated the prompt. The thread ends, dropping the connection, at the end
+/// of the stream, at an error, or at the first line after the caller has stopped listening; Ollama
+/// stops generating when the connection closes.
+fn stream_lines(request: impl FnOnce() -> Result<Response, String> + Send + 'static) -> Result<mpsc::Receiver<Result<String, String>>, String> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("machlume-ollama-stream".into())
+        .spawn(move || {
+            let resp = match request() {
+                Ok(resp) => resp,
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    return;
+                }
+            };
+            let mut reader = BufReader::new(resp.into_body().into_reader());
+            loop {
+                match read_line(&mut reader, MAX_LINE) {
+                    Ok(None) => break,
+                    Ok(Some(line)) if line.trim().is_empty() => {}
+                    Ok(Some(line)) => {
+                        if tx.send(Ok(line)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(e));
+                        break;
+                    }
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(rx)
+}
+
+/// One line of `r` without its line ending, at most `max` bytes; `None` at the end of the stream.
+/// A line that never ends would otherwise be buffered without bound.
+fn read_line(r: &mut impl BufRead, max: u64) -> Result<Option<String>, String> {
+    let mut buf = Vec::new();
+    r.by_ref().take(max + 1).read_until(b'\n', &mut buf).map_err(|e| e.to_string())?;
+    if buf.is_empty() {
+        return Ok(None);
+    }
+    if buf.last() == Some(&b'\n') {
+        buf.pop();
+        if buf.last() == Some(&b'\r') {
+            buf.pop();
+        }
+    } else if buf.len() as u64 > max {
+        return Err(format!("Ollama sent a line of more than {max} bytes, which is not one of its answers."));
+    }
+    String::from_utf8(buf).map(Some).map_err(|e| e.to_string())
+}
+
+/// `npus` are the (name, LUID) of the NPUs whose activity the run records. Setting `cancel` stops
+/// the run, also while Ollama is still loading the model.
+pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], cancel: &AtomicBool, emit: impl Fn(ProfileEvent)) -> Result<ProfileResult, String> {
     let url = base()?;
-    let version = get_json("/api/version").ok().and_then(|v| v["version"].as_str().map(str::to_string));
+    let version = match get_json("/api/version") {
+        Ok(v) => v["version"].as_str().map(str::to_string),
+        Err(e) => return Err(format!("Ollama is not reachable at {url} ({e}). Start Ollama and try again.")),
+    };
     if version.is_none() {
-        return Err(format!("Ollama is not reachable at {url}. Start Ollama and try again."));
+        return Err(format!("Ollama at {url} did not say its version. Start Ollama and try again."));
+    }
+    if crate::lock(state).paused {
+        return Err("Collection is paused on the Live monitor, so this run would have no hardware readings. Resume collection there, then profile again.".into());
     }
     if req.unload_before.unwrap_or(false) {
         unload(&req.model);
         // Give the runner time to release memory, so the baseline shows the unloaded state.
-        std::thread::sleep(Duration::from_millis(1500));
+        for _ in 0..15 {
+            if cancel.load(Ordering::SeqCst) {
+                return Err(STOPPED.into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
-    let now = || state.lock().unwrap().now_ms();
+    let now = || crate::lock(state).now_ms();
     let log_before = log_len();
     let baseline = req.baseline_s.unwrap_or(5.0).clamp(0.0, 60.0);
     let npu_before: Vec<NpuSnapshot> = npus.iter().map(|(_, l)| npu_snapshot(l)).collect();
@@ -652,17 +774,19 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], e
     let prompt_tag = format!("Run {:x}. ", telemetry::wall_ms() as u64);
     let prompt = format!("{prompt_tag}{}", req.prompt);
     let body = json!({ "model": req.model, "prompt": prompt, "stream": true, "options": options });
-    let resp = agent(Duration::from_secs(1800)).post(&format!("{url}/api/generate")).send_json(body).map_err(|e| e.to_string())?;
-    let reader = BufReader::new(resp.into_body().into_reader());
+    let (generate, endpoint) = (agent(Duration::from_secs(1800)), format!("{url}/api/generate"));
+    let lines = stream_lines(move || checked(generate.post(&endpoint).send_json(body).map_err(|e| e.to_string())?))?;
     let mut first: Option<f64> = None;
     let mut tokens = 0u32;
     let mut chars = 0usize;
     let mut last = Value::Null;
-    for line in reader.lines() {
-        let line = line.map_err(|e| e.to_string())?;
-        if line.trim().is_empty() {
-            continue;
-        }
+    loop {
+        let line = match lines.recv_timeout(Duration::from_millis(100)) {
+            Ok(line) => line?,
+            Err(mpsc::RecvTimeoutError::Timeout) if cancel.load(Ordering::SeqCst) => return Err(STOPPED.into()),
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
         let v: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
         if let Some(err) = v["error"].as_str() {
             return Err(format!("Ollama: {err}"));
@@ -683,6 +807,14 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], e
             last = v;
             break;
         }
+        if cancel.load(Ordering::SeqCst) {
+            return Err(STOPPED.into());
+        }
+    }
+    // A stream that ends without its final record (Ollama stopped or crashed) carries no timings,
+    // and a run of zeros must not be saved as a measurement.
+    if last.is_null() {
+        return Err("Ollama stopped before the run finished, so it reported no timings. Check that Ollama is still running, then try again.".into());
     }
     let t_done = now();
     emit(ProfileEvent::Done { t_ms: t_done });
@@ -712,12 +844,10 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], e
     // Let the collector take the tail samples, then slice the history.
     std::thread::sleep(Duration::from_millis(2100));
     let (catalog, samples) = {
-        let c = state.lock().unwrap();
+        let c = crate::lock(state);
         let from = t_request - baseline * 1e3;
         let to = t_done + 2000.0;
-        let mut cat = c.catalog.clone();
-        cat.interval_ms = c.interval.as_millis() as u64;
-        (cat, c.history.iter().filter(|s| s.t_ms >= from && s.t_ms <= to).cloned().collect::<Vec<_>>())
+        (c.catalog_now(), c.history.iter().filter(|s| s.t_ms >= from && s.t_ms <= to).cloned().collect::<Vec<_>>())
     };
     Ok(ProfileResult {
         model: req.model,
@@ -740,6 +870,48 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], e
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ollama_says_why_it_refused() {
+        // Ollama 0.40's answer when a model does not fit, and the forms an error can take.
+        assert_eq!(
+            ollama_error(500, r#"{"error":"model requires more system memory (9.6 GiB) than is available (6.2 GiB)"}"#),
+            "Ollama: model requires more system memory (9.6 GiB) than is available (6.2 GiB)"
+        );
+        assert_eq!(ollama_error(404, r#"{"error":"model \"x\" not found, try pulling it first"}"#), r#"Ollama: model "x" not found, try pulling it first"#);
+        assert_eq!(ollama_error(503, "server busy"), "Ollama: server busy");
+        assert_eq!(ollama_error(502, ""), "Ollama answered HTTP 502.");
+        assert_eq!(ollama_error(500, "<html><body>proxy error</body></html>"), "Ollama answered HTTP 500.");
+        assert!(ollama_error(302, "").contains("follows no redirects"));
+    }
+
+    #[test]
+    fn stream_lines_are_bounded() {
+        let mut r = BufReader::new(&b"{\"a\":1}\r\n\n{\"b\":2}\nlast"[..]);
+        assert_eq!(read_line(&mut r, 64).unwrap().as_deref(), Some("{\"a\":1}"));
+        assert_eq!(read_line(&mut r, 64).unwrap().as_deref(), Some(""));
+        assert_eq!(read_line(&mut r, 64).unwrap().as_deref(), Some("{\"b\":2}"));
+        assert_eq!(read_line(&mut r, 64).unwrap().as_deref(), Some("last"));
+        assert_eq!(read_line(&mut r, 64).unwrap(), None);
+        // Exactly the limit is a line; one byte more without an end is refused.
+        assert_eq!(read_line(&mut BufReader::new(&b"12345678\n"[..]), 8).unwrap().as_deref(), Some("12345678"));
+        assert!(read_line(&mut BufReader::new(&b"123456789"[..]), 8).unwrap_err().contains("more than 8 bytes"));
+    }
+
+    #[test]
+    fn absurd_tensor_shapes_are_unknown_not_wrapped() {
+        let show = json!({
+            "model_info": { "general.architecture": "llama", "llama.embedding_length": 8, "llama.block_count": 1, "llama.attention.head_count": 1 },
+            "tensors": [
+                { "name": "blk.0.attn_q.weight", "type": "F16", "shape": [8, 8] },
+                { "name": "blk.0.ffn_up.weight", "type": "F16", "shape": [u64::MAX, 4] },
+            ],
+        });
+        let f = facts_from_show("m", &show).unwrap();
+        assert_eq!(f.tensor_bytes, 128);
+        assert_eq!(f.unknown_types.len(), 1);
+        assert!(f.unknown_types[0].starts_with("blk.0.ffn_up.weight (shape"), "{:?}", f.unknown_types);
+    }
 
     #[test]
     fn npu_time_is_attributed_per_process() {

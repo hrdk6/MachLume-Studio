@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -33,7 +33,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Playwright tests of the screens (Chromium, wide and narrow window)
         run: npm run e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -46,8 +46,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -57,6 +57,6 @@ jobs:
       - name: Rust toolchain
         run: rustup default stable
       - name: Rust unit tests (on the runner's real counters)
-        run: cargo test --lib --manifest-path src-tauri/Cargo.toml
-      - name: Rust lints
-        run: cargo clippy --lib --manifest-path src-tauri/Cargo.toml -- -D warnings
+        run: cargo test --locked --lib --manifest-path src-tauri/Cargo.toml
+      - name: Rust lints (the core and its tests)
+        run: cargo clippy --locked --lib --tests --manifest-path src-tauri/Cargo.toml -- -D warnings

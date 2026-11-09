@@ -133,6 +133,10 @@ pub fn emulated_on_arm64() -> bool {
 
 pub fn summarize(xs: &[f64]) -> Stat {
     let n = xs.len();
+    if n == 0 {
+        // Nothing was timed (the run was stopped first): nothing to summarise, and nothing to index.
+        return Stat { median: 0.0, min: 0.0, max: 0.0, mean: 0.0, cv: 0.0, n: 0 };
+    }
     let mean = xs.iter().sum::<f64>() / n as f64;
     let var = if n > 1 { xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1) as f64 } else { 0.0 };
     let mut s = xs.to_vec();

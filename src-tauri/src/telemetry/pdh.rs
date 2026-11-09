@@ -387,6 +387,10 @@ fn gpu_memory_key(instance: &str) -> Option<String> {
 }
 
 impl Provider for PdhProvider {
+    fn name(&self) -> &'static str {
+        "Windows performance counters"
+    }
+
     fn metrics(&self) -> &[MetricInfo] {
         &self.metrics
     }

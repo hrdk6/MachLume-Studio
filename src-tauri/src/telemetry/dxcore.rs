@@ -321,6 +321,10 @@ impl DxcoreNpuProvider {
 }
 
 impl Provider for DxcoreNpuProvider {
+    fn name(&self) -> &'static str {
+        "The NPU counters (DXCore)"
+    }
+
     fn metrics(&self) -> &[MetricInfo] {
         &self.metrics
     }

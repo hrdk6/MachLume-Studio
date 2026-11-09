@@ -38,14 +38,47 @@ function initial(): AppState {
   return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, inFlightRun: null, threadSweep: null, npuBench: null };
 }
 
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const inRange = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
+
+/**
+ * Stored state, checked field by field. A value of the wrong type (written by another version, or
+ * damaged) falls back to its default, instead of stopping the app at every start.
+ */
+export function sanitize(parsed: unknown): AppState {
+  const base = initial();
+  if (!isObject(parsed) || parsed.v !== 1) return base;
+  const s = isObject(parsed.settings) ? parsed.settings : {};
+  const profiles = Array.isArray(parsed.profiles) ? parsed.profiles.filter((p) => isObject(p) && typeof p.id === "string" && isObject(p.ceilings)) : [];
+  return {
+    v: 1,
+    profiles: profiles as unknown as DeviceProfile[],
+    activeProfileId: typeof parsed.activeProfileId === "string" ? parsed.activeProfileId : null,
+    runs: (Array.isArray(parsed.runs) ? parsed.runs.filter(isObject) : []) as unknown as VerifiedRun[],
+    settings: {
+      theme: s.theme === "light" || s.theme === "dark" || s.theme === "system" ? s.theme : defaultSettings.theme,
+      ramGB: inRange(s.ramGB, 0.1, 4096) ? s.ramGB : null,
+      benchReps: inRange(s.benchReps, 3, 21) ? Math.round(s.benchReps) : defaultSettings.benchReps,
+      benchBudgetS: inRange(s.benchBudgetS, 15, 180) ? Math.round(s.benchBudgetS) : defaultSettings.benchBudgetS,
+    },
+    inFlightRun: isObject(parsed.inFlightRun) ? (parsed.inFlightRun as AppState["inFlightRun"]) : null,
+    threadSweep: isObject(parsed.threadSweep) && Array.isArray(parsed.threadSweep.points) ? (parsed.threadSweep as unknown as ThreadSweep) : null,
+    npuBench: isObject(parsed.npuBench) && Array.isArray(parsed.npuBench.results) ? (parsed.npuBench as unknown as NpuBenchOutput) : null,
+  };
+}
+
 function load(): AppState {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return initial();
-    const parsed = JSON.parse(raw) as AppState;
-    if (parsed.v !== 1) return initial();
-    return { ...initial(), ...parsed, settings: { ...defaultSettings, ...parsed.settings } };
+    raw = localStorage.getItem(KEY);
+    return raw ? sanitize(JSON.parse(raw)) : initial();
   } catch {
+    // Too damaged to read: keep a copy for a bug report rather than losing it, and start afresh.
+    try {
+      if (raw) localStorage.setItem(`${KEY}:corrupt`, raw);
+    } catch {
+      // Storage refuses writes: nothing more to keep.
+    }
     return initial();
   }
 }

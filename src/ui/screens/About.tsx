@@ -48,7 +48,9 @@ export function About() {
         <p class="small">
           Everything stays on this PC: recorded sessions in the app's data folder, settings and measurements in the window's local storage, and
           downloaded model weights in its cache and private file storage. The app talks to Ollama on this PC, and downloads a model from Hugging Face
-          only when you ask it to verify one. Nothing is uploaded, and there are no accounts, analytics or trackers.
+          only when you ask it to verify one. Nothing is uploaded, and there are no accounts, analytics or trackers. If something inside the app fails,
+          it notes what and where in <code>%LOCALAPPDATA%\app.machlumestudio.desktop\logs\crash.log</code>, on this PC only, for you to attach to a
+          report if you choose.
         </p>
         <button
           class="btn danger small"
@@ -77,7 +79,7 @@ export function About() {
           <li>Quality effects of quantization: no published figures exist for the engine's 4-bit format.</li>
         </ul>
         <p class="small">
-          Source and issues: <a href={REPO}>{REPO.replace("https://", "")}</a>.
+          MachLume Studio {__APP_VERSION__}. Source and issues: <a href={REPO}>{REPO.replace("https://", "")}</a>.
         </p>
       </section>
       <section class="panel">

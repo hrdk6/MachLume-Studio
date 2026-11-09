@@ -113,25 +113,39 @@ pub fn on_npu_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) 
 }
 
 #[cfg(windows)]
-static OPENVINO: std::sync::OnceLock<Result<openvino::OpenVino, String>> = std::sync::OnceLock::new();
+static OPENVINO: std::sync::OnceLock<openvino::OpenVino> = std::sync::OnceLock::new();
 
-/// The installed OpenVINO, loaded once per run of the app.
+#[cfg(windows)]
+const OPENVINO_HINT: &str = "Install it (for example `pip install openvino`) to run work on the NPU. MachLume Studio looks in the package folders of the Pythons and conda environments in your user folder or under Program Files, and in INTEL_OPENVINO_DIR. For a virtual environment elsewhere, set MACHLUME_OPENVINO to its `Lib\\site-packages\\openvino\\libs` folder and restart the app.";
+
+/// The installed OpenVINO, loaded once per run of the app. A failed search is not kept, so
+/// "Check again" finds an OpenVINO installed after the app started.
 #[cfg(windows)]
 pub fn openvino() -> Result<&'static openvino::OpenVino, String> {
-    OPENVINO
-        .get_or_init(|| {
-            let dirs = openvino::candidates();
-            let mut errors = Vec::new();
-            for d in &dirs {
-                match openvino::OpenVino::load(d) {
-                    Ok(ov) => return Ok(ov),
-                    Err(e) => errors.push(e),
-                }
-            }
-            Err(if dirs.is_empty() { "OpenVINO is not installed.".to_string() } else { errors.join("; ") })
-        })
-        .as_ref()
-        .map_err(Clone::clone)
+    if let Some(ov) = OPENVINO.get() {
+        return Ok(ov);
+    }
+    let found = openvino::candidates();
+    let mut why = Vec::new();
+    for d in &found.dirs {
+        match openvino::OpenVino::load(d) {
+            Ok(ov) => return Ok(OPENVINO.get_or_init(|| ov)),
+            Err(e) => why.push(format!("{e}.")),
+        }
+    }
+    for d in &found.skipped {
+        why.push(format!(
+            "OpenVINO in {} was not loaded: other accounts on this PC can usually write to that folder, so a library placed there could run in your account. To use it anyway, set MACHLUME_OPENVINO to that folder and restart MachLume Studio.",
+            d.display()
+        ));
+    }
+    if why.is_empty() {
+        why.push("OpenVINO is not installed.".into());
+    }
+    if found.skipped.is_empty() {
+        why.push(OPENVINO_HINT.into());
+    }
+    Err(why.join(" "))
 }
 
 /// Everything that can (or cannot) run work on the NPU, tested now, on the NPU thread.
@@ -192,9 +206,7 @@ fn runtimes_here(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
                 id: "openvino".into(),
                 label: "OpenVINO".into(),
                 status: "not-installed".into(),
-                detail: format!(
-                    "{e} Install it (for example `pip install openvino`) to run work on the NPU. MachLume Studio looks in the package folders of the Pythons installed on this PC, in conda environments, and in INTEL_OPENVINO_DIR. For a virtual environment elsewhere, set MACHLUME_OPENVINO to its `Lib\\site-packages\\openvino\\libs` folder and restart the app."
-                ),
+                detail: e,
                 facts: vec![],
             },
         });
@@ -417,6 +429,9 @@ fn bench_here(hw: &HardwareInfo, req: &NpuBenchRequest, cancel: &AtomicBool, emi
             let busy1 = luid.as_deref().and_then(dxcore::busy_us);
             let own1 = luid.as_deref().and_then(|l| dxcore::busy_us_for_process(l, pid));
             let n = lat.len().max(1) as f64;
+            if lat.is_empty() {
+                return Err("Stopped before it was timed.".into());
+            }
             let stat = crate::bench::summarize(&lat);
             r.inferences = lat.len();
             r.gops = Some(w.ops / (stat.median / 1e3) / 1e9);

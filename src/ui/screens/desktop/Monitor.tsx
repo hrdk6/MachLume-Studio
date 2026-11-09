@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { native } from "../../../desktop/native";
 import { isStale, metricIndex, refreshCatalog, seriesOf, useTelemetry } from "../../../desktop/telemetry";
 import { prettyName } from "../../../desktop/vendors";
@@ -29,7 +29,22 @@ export function Monitor() {
   const t = useTelemetry();
   const { catalog, samples } = t;
   const [win, setWin] = useState("60");
-  const [paused, setPaused] = useState(false);
+  const [controlError, setControlError] = useState<string | null>(null);
+  // The collector's own state, so the button is right after leaving this screen and coming back.
+  const paused = catalog?.paused ?? false;
+  useEffect(() => {
+    // Fresh state on opening: pause, interval, and any source that has stopped since start-up.
+    refreshCatalog().catch(() => {});
+  }, []);
+  const control = async (act: () => Promise<unknown>) => {
+    setControlError(null);
+    try {
+      await act();
+      await refreshCatalog();
+    } catch (e) {
+      setControlError(String((e as Error)?.message ?? e));
+    }
+  };
   const end = samples.at(-1)?.tMs ?? 0;
   const windowMs = Number(win) * 1000;
   const series = (ids: string[], labels?: string[]): Series[] => {
@@ -63,21 +78,11 @@ export function Monitor() {
           <Segmented
             label="Sampling interval"
             value={String(interval)}
-            onChange={async (v) => {
-              await native.telemetrySetInterval(Number(v));
-              await refreshCatalog();
-            }}
+            onChange={(v) => void control(() => native.telemetrySetInterval(Number(v)))}
             options={INTERVALS}
           />
         </div>
-        <button
-          class="btn secondary small"
-          type="button"
-          onClick={async () => {
-            await native.telemetryPause(!paused);
-            setPaused(!paused);
-          }}
-        >
+        <button class="btn secondary small" type="button" onClick={() => void control(() => native.telemetryPause(!paused))}>
           {paused ? "Resume collection" : "Pause collection"}
         </button>
         {(paused || isStale(t)) && samples.length > 0 && (
@@ -89,6 +94,16 @@ export function Monitor() {
           <p class="small">{t.error}</p>
         </Notice>
       )}
+      {controlError && (
+        <Notice kind="bad" title="The collector did not take that setting">
+          <p class="small">{controlError}</p>
+        </Notice>
+      )}
+      {catalog?.errors?.map((e) => (
+        <Notice kind="warn" title="A source stopped">
+          <p class="small">{e}</p>
+        </Notice>
+      ))}
 
       <div class="charts-grid">
         <TimeSeries title="CPU utilisation" icon={<Glyph name="cpu" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["cpu.util"])} />

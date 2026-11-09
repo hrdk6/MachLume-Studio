@@ -26,10 +26,13 @@ export function reportHtml(root: HTMLElement, title: string, subtitle: string): 
   for (const el of clone.querySelectorAll("button, select, input, .no-export")) el.remove();
   for (const d of clone.querySelectorAll("details")) d.setAttribute("open", "");
   const theme = document.documentElement.getAttribute("data-theme");
+  // The saved page opens from disk, where the app's own policy does not apply: it carries one that
+  // allows its inline styles and nothing else, so no script could ever run in it.
   return `<!doctype html>
-<html lang="en"${theme ? ` data-theme="${theme}"` : ""}>
+<html lang="en"${theme === "light" || theme === "dark" ? ` data-theme="${theme}"` : ""}>
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>${appCss()}

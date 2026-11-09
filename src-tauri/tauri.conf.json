@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "MachLume Studio",
         "width": 1320,
         "height": 880,

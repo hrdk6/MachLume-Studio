@@ -84,7 +84,12 @@ unsafe impl Sync for OpenVino {}
 ///
 /// The later places come last so that a PC where an earlier one works keeps its OpenVINO. A virtual
 /// environment inside a project folder cannot be found this way; MACHLUME_OPENVINO can name it.
-pub fn candidates() -> Vec<PathBuf> {
+///
+/// Only folders that this user or an administrator alone can change are loaded from (see
+/// `trusted`); the others are returned as `skipped`, so the app can say where OpenVINO was found
+/// and why it was left alone. The folders named by MACHLUME_OPENVINO or INTEL_OPENVINO_DIR are the
+/// user's own choice and always loaded from.
+pub fn candidates() -> Found {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let mut out = Vec::new();
     if let Some(p) = env("MACHLUME_OPENVINO").or_else(|| env("ROOFLINE_OPENVINO")) {
@@ -93,6 +98,7 @@ pub fn candidates() -> Vec<PathBuf> {
     if let Some(p) = env("INTEL_OPENVINO_DIR") {
         out.push(p.join(r"runtime\bin\intel64\Release"));
     }
+    let named = out.len();
     let glob = |base: Option<PathBuf>, pattern: &str, tail: &str, out: &mut Vec<PathBuf>| {
         let Some(base) = base else { return };
         let Ok(rd) = std::fs::read_dir(&base) else { return };
@@ -151,7 +157,47 @@ pub fn candidates() -> Vec<PathBuf> {
     // conda-forge's OpenVINO puts its libraries in the environment's Library\bin.
     out.extend(conda.iter().map(|r| r.join(r"Library\bin")));
     let mut seen = std::collections::HashSet::new();
-    out.into_iter().filter(|d| seen.insert(d.to_string_lossy().trim_end_matches('\\').to_lowercase()) && d.join("openvino_c.dll").is_file()).collect()
+    let mut found = Found::default();
+    for (i, d) in out.into_iter().enumerate() {
+        if !seen.insert(d.to_string_lossy().trim_end_matches('\\').to_lowercase()) || !d.join("openvino_c.dll").is_file() {
+            continue;
+        }
+        if i < named || trusted(&d) {
+            found.dirs.push(d);
+        } else {
+            found.skipped.push(d);
+        }
+    }
+    found
+}
+
+/// Folders holding openvino_c.dll: those the app loads from, most specific first, and those it
+/// found but leaves alone.
+#[derive(Default, Debug)]
+pub struct Found {
+    pub dirs: Vec<PathBuf>,
+    pub skipped: Vec<PathBuf>,
+}
+
+/// Whether only this user or an administrator can change `dir`: it is inside the user's profile, or
+/// inside a system folder that only administrators can write to. Other places (C:\ProgramData, a
+/// folder at the root of a drive such as C:\Python312) can usually be written by every account on
+/// the PC, so a library there could have been put there to run in this user's account. Links and
+/// `..` are resolved first, so a path cannot appear to be inside a trusted folder.
+fn trusted(dir: &Path) -> bool {
+    let canon = |p: &Path| {
+        std::fs::canonicalize(p).ok().map(|c| {
+            let s = c.to_string_lossy().to_lowercase();
+            let s = s.strip_prefix(r"\\?\").unwrap_or(&s);
+            format!("{}\\", s.trim_end_matches('\\'))
+        })
+    };
+    let Some(d) = canon(dir) else { return false };
+    ["USERPROFILE", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot"]
+        .iter()
+        .filter_map(|k| std::env::var_os(k).filter(|v| !v.is_empty()))
+        .filter_map(|root| canon(Path::new(&root)))
+        .any(|root| d.starts_with(&root))
 }
 
 /// Python installs registered with Windows under PEP 514: the InstallPath of every
@@ -472,7 +518,8 @@ mod tests {
     #[test]
     fn candidates_hold_the_library_once_each() {
         // Whatever this PC has installed: every folder returned holds openvino_c.dll, and none twice.
-        let dirs = candidates();
+        let found = candidates();
+        let dirs: Vec<PathBuf> = found.dirs.iter().chain(&found.skipped).cloned().collect();
         assert!(dirs.iter().all(|d| d.join("openvino_c.dll").is_file()), "{dirs:?}");
         let mut keys: Vec<String> = dirs.iter().map(|d| d.to_string_lossy().trim_end_matches('\\').to_lowercase()).collect();
         keys.sort();
@@ -480,6 +527,24 @@ mod tests {
         assert_eq!(keys.len(), dirs.len(), "{dirs:?}");
         // The registry walk runs, and keeps only absolute folders, even where no Python is registered.
         assert!(registered_pythons().iter().all(|p| p.is_absolute()));
+    }
+
+    #[test]
+    fn only_folders_other_accounts_cannot_change_are_trusted() {
+        // The user's own folders and Windows' own are trusted; ProgramData, which every account can
+        // add to, is not; nor is a path that climbs out of the profile, or one that does not exist.
+        assert!(trusted(&std::env::temp_dir()));
+        if let Some(sys) = std::env::var_os("SystemRoot") {
+            assert!(trusted(&Path::new(&sys).join("System32")));
+        }
+        if let Some(pd) = std::env::var_os("ProgramData") {
+            assert!(!trusted(Path::new(&pd)));
+            if let Some(home) = std::env::var_os("USERPROFILE") {
+                let climb = Path::new(&home).join("..").join("..").join(Path::new(&pd).strip_prefix(r"C:\").unwrap_or(Path::new("ProgramData")));
+                assert!(!trusted(&climb), "{climb:?}");
+            }
+        }
+        assert!(!trusted(Path::new(r"C:\no\such\folder")));
     }
 
     #[test]

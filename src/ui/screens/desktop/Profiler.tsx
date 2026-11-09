@@ -21,7 +21,9 @@ import { CalibrationPanel } from "./CalibrationPanel";
 import { CompareSessions } from "./Compare";
 import { saveReport } from "./report";
 import { EngineConfigPanel, PredictionPanel, type PredictionSource, type ShownCalibration } from "./RunPrediction";
-import { loadSavedSessions, nativeProfileOf, sessionsChanged, useOllamaCalibration, useSavedSessions } from "./useCalibration";
+import { isUsableSession, loadSavedSessions, nativeProfileOf, sessionsChanged, useOllamaCalibration, useSavedSessions } from "./useCalibration";
+
+const message = (e: unknown) => String((e as Error)?.message ?? e);
 
 // Longer prompts span several of llama.cpp's 512-token micro-batches; Ollama's default context is 4096.
 const LENGTHS = [
@@ -350,7 +352,10 @@ export function Profiler() {
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState<ProfileEvent[]>([]);
   const [session, setSession] = useState<Session | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** What went wrong, under a title that says what was being done (a run, saving, opening, ...). */
+  const [error, setError] = useState<{ title: string; detail: string } | null>(null);
+  /** Set when Stop was pressed, so the run's end reads as stopped, not failed. */
+  const stopping = useRef(false);
   const [saved, setSaved] = useState<SessionMeta | null>(null);
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   /** The saved session on screen, so its calibrated value is fitted without it. */
@@ -364,12 +369,16 @@ export function Profiler() {
   const comparing = (savedSessions ?? []).filter((s) => picked.includes(s.id));
 
   const refresh = async () => {
-    const s = await native.ollamaStatus();
-    setStatus(s);
-    // A model named in the link (from Your models, the Overview or the palette) first, else the smallest one.
-    const asked = new URLSearchParams(location.hash.split("?")[1] ?? "").get("model");
-    if (!model && s.models.length) setModel(s.models.some((m) => m.name === asked) ? asked! : [...s.models].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.name);
-    setSessions(await native.sessionsList());
+    try {
+      const s = await native.ollamaStatus();
+      setStatus(s);
+      // A model named in the link (from Your models, the Overview or the palette) first, else the smallest one.
+      const asked = new URLSearchParams(location.hash.split("?")[1] ?? "").get("model");
+      if (!model && s.models.length) setModel(s.models.some((m) => m.name === asked) ? asked! : [...s.models].sort((a, b) => a.sizeBytes - b.sizeBytes)[0]!.name);
+      setSessions(await native.sessionsList());
+    } catch (e) {
+      setError({ title: "Ollama or the saved runs could not be read", detail: message(e) });
+    }
   };
   useEffect(() => {
     void refresh();
@@ -409,6 +418,9 @@ export function Profiler() {
     setSaved(null);
     setNewBest(null);
     setEvents([]);
+    stopping.current = false;
+    const label = `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}${threadSel ? `, ${threadSel} threads` : ""}`;
+    const prompt = { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold, numThread: threadSel ? Number(threadSel) : null };
     try {
       const [result, facts] = await Promise.all([
         native.profileOllama(
@@ -417,39 +429,37 @@ export function Profiler() {
         ),
         native.ollamaModel(model).catch(() => null),
       ]);
-      const file = status?.models.find((m) => m.name === model)?.sizeBytes ?? null;
-      const observations = observe(result, facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
-      const predicted = predictionFor(result, facts, nativeProfile);
-      // The calibrated prediction comes from the runs saved before this one, and is saved with it.
-      let calibrated: Session["calibrated"] = null;
-      if (nativeProfile && predicted.prediction) {
-        const cal = calibrate(await loadSavedSessions().catch(() => []), nativeProfile);
-        const c = calibratedPrediction(cal, { prefillS: predicted.prediction.prefill.predicted, decodeS: 1 / predicted.prediction.decode.predicted });
-        calibrated = c ? { ...c, coldStart: coldStartOf(result, cal) } : null;
-      }
-      // A run that generates faster than any saved run of the same model is worth saying so.
-      const previous = bestDecode(await loadSavedSessions().catch(() => []), result.model);
-      if (previous && result.engine.decodeTps > previous.value) {
-        const best = { model: result.model, value: result.engine.decodeTps, previous: previous.value };
-        setNewBest(best);
-        toast({ title: `New best for ${best.model}`, body: `${sig(best.value, 3)} tok/s generation, ${sig((best.value / best.previous - 1) * 100, 2)}% faster than your previous best.`, ms: 7000 });
-      }
       setFrozen(true);
       setOpenedId(null);
-      setSession({
-        label: `${model}, ≈${bucket}-token prompt, ${gen} tokens${cold ? ", cold start" : ""}${threadSel ? `, ${threadSel} threads` : ""}`,
-        result,
-        facts,
-        observations,
-        prompt: { bucket: Number(bucket), genTokens: Number(gen), coldStart: cold, numThread: threadSel ? Number(threadSel) : null },
-        ...predicted,
-        calibrated,
-      });
-      await refresh();
+      try {
+        const file = status?.models.find((m) => m.name === model)?.sizeBytes ?? null;
+        const observations = observe(result, facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
+        const predicted = predictionFor(result, facts, nativeProfile);
+        // The calibrated prediction comes from the runs saved before this one, and is saved with it.
+        let calibrated: Session["calibrated"] = null;
+        if (nativeProfile && predicted.prediction) {
+          const cal = calibrate(await loadSavedSessions().catch(() => []), nativeProfile);
+          const c = calibratedPrediction(cal, { prefillS: predicted.prediction.prefill.predicted, decodeS: 1 / predicted.prediction.decode.predicted });
+          calibrated = c ? { ...c, coldStart: coldStartOf(result, cal) } : null;
+        }
+        // A run that generates faster than any saved run of the same model is worth saying so.
+        const previous = bestDecode(await loadSavedSessions().catch(() => []), result.model);
+        if (previous && result.engine.decodeTps > previous.value) {
+          const best = { model: result.model, value: result.engine.decodeTps, previous: previous.value };
+          setNewBest(best);
+          toast({ title: `New best for ${best.model}`, body: `${sig(best.value, 3)} tok/s generation, ${sig((best.value / best.previous - 1) * 100, 2)}% faster than your previous best.`, ms: 7000 });
+        }
+        setSession({ label, result, facts, observations, prompt, ...predicted, calibrated });
+      } catch (e) {
+        // The run itself finished: keep it, without the analysis that failed, so it can still be saved.
+        setSession({ label, result, facts, observations: [], prompt, prediction: null, predictionError: `Analysing this run failed: ${message(e)}`, calibrated: null });
+      }
     } catch (e) {
-      setError(String((e as Error)?.message ?? e));
+      setError(stopping.current ? { title: "Stopped", detail: "The run was stopped and not recorded." } : { title: "The run failed", detail: message(e) });
     }
     setRunning(false);
+    // Ollama's state may have changed (the model may now be loaded), and the saved list is read again.
+    void refresh();
   };
 
   // While running: the last minute live, with the request marked.
@@ -475,8 +485,14 @@ export function Profiler() {
         </Notice>
       )}
       {status?.running && status.models.length === 0 && (
-        <Notice kind="info" title="No models in Ollama yet">
-          <p class="small">Download one in a terminal, for example <code>ollama pull qwen2.5:0.5b</code>.</p>
+        <Notice kind={status.error ? "warn" : "info"} title={status.error ? "Ollama did not list its models" : "No models in Ollama yet"}>
+          <p class="small">
+            {status.error ?? (
+              <>
+                Download one in a terminal, for example <code>ollama pull qwen2.5:0.5b</code>.
+              </>
+            )}
+          </p>
           <button class="btn secondary small" type="button" onClick={() => void refresh()}>
             Check again
           </button>
@@ -550,6 +566,16 @@ export function Profiler() {
           <p class="small">
             {!started ? "Preparing" : !first ? "Loading the model and evaluating the prompt" : `Generating: ${tokens?.kind === "tokens" ? tokens.count : 1} tokens so far`}
           </p>
+          <button
+            class="btn danger small"
+            type="button"
+            onClick={() => {
+              stopping.current = true;
+              void native.benchCancel();
+            }}
+          >
+            Stop
+          </button>
           <div class="charts-grid">
             <TimeSeries
               title="CPU utilisation"
@@ -575,8 +601,8 @@ export function Profiler() {
       )}
 
       {error && (
-        <Notice kind="bad" title="The run failed">
-          <p class="small">{error}</p>
+        <Notice kind={error.title === "Stopped" ? "info" : "bad"} title={error.title}>
+          <p class="small">{error.detail}</p>
         </Notice>
       )}
 
@@ -598,12 +624,17 @@ export function Profiler() {
           onSave={async () => {
             try {
               setSaved(await native.sessionSave(session));
-              setSessions(await native.sessionsList());
-              sessionsChanged();
-              toast({ title: "Session saved", body: "It now counts in your calibration, comparisons and bests." });
             } catch (e) {
-              setError(`Could not save: ${(e as Error)?.message ?? e}`);
+              setError({ title: "The run could not be saved", detail: message(e) });
+              return;
             }
+            // Saved: a list that fails to refresh now does not make the save look failed.
+            sessionsChanged();
+            toast({ title: "Session saved", body: "It now counts in your calibration, comparisons and bests." });
+            native
+              .sessionsList()
+              .then(setSessions)
+              .catch(() => undefined);
           }}
         />
       )}
@@ -636,16 +667,22 @@ export function Profiler() {
                     class="btn secondary small"
                     type="button"
                     onClick={async () => {
-                      const s = await native.sessionLoad<Session>(m.id);
-                      // Re-run the analysis on the recorded data, so older sessions get the current analysis. A saved
-                      // prediction is kept as it was made; sessions from before predictions get one from the current profile.
-                      const file = status?.models.find((x) => x.name === s.result.model)?.sizeBytes ?? null;
-                      const observations = observe(s.result, s.facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
-                      setFrozen(Boolean(s.prediction));
-                      setOpenedId(m.id);
-                      setSession(s.prediction ? { ...s, observations } : { ...s, observations, ...predictionFor(s.result, s.facts, nativeProfile) });
-                      setSaved(m);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      try {
+                        const s = await native.sessionLoad<Session>(m.id);
+                        if (!isUsableSession(s)) throw new Error("It holds no run that this version of MachLume Studio can read.");
+                        // Re-run the analysis on the recorded data, so older sessions get the current analysis. A saved
+                        // prediction is kept as it was made; sessions from before predictions get one from the current profile.
+                        const file = status?.models.find((x) => x.name === s.result.model)?.sizeBytes ?? null;
+                        const observations = observe(s.result, s.facts, { streamGBs: cpuProfile?.ceilings.bwRead ?? null, fileBytes: file });
+                        setFrozen(Boolean(s.prediction));
+                        setOpenedId(m.id);
+                        setSession(s.prediction ? { ...s, observations } : { ...s, observations, ...predictionFor(s.result, s.facts, nativeProfile) });
+                        setSaved(m);
+                        setError(null);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      } catch (e) {
+                        setError({ title: "The saved run could not be opened", detail: message(e) });
+                      }
                     }}
                   >
                     Open
@@ -657,10 +694,15 @@ export function Profiler() {
                       // Deleting cannot be undone, so the first click asks.
                       if (confirmDelete !== m.id) return setConfirmDelete(m.id);
                       setConfirmDelete(null);
-                      await native.sessionDelete(m.id);
+                      try {
+                        await native.sessionDelete(m.id);
+                      } catch (e) {
+                        setError({ title: "The saved run could not be deleted", detail: message(e) });
+                        return;
+                      }
                       setPicked((p) => p.filter((x) => x !== m.id));
-                      setSessions(await native.sessionsList());
                       sessionsChanged();
+                      setSessions(await native.sessionsList().catch(() => sessions.filter((x) => x.id !== m.id)));
                     }}
                     onBlur={() => setConfirmDelete((c) => (c === m.id ? null : c))}
                   >

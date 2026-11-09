@@ -5,7 +5,10 @@
 
 use serde::Serialize;
 use serde_json::Value;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::time::Duration;
 
 /// Sessions are bounded so a runaway recording cannot fill the disk.
 pub const MAX_SESSION_BYTES: usize = 32 * 1024 * 1024;
@@ -32,19 +35,57 @@ fn file(dir: &Path, id: &str) -> Result<PathBuf, String> {
 }
 
 pub fn save(dir: &Path, mut session: Value) -> Result<SessionMeta, String> {
+    static NEXT: AtomicU16 = AtomicU16::new(0);
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let created = crate::telemetry::wall_ms();
-    let id = format!("s{}-{:04x}", created as u64, (created.fract() * 65535.0) as u16 ^ (std::process::id() as u16));
     let label = session["label"].as_str().unwrap_or("Recorded session").chars().take(120).collect::<String>();
     let model = session["result"]["model"].as_str().unwrap_or_default().chars().take(120).collect::<String>();
-    session["id"] = Value::String(id.clone());
-    session["createdMs"] = Value::from(created);
-    let text = serde_json::to_string(&session).map_err(|e| e.to_string())?;
-    if text.len() > MAX_SESSION_BYTES {
-        return Err(format!("Session too large to store ({} MB).", text.len() / (1024 * 1024)));
+    // The id is the time plus a few bits that differ between saves and between running copies of
+    // the app; a name already taken is never overwritten, the next one is tried.
+    for _ in 0..16 {
+        let created = crate::telemetry::wall_ms();
+        let bits = (created.fract() * 65535.0) as u16 ^ (std::process::id() as u16) ^ NEXT.fetch_add(0x9e37, Ordering::Relaxed);
+        let id = format!("s{}-{bits:04x}", created as u64);
+        let path = file(dir, &id)?;
+        if path.exists() {
+            continue;
+        }
+        session["id"] = Value::String(id.clone());
+        session["createdMs"] = Value::from(created);
+        let text = serde_json::to_string(&session).map_err(|e| e.to_string())?;
+        if text.len() > MAX_SESSION_BYTES {
+            return Err(format!("Session too large to store ({} MB).", text.len() / (1024 * 1024)));
+        }
+        write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())?;
+        return Ok(SessionMeta { id, created_ms: created, label, model, bytes: text.len() as u64 });
     }
-    std::fs::write(file(dir, &id)?, &text).map_err(|e| e.to_string())?;
-    Ok(SessionMeta { id, created_ms: created, label, model, bytes: text.len() as u64 })
+    Err("No free name for the session was found. Try saving again.".into())
+}
+
+/// Writes `bytes` to `path` through a temporary file in the same folder, so a crash or a power cut
+/// mid-write leaves the whole file or none, never a truncated one that would no longer load.
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("json.tmp");
+    let result = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        // A virus scanner may still hold the new file for a moment.
+        let mut tries = 0;
+        loop {
+            match std::fs::rename(&tmp, path) {
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && tries < 5 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                other => return other,
+            }
+        }
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 pub fn list(dir: &Path) -> Vec<SessionMeta> {
@@ -57,6 +98,10 @@ pub fn list(dir: &Path) -> Vec<SessionMeta> {
             continue;
         }
         let bytes = e.metadata().map(|m| m.len()).unwrap_or(0);
+        // Larger than the app ever saves: not one of its sessions, and not worth reading.
+        if bytes > MAX_SESSION_BYTES as u64 {
+            continue;
+        }
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
         out.push(SessionMeta {
@@ -72,8 +117,13 @@ pub fn list(dir: &Path) -> Vec<SessionMeta> {
 }
 
 pub fn load(dir: &Path, id: &str) -> Result<Value, String> {
-    let text = std::fs::read_to_string(file(dir, id)?).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    let path = file(dir, id)?;
+    let len = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    if len > MAX_SESSION_BYTES as u64 {
+        return Err(format!("This session file is {} MB, more than the app ever saves, so it was not opened.", len >> 20));
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| format!("This session file could not be read ({e}). It may have been damaged or edited."))
 }
 
 pub fn delete(dir: &Path, id: &str) -> Result<(), String> {
@@ -129,14 +179,20 @@ pub fn save_report(dir: &Path, name: &str, html: &str) -> Result<PathBuf, String
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let name = report_name(name);
     let stem = name.trim_end_matches(".html").to_string();
-    let mut path = dir.join(&name);
-    let mut n = 2;
-    while path.exists() {
-        path = dir.join(format!("{stem} ({n}).html"));
-        n += 1;
+    // Each name is created only if it does not exist yet, so an existing file is never overwritten,
+    // even one that appears while the report is being saved.
+    for n in 1..10_000 {
+        let path = if n == 1 { dir.join(&name) } else { dir.join(format!("{stem} ({n}).html")) };
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut f) => {
+                f.write_all(html.as_bytes()).map_err(|e| e.to_string())?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
     }
-    std::fs::write(&path, html).map_err(|e| e.to_string())?;
-    Ok(path)
+    Err(format!("The folder already holds too many reports named \"{stem}\"."))
 }
 
 #[cfg(test)]
@@ -182,6 +238,31 @@ mod tests {
         assert!(load(&dir, "../etc").is_err());
         delete(&dir, &meta.id).unwrap();
         assert!(list(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saves_never_collide_and_leave_no_partial_files() {
+        let dir = std::env::temp_dir().join(format!("machlume-sessions-atomic-{}", std::process::id()));
+        let ids: std::collections::HashSet<String> = (0..50).map(|i| save(&dir, json!({ "label": format!("run {i}"), "result": { "model": "m" } })).unwrap().id).collect();
+        assert_eq!(ids.len(), 50, "50 saves in a row get 50 names");
+        assert_eq!(list(&dir).len(), 50);
+        let leftovers = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "tmp")).count();
+        assert_eq!(leftovers, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn damaged_and_oversized_files_are_refused_with_a_reason() {
+        let dir = std::env::temp_dir().join(format!("machlume-sessions-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("s1-0001.json"), "{\"label\": \"cut off").unwrap();
+        let big = std::fs::File::create(dir.join("s2-0002.json")).unwrap();
+        big.set_len(MAX_SESSION_BYTES as u64 + 1).unwrap();
+        drop(big);
+        assert!(list(&dir).is_empty(), "neither is listed");
+        assert!(load(&dir, "s1-0001").unwrap_err().contains("damaged or edited"));
+        assert!(load(&dir, "s2-0002").unwrap_err().contains("more than the app ever saves"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -44,6 +44,11 @@ pub struct Catalog {
     pub metrics: Vec<MetricInfo>,
     pub unavailable: Vec<UnavailableMetric>,
     pub interval_ms: u64,
+    /// Collection is paused (from the Live monitor): no samples are taken until it resumes.
+    pub paused: bool,
+    /// Sources that stopped after an internal error. Their metrics read as missing from then on,
+    /// and the other sources go on.
+    pub errors: Vec<String>,
 }
 
 /// One reading of every metric in the catalogue, in catalogue order. `None` means no valid value this
@@ -64,6 +69,8 @@ pub struct Sample {
 
 /// A source of metrics. Adding a vendor or OS means adding a provider.
 pub trait Provider: Send {
+    /// What the source is, in words a user can follow ("Windows performance counters").
+    fn name(&self) -> &'static str;
     fn metrics(&self) -> &[MetricInfo];
     fn unavailable(&self) -> &[UnavailableMetric];
     /// Collect once and append one value per metric (in `metrics()` order) to `out`.
@@ -97,6 +104,14 @@ pub fn wall_ms() -> f64 {
 impl Collector {
     pub fn now_ms(&self) -> f64 {
         self.started.elapsed().as_secs_f64() * 1e3
+    }
+
+    /// The catalogue with the collector's current interval and state.
+    pub fn catalog_now(&self) -> Catalog {
+        let mut cat = self.catalog.clone();
+        cat.interval_ms = self.interval.as_millis() as u64;
+        cat.paused = self.paused;
+        cat
     }
 }
 
@@ -135,9 +150,10 @@ pub fn start(providers: Vec<Box<dyn Provider>>) -> Shared {
 fn sampler(state: Shared, mut providers: Vec<Box<dyn Provider>>) {
     let mut seq = 0u64;
     let mut next = Instant::now();
+    let mut failed = vec![false; providers.len()];
     loop {
         let (interval, paused, started) = {
-            let c = state.lock().unwrap();
+            let c = crate::lock(&state);
             (c.interval, c.paused, c.started)
         };
         if !paused {
@@ -145,14 +161,16 @@ fn sampler(state: Shared, mut providers: Vec<Box<dyn Provider>>) {
             let t_ms = started.elapsed().as_secs_f64() * 1e3;
             let wall = wall_ms();
             let mut values = Vec::new();
-            for p in providers.iter_mut() {
-                p.sample(&mut values);
+            let mut errors = Vec::new();
+            for (p, failed) in providers.iter_mut().zip(failed.iter_mut()) {
+                errors.extend(sample_provider(p.as_mut(), failed, &mut values));
             }
             let cost = t0.elapsed().as_secs_f64() * 1e6;
             values.push(Some(cost / 1e3));
             let sample = Sample { seq, t_ms, wall_ms: wall, values, collector_us: cost };
             seq += 1;
-            let mut c = state.lock().unwrap();
+            let mut c = crate::lock(&state);
+            c.catalog.errors.extend(errors);
             if c.history.len() == HISTORY_LEN {
                 c.history.pop_front();
             }
@@ -174,6 +192,33 @@ fn sampler(state: Shared, mut providers: Vec<Box<dyn Provider>>) {
     }
 }
 
+/// Appends one value per metric of `p` to `out`. A source that panics is not read again: its metrics
+/// read as missing from then on, the others go on, and the first failure is returned to be shown.
+/// A source that gives the wrong number of values has them dropped for that sample, since they
+/// would shift every later metric.
+fn sample_provider(p: &mut dyn Provider, failed: &mut bool, out: &mut Vec<Option<f64>>) -> Option<String> {
+    let n = p.metrics().len();
+    let start = out.len();
+    if !*failed {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| p.sample(out)));
+        if result.is_ok() && out.len() == start + n {
+            return None;
+        }
+        out.truncate(start);
+        if let Err(payload) = result {
+            *failed = true;
+            out.resize(start + n, None);
+            return Some(format!(
+                "{} stopped after an internal error and is no longer read: {}. Restart MachLume Studio to read it again.",
+                p.name(),
+                crate::crash::message(payload.as_ref())
+            ));
+        }
+    }
+    out.resize(start + n, None);
+    None
+}
+
 /// The providers available on this OS.
 pub fn providers(hw: &crate::hardware::HardwareInfo) -> Vec<Box<dyn Provider>> {
     #[cfg(windows)]
@@ -184,5 +229,76 @@ pub fn providers(hw: &crate::hardware::HardwareInfo) -> Vec<Box<dyn Provider>> {
     {
         let _ = hw;
         Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fake {
+        metrics: Vec<MetricInfo>,
+        panics: bool,
+        values: usize,
+    }
+
+    impl Provider for Fake {
+        fn name(&self) -> &'static str {
+            "Fake sensors"
+        }
+        fn metrics(&self) -> &[MetricInfo] {
+            &self.metrics
+        }
+        fn unavailable(&self) -> &[UnavailableMetric] {
+            &[]
+        }
+        fn sample(&mut self, out: &mut Vec<Option<f64>>) {
+            out.push(Some(1.0));
+            assert!(!self.panics, "driver returned garbage");
+            out.extend(std::iter::repeat_n(Some(2.0), self.values - 1));
+        }
+    }
+
+    fn fake(panics: bool, values: usize) -> Fake {
+        let m = MetricInfo { id: "x".into(), label: "x".into(), group: "cpu".into(), unit: "%".into(), source: "test".into(), note: None };
+        Fake { metrics: vec![m.clone(), m], panics, values }
+    }
+
+    #[test]
+    fn a_source_that_panics_is_dropped_and_the_rest_go_on() {
+        let (mut good, mut bad) = (fake(false, 2), fake(true, 2));
+        let (mut good_failed, mut bad_failed) = (false, false);
+        let mut out = vec![Some(0.0)];
+        assert_eq!(sample_provider(&mut good, &mut good_failed, &mut out), None);
+        let err = sample_provider(&mut bad, &mut bad_failed, &mut out).unwrap();
+        assert!(err.starts_with("Fake sensors stopped after an internal error and is no longer read: driver returned garbage."), "{err}");
+        assert_eq!(out, vec![Some(0.0), Some(1.0), Some(2.0), None, None], "the half-written values are replaced by missing ones");
+        // Not read again, and not reported again.
+        let mut next = Vec::new();
+        assert_eq!(sample_provider(&mut bad, &mut bad_failed, &mut next), None);
+        assert_eq!(next, vec![None, None]);
+    }
+
+    #[test]
+    fn a_source_with_the_wrong_count_cannot_shift_the_others() {
+        let mut short = fake(false, 1);
+        let mut failed = false;
+        let mut out = Vec::new();
+        assert_eq!(sample_provider(&mut short, &mut failed, &mut out), None);
+        assert_eq!(out, vec![None, None]);
+        assert!(!failed, "it is read again next time");
+    }
+
+    #[test]
+    fn the_catalogue_reports_pause_and_interval() {
+        let shared = start(Vec::new());
+        {
+            let mut c = crate::lock(&shared);
+            c.paused = true;
+            c.interval = Duration::from_millis(250);
+        }
+        let cat = crate::lock(&shared).catalog_now();
+        assert!(cat.paused);
+        assert_eq!(cat.interval_ms, 250);
     }
 }

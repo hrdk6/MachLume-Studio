@@ -1,5 +1,5 @@
 import type { ComponentType } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useErrorBoundary, useMemo, useRef, useState } from "preact/hooks";
 import { ScreenBoundary } from "./ui/components/ScreenBoundary";
 import { CommandPalette, type Command } from "./ui/components/CommandPalette";
 import { Toasts } from "./ui/components/Toasts";
@@ -39,6 +39,15 @@ const WIDE_ROUTES: Route[] = ["home", "monitor", "models", "profiler"];
  * The live readings in the top bar, readable from any screen; it opens the Live monitor. Each reading's
  * mark is its part's trace colour on the charts; package power belongs to no one part, so its mark is neutral.
  */
+/**
+ * The top bar sits outside the screens' error boundaries, so its readings get their own: a fault in
+ * them steps the readings aside instead of blanking the window.
+ */
+function SafeTicker() {
+  const [error] = useErrorBoundary();
+  return error ? null : <Ticker />;
+}
+
 function Ticker() {
   const t = useTelemetry();
   const gpu = gpuLuids(t.catalog)[0];
@@ -272,7 +281,7 @@ export function App() {
           <Logo />
           MachLume Studio
         </a>
-        <Ticker />
+        <SafeTicker />
         <div class="topbar-actions">
           <button type="button" class="search-key" aria-label="Search screens and commands (Ctrl+K)" title="Search screens and commands (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
             <Glyph name="search" size={18} />

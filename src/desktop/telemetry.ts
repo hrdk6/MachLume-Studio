@@ -47,12 +47,34 @@ export function startTelemetry(): Promise<void> {
           store.lastWall = s.wallMs;
           notify();
         });
+        store.error = null;
+        watchStaleness();
       } catch (e) {
         store.error = String((e as Error)?.message ?? e);
+        // Not kept: the next screen that needs telemetry tries again.
+        started = null;
       }
       notify();
     })();
   return started;
+}
+
+let staleTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Re-renders when the readings turn stale or fresh. A collector that stops sends no samples, and
+ * samples are what re-render the screens, so without this the last readings would look current.
+ */
+function watchStaleness(): void {
+  if (staleTimer) return;
+  let was = isStale(store);
+  staleTimer = setInterval(() => {
+    const now = isStale(store);
+    if (now !== was) {
+      was = now;
+      notify();
+    }
+  }, 1000);
 }
 
 export function useTelemetry(): Store {

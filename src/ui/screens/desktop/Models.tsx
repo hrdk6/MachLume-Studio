@@ -114,7 +114,10 @@ export function Models() {
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const s = await native.ollamaStatus().catch(() => null);
+      // A failed check is said as such, not left looking like one still under way.
+      const s = await native
+        .ollamaStatus()
+        .catch((e: unknown): OllamaStatus => ({ running: false, version: null, models: [], loaded: [], error: `Checking Ollama failed: ${String((e as Error)?.message ?? e)}` }));
       if (!alive) return;
       setStatus(s);
       // One model at a time: each answer is the model's whole tensor table.
@@ -214,9 +217,13 @@ export function Models() {
         </Notice>
       )}
       {status?.running && status.models.length === 0 && (
-        <Notice kind="info" title="No models in Ollama yet">
+        <Notice kind={status.error ? "warn" : "info"} title={status.error ? "Ollama did not list its models" : "No models in Ollama yet"}>
           <p class="small">
-            Download one in a terminal, for example <code>ollama pull llama3.2:3b</code>.
+            {status.error ?? (
+              <>
+                Download one in a terminal, for example <code>ollama pull llama3.2:3b</code>.
+              </>
+            )}
           </p>
           <button class="btn secondary small" type="button" onClick={() => setChecks((n) => n + 1)}>
             Check again
