@@ -2,11 +2,20 @@ name: Release
 
 # Builds the Windows installer on GitHub's runners, so customer installers no longer come from a
 # developer's PC.
-# - A pushed desktop-vX.Y.Z tag: after CI's checks, the NSIS installer is attached to a draft pre-release
-#   for the tag, with its SHA-256 in the notes. Nothing is published: the owner writes the notes, tries
-#   the installer and publishes the draft on GitHub.
+# - A pushed desktop-vX.Y.Z tag: after CI's checks, the NSIS installer and latest.json (what installed
+#   copies read to find a new version) are attached to a draft release for the tag in the public
+#   repository hrdk6/MachLume-Studio-releases, with the installer's SHA-256 in the notes. Nothing is
+#   published: the owner writes the notes, tries the installer and publishes the draft on GitHub. Once
+#   published, installed copies are offered it (docs/DECISIONS.md, "Updates from GitHub Releases").
 # - Run by hand on a branch: a trial installer, kept with the run for 30 days, and no release. Run by hand
 #   on a desktop-v* tag, it does what pushing the tag does.
+#
+# Secrets of this repository it needs:
+# - TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD: the updater's signing key (the text
+#   of the .key file made by `npx tauri signer generate`) and its password. Only the build step sees them.
+# - RELEASES_TOKEN: a fine-grained token with Contents read and write on hrdk6/MachLume-Studio-releases
+#   only. Only the release job sees it.
+# An annotated tag's message becomes the release notes in latest.json, which the app shows.
 
 on:
   push:
@@ -113,12 +122,24 @@ jobs:
         if: false
         run: cargo install artifact-signing-cli --version 0.12.0 --locked
 
-      - name: Build the app and its NSIS installer
-        run: npx tauri build
+      # The release config also signs the installer for the app's updater (.sig beside it), with the key
+      # from this repository's secrets. Only this step sees the key.
+      - name: Build the app, its NSIS installer and the updater's signature
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is not set: installed copies could not verify this release."
+            exit 1
+          fi
+          npx tauri build --config src-tauri/tauri.release.conf.json
       - id: installer
-        name: Name the installer as earlier releases did, and take its SHA-256
+        name: Name the installer as earlier releases did, take its SHA-256, and write latest.json
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           shopt -s nullglob
           built=(src-tauri/target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe)
@@ -131,6 +152,18 @@ jobs:
           file=${file// /-}
           mkdir installer
           cp "${built[0]}" "installer/$file"
+          # The notes are an annotated tag's message; a lightweight tag or a branch gives none.
+          : > installer/notes.md
+          if [ "$REF_TYPE" = tag ] && [ "$(git cat-file -t "refs/tags/$REF_NAME" 2>/dev/null)" = tag ]; then
+            git for-each-ref --format='%(contents)' "refs/tags/$REF_NAME" > installer/notes.md
+          fi
+          # Written only if the signature checks out the way installed copies will check it.
+          node scripts/updater-manifest.mjs --installer "${built[0]}" --notes installer/notes.md --out installer/latest.json
+          url=$(node -p 'JSON.parse(require("fs").readFileSync("installer/latest.json", "utf8")).platforms["windows-x86_64"].url')
+          if [ "${url##*/}" != "$file" ]; then
+            echo "::error::latest.json points at ${url##*/}, but the installer is uploaded as $file."
+            exit 1
+          fi
           sha256=$(sha256sum "installer/$file" | cut -d ' ' -f 1)
           echo "file=$file" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
@@ -143,45 +176,56 @@ jobs:
           retention-days: 30
 
   release:
-    # Only for a tag. This job checks out nothing and runs no project code, so its write access never
-    # meets the npm packages and build scripts that the other jobs run.
-    name: Draft pre-release
+    # Only for a tag. This job checks out nothing and runs no project code, so its token never meets the
+    # npm packages and build scripts that the other jobs run. It writes only to the releases repository.
+    name: Draft release
     needs: [version, build]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: installer
           path: installer
-      - name: Draft the release, with the installer and its SHA-256
+      - name: Draft the release in hrdk6/MachLume-Studio-releases, with the installer, latest.json and its SHA-256
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: hrdk6/MachLume-Studio-releases
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
           FILE: ${{ needs.build.outputs.file }}
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret RELEASES_TOKEN is not set: it is needed to write to $GH_REPO."
+            exit 1
+          fi
           actual=$(sha256sum "installer/$FILE" | cut -d ' ' -f 1)
           if [ "$actual" != "$SHA256" ]; then
             echo "::error::The installer's SHA-256 is $actual here, but was $SHA256 where it was built."
             exit 1
           fi
+          announced=$(jq -r .version installer/latest.json)
+          if [ "$announced" != "$VERSION" ]; then
+            echo "::error::latest.json announces $announced, but this release is $VERSION."
+            exit 1
+          fi
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::A release for $TAG already exists. Delete it on GitHub to draft it again."
+            echo "::error::A release for $TAG already exists in $GH_REPO. Delete it on GitHub to draft it again."
             exit 1
           fi
           {
-            echo "<!-- Write what changed since the last release here, then publish. -->"
+            if [ -s installer/notes.md ]; then cat installer/notes.md; else echo "<!-- Write what changed since the last release here, then publish. -->"; fi
             echo
             echo 'The installer is unsigned, so Windows SmartScreen asks once ("More info", then "Run anyway").'
             echo
             echo "SHA-256 of \`$FILE\`: $SHA256"
-          } > notes.md
-          url=$(gh release create "$TAG" "installer/$FILE" --draft --prerelease --verify-tag \
-            --title "MachLume Studio Desktop $VERSION (preview)" --notes-file notes.md)
+          } > body.md
+          # A full release, not a pre-release: installed copies read the latest release, which GitHub
+          # takes from full releases only. The tag is made in the releases repository when it is published.
+          url=$(gh release create "$TAG" "installer/$FILE" installer/latest.json --draft --target main \
+            --title "MachLume Studio Desktop $VERSION (preview)" --notes-file body.md)
           echo "Draft: $url" >> "$GITHUB_STEP_SUMMARY"

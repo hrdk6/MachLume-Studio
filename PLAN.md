@@ -392,12 +392,17 @@ without disturbing it?* Yes, on the development PC:
       - the manifest script, on the real signatures, wrote `latest.json` for the genuine installer and
         refused the changed one and the wrong version;
       - no crash record. The test app, its data and the key were removed afterwards.
+  - **Later the same day.** The owner made the signing key and the public repository
+    `hrdk6/MachLume-Studio-releases`. The public key is in `tauri.conf.json`. The release workflow now
+    signs the build with the key from its secrets, writes `latest.json` (with an annotated tag's message
+    as the notes) and drafts a full release in the releases repository with a token limited to it. Its
+    new steps were run locally on a signed stand-in installer and an annotated tag; every run script
+    passes `bash -n`.
   - **Not done.**
-    - The owner's signing key. `plugins.updater.pubkey` is empty until the owner makes the key pair;
-      until then a check works, an install fails, and the manifest script refuses to write
-      `latest.json`.
-    - The releases repository does not exist yet, and the release workflow (on its own branch) does not
-      yet build with the key, write `latest.json`, or publish a full release there.
+    - The workflow has not run on GitHub. It needs three secrets: `TAURI_SIGNING_PRIVATE_KEY`,
+      `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` and `RELEASES_TOKEN`.
+    - The releases repository needs one commit (a README) before a release can be drafted there: GitHub
+      cannot tag an empty repository.
     - Customers on 0.3.0 install the first version with the updater by hand.
     - The test builds were made without link-time optimisation, to save time; the updater does not
       depend on it. The installer's growth from the plugin was not measured.

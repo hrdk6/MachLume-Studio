@@ -410,30 +410,33 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 - Raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` (a unit
   test fails if they differ) and commit. Tag the commit `desktop-vX.Y.Z` and push the tag.
 - The workflow stops before it builds anything if the tag does not name that version. It then runs
-  CI's checks, builds the NSIS installer on Windows with `npx tauri build`, and drafts a pre-release for
-  the tag with the installer attached and its SHA-256 in the notes. It never publishes.
-- Write what changed in the draft's notes, try the installer, then publish the draft on GitHub. To draft
-  it again, delete the draft and run the workflow on the tag again.
+  CI's checks, builds the NSIS installer on Windows with the updater's signature
+  (`npx tauri build --config src-tauri/tauri.release.conf.json`), writes `latest.json`, and drafts a
+  release for the tag in the public repository
+  [hrdk6/MachLume-Studio-releases](https://github.com/hrdk6/MachLume-Studio-releases), with the
+  installer, `latest.json` and the installer's SHA-256 in the notes. It never publishes.
+- An annotated tag's message (`git tag -a desktop-vX.Y.Z -m "…"`) becomes the notes the app shows with
+  the update, and the start of the draft's notes. Try the installer, then publish the draft on GitHub.
+  To draft it again, delete the draft and run the workflow on the tag again.
 - Run by hand on a branch (Actions, Release, Run workflow), it builds a trial installer, kept with the run
   for 30 days, and drafts no release. Run by hand on a `desktop-v*` tag, it does what pushing the tag does.
 - The installer is unsigned. A step in the build job, off for now, shows where signing goes once there
   is a certificate: Tauri's `bundle.windows.signCommand`, for example with Azure Artifact Signing.
 - CI runs the checks above, and on Windows the Rust tests and clippy.
 
-**Updates.** Installed copies read `latest.json` from the newest release of the public repository
-[hrdk6/MachLume-Studio-releases](https://github.com/hrdk6/MachLume-Studio-releases), so a release that
-customers should be offered goes there, as a full release: GitHub's "latest release" skips pre-releases.
-- **The signing key, once.** `npx tauri signer generate -w "$HOME/.tauri/machlume-studio.key"` asks for a
-  password and writes the key pair. Put the public key (the `.key.pub` file's text) in
-  `src-tauri/tauri.conf.json` under `plugins.updater.pubkey`. Keep the private key and its password out
-  of the repository, as the release workflow's secrets `TAURI_SIGNING_PRIVATE_KEY` (the `.key` file's
-  text) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If the private key is lost, installed copies accept no
-  further update, and their users must download the next version by hand.
-- **Each release.** With both variables set, `npx tauri build --config src-tauri/tauri.release.conf.json`
-  also writes the installer's signature (`.sig`). Then `node scripts/updater-manifest.mjs --notes notes.md`
-  checks that signature the way the app will (the public key, the file, the version) and only then
-  writes `latest.json`. Upload the installer under the name it prints, and `latest.json`, to the release
-  tagged `desktop-vX.Y.Z` in the releases repository.
+**Updates.** Installed copies read `latest.json` from the newest published full release of
+[hrdk6/MachLume-Studio-releases](https://github.com/hrdk6/MachLume-Studio-releases) (GitHub's "latest
+release" skips drafts and pre-releases), so publishing the draft is what offers a version to customers.
+- **The signing key.** Made once with `npx tauri signer generate -w "$HOME/.tauri/machlume-studio.key"`.
+  The public key is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). The private key and its
+  password stay out of the repository. If the private key is lost, installed copies accept no further
+  update, and their users must download the next version by hand.
+- **Secrets the release workflow needs** (Settings, Secrets and variables, Actions, in this repository):
+  `TAURI_SIGNING_PRIVATE_KEY` (the `.key` file's text), `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and
+  `RELEASES_TOKEN`, a fine-grained token with Contents read and write on the releases repository only.
+- `scripts/updater-manifest.mjs` writes `latest.json` only after checking the installer's signature the
+  way the app will (the public key, the file, the version), so a release the app would refuse is never
+  drafted.
 - A build without `--config src-tauri/tauri.release.conf.json` makes no signature and needs no key.
 
 ## Repository layout

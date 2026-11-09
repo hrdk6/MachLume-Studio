@@ -33,7 +33,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBGNEVBMUFFMzBGQjExMzMKUldRekVmc3dycUZPRC8wRnlldWpyWWhBd3JIcFd5NkF2OFYyQ0F1ZWhyTWlkRlZOelFmWU9HVksK",
       "endpoints": [
         "https://github.com/hrdk6/MachLume-Studio-releases/releases/latest/download/latest.json"
       ],
