@@ -1,0 +1,187 @@
+name: Release
+
+# Builds the Windows installer on GitHub's runners, so customer installers no longer come from a
+# developer's PC.
+# - A pushed desktop-vX.Y.Z tag: after CI's checks, the NSIS installer is attached to a draft pre-release
+#   for the tag, with its SHA-256 in the notes. Nothing is published: the owner writes the notes, tries
+#   the installer and publishes the draft on GitHub.
+# - Run by hand on a branch: a trial installer, kept with the run for 30 days, and no release. Run by hand
+#   on a desktop-v* tag, it does what pushing the tag does.
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+  workflow_dispatch:
+
+run-name: Release ${{ github.ref_name }}
+
+# Read only, except the one job that drafts the release.
+permissions:
+  contents: read
+
+# One run per tag or branch at a time, so two runs cannot both draft a release for the same tag.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    # Git Bash on the Windows runner as well: one language for every script here, and arguments are
+    # passed exactly as written.
+    shell: bash
+
+jobs:
+  version:
+    # Fails within seconds, before anything is built, when the tag does not name the app's version.
+    name: Tag and version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: version
+        name: One version in tauri.conf.json, Cargo.toml and package.json, named by the tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          installer=$(jq -r .version src-tauri/tauri.conf.json)
+          core=$(sed -n '/^version[[:space:]]*=/{s/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p;q;}' src-tauri/Cargo.toml)
+          interface=$(jq -r .version package.json)
+          echo "tauri.conf.json $installer, Cargo.toml $core, package.json $interface"
+          if [[ ! $installer =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version in src-tauri/tauri.conf.json is \"$installer\", not X.Y.Z."
+            exit 1
+          fi
+          if [ "$core" != "$installer" ] || [ "$interface" != "$installer" ]; then
+            echo "::error::The versions differ: tauri.conf.json $installer, Cargo.toml $core, package.json $interface."
+            exit 1
+          fi
+          if [ "$REF_TYPE" = tag ]; then
+            if [ "$REF_NAME" != "desktop-v$installer" ]; then
+              echo "::error::The tag is $REF_NAME, but the version is $installer, so the tag should be desktop-v$installer."
+              exit 1
+            fi
+          else
+            echo "::notice::$REF_NAME is not a tag, so this run builds a trial installer and drafts no release."
+          fi
+          echo "version=$installer" >> "$GITHUB_OUTPUT"
+
+  checks:
+    # The same checks as every push to main: ci.yml, called whole.
+    name: Checks
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Windows installer
+    needs: [version, checks]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      file: ${{ steps.installer.outputs.file }}
+      sha256: ${{ steps.installer.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Rust toolchain
+        run: rustup default stable
+      - name: Rust crates, exactly as Cargo.lock lists them
+        run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+
+      # Code signing goes here once the app has a certificate (PLAN.md, "Next", item 5). Until then the
+      # installer is unsigned and Windows SmartScreen asks once. To sign with Azure Artifact Signing
+      # (formerly Trusted Signing), as https://v2.tauri.app/distribute/sign/windows/ describes:
+      #   1. Set bundle.windows.signCommand in src-tauri/tauri.conf.json to
+      #      "artifact-signing-cli -e <endpoint> -a <account> -c <certificate profile> -d <description> %1",
+      #      with the signing account's own values. `tauri build` then signs the app and its installer.
+      #   2. Keep the account's App Registration credentials as repository secrets, and pass them to the
+      #      build step below as the variables the tool reads: AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and
+      #      AZURE_TENANT_ID.
+      #   3. Remove `if: false` here, and the SmartScreen sentence from the draft's notes in the release job.
+      - name: Signing tool (off until the app has a certificate)
+        if: false
+        run: cargo install artifact-signing-cli --version 0.12.0 --locked
+
+      - name: Build the app and its NSIS installer
+        run: npx tauri build
+      - id: installer
+        name: Name the installer as earlier releases did, and take its SHA-256
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          shopt -s nullglob
+          built=(src-tauri/target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe)
+          if [ "${#built[@]}" -ne 1 ]; then
+            echo "::error::Expected one installer for $VERSION in src-tauri/target/release/bundle/nsis/, found ${#built[@]}."
+            exit 1
+          fi
+          # "MachLume Studio_X.Y.Z_x64-setup.exe" becomes "MachLume-Studio_X.Y.Z_x64-setup.exe".
+          file=$(basename "${built[0]}")
+          file=${file// /-}
+          mkdir installer
+          cp "${built[0]}" "installer/$file"
+          sha256=$(sha256sum "installer/$file" | cut -d ' ' -f 1)
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          echo "SHA-256 of \`$file\`: $sha256" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: installer/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    # Only for a tag. This job checks out nothing and runs no project code, so its write access never
+    # meets the npm packages and build scripts that the other jobs run.
+    name: Draft pre-release
+    needs: [version, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: installer
+      - name: Draft the release, with the installer and its SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+          FILE: ${{ needs.build.outputs.file }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          actual=$(sha256sum "installer/$FILE" | cut -d ' ' -f 1)
+          if [ "$actual" != "$SHA256" ]; then
+            echo "::error::The installer's SHA-256 is $actual here, but was $SHA256 where it was built."
+            exit 1
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. Delete it on GitHub to draft it again."
+            exit 1
+          fi
+          {
+            echo "<!-- Write what changed since the last release here, then publish. -->"
+            echo
+            echo 'The installer is unsigned, so Windows SmartScreen asks once ("More info", then "Run anyway").'
+            echo
+            echo "SHA-256 of \`$FILE\`: $SHA256"
+          } > notes.md
+          url=$(gh release create "$TAG" "installer/$FILE" --draft --prerelease --verify-tag \
+            --title "MachLume Studio Desktop $VERSION (preview)" --notes-file notes.md)
+          echo "Draft: $url" >> "$GITHUB_STEP_SUMMARY"

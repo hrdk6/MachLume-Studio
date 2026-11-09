@@ -396,12 +396,19 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 - `scripts/build-models-json.mjs` merges both and refuses a GGUF file whose architecture does not match
   the official config.
 
-**Release.**
+**Release.** Installers for customers are built by GitHub Actions
+([.github/workflows/release.yml](.github/workflows/release.yml)), not on a developer's PC.
 - Raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` (a unit
-  test fails if they differ), then run `npx tauri build`.
-  The installer is in `src-tauri/target/release/bundle/nsis/`.
-- Tag the commit `desktop-vX.Y.Z` and publish the installer as a GitHub pre-release with its SHA-256 in the
-  notes.
+  test fails if they differ) and commit. Tag the commit `desktop-vX.Y.Z` and push the tag.
+- The workflow stops before it builds anything if the tag does not name that version. It then runs
+  CI's checks, builds the NSIS installer on Windows with `npx tauri build`, and drafts a pre-release for
+  the tag with the installer attached and its SHA-256 in the notes. It never publishes.
+- Write what changed in the draft's notes, try the installer, then publish the draft on GitHub. To draft
+  it again, delete the draft and run the workflow on the tag again.
+- Run by hand on a branch (Actions, Release, Run workflow), it builds a trial installer, kept with the run
+  for 30 days, and drafts no release. Run by hand on a `desktop-v*` tag, it does what pushing the tag does.
+- The installer is unsigned. A step in the build job, off for now, shows where signing goes once there
+  is a certificate: Tauri's `bundle.windows.signCommand`, for example with Azure Artifact Signing.
 - CI runs the checks above, and on Windows the Rust tests and clippy.
 
 ## Repository layout
