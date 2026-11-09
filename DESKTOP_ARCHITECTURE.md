@@ -54,6 +54,7 @@ flowchart TB
     WL["Workload profiler<br/>Ollama HTTP (localhost), timestamps<br/>on the collector's clock"]
     BEN["Native CPU benchmarks<br/>llama.cpp's x86 kernels in Rust,<br/>self-checked, all threads at once"]
     STORE[("Sessions<br/>local JSON lines")]
+    UPD["Updates (Tauri's updater plugin)<br/>latest.json and the installer,<br/>over HTTPS, signature checked"]
   end
   subgraph OS["Windows and drivers (read-only)"]
     PDH["Performance counters (PDH):<br/>CPU, memory, disk, network,<br/>GPU engines and memory,<br/>RAPL energy, thermal zones"]
@@ -64,8 +65,10 @@ flowchart TB
     NVML["NVML / AMD SMI<br/>(if present)"]
   end
   OLL["Ollama (local, user-installed)"]
+  GH["GitHub Releases<br/>(hrdk6/MachLume-Studio-releases)"]
   UI <--> CMD
-  CMD --> TEL & DISC & WL & BEN & STORE & NPUR
+  CMD --> TEL & DISC & WL & BEN & STORE & NPUR & UPD
+  UPD --> GH
   TEL --> PDH & IGCL & NVML & DXC
   DISC --> DXGI & DXC
   NPUR --> OV
@@ -295,8 +298,8 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
     quarantines as vulnerable (CVE-2020-14979).
   - Intel Unified Telemetry, a beta that needs an administrator console, stays out of the product.
 - **Allow-listed native surface.** Tauri capability files list the commands the UI may call. Network
-  access from Rust is limited to the loopback interface (Ollama), and redirects are not followed, so
-  whatever answers on Ollama's port cannot send a request elsewhere. `OLLAMA_HOST` is read as Ollama
+  access from Rust is limited to the loopback interface (Ollama), where redirects are not followed, so
+  whatever answers on Ollama's port cannot send a request elsewhere, and to HTTPS for updates (below). `OLLAMA_HOST` is read as Ollama
   reads it, so a changed port is followed, and 0.0.0.0 or `::` (every interface) is reached on
   `127.0.0.1`; an address that is not loopback is refused with the reason, since this PC's counters
   would not describe a run elsewhere. Version 1 spawns no subprocesses. Any later subprocess, such as
@@ -304,6 +307,20 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
 - **The window shows only the app.** A web link (http or https) that the user clicks opens in the
   default browser, through the Windows shell. The window never navigates away from the app, and any
   other kind of address is refused.
+- **Updates.** Tauri's updater plugin asks
+  `https://github.com/hrdk6/MachLume-Studio-releases/releases/latest/download/latest.json`, fixed in
+  `tauri.conf.json`, whether a newer version is out: when the user presses Check for updates on the About
+  screen, and at most once a day while the daily check is on (the default; a switch on About turns it
+  off). Measured on a local feed, each request carries three headers and nothing else: `Accept`, `Host`
+  and `User-Agent: tauri-plugin-updater/2.14.0`. HTTPS is required.
+  - The installer is downloaded only when the user presses Download and install, from the address in
+    `latest.json`. GitHub serves release files from its download host through a redirect, which this
+    client follows.
+  - It runs only if its minisign signature matches the public key in `tauri.conf.json` and names the
+    version `latest.json` announced (`requireSignedVersion`). It then runs in NSIS's passive mode: the
+    app closes, and the installer opens the new version when it is done.
+  - The private signing key is never on a customer's PC or in the repository (docs/DECISIONS.md,
+    "Updates from GitHub Releases").
 - **What is read:** hardware counters and the names of processes using the GPU, the same as Task Manager.
   One file is read: Ollama's own server log, for the fields listed in §3 D. No documents, no
   credentials. Everything stays local.
@@ -326,16 +343,19 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
   half-written one. If the app hits an internal error (a Rust panic), it appends what failed and where
   to `%LOCALAPPDATA%\app.machlumestudio.desktop\logs\crash.log`, which starts over past 1 MB and is
   never sent anywhere.
-- **The command surface (18):**
+- **The command surface (20):**
   - hardware and telemetry (6): hardware info, catalogue, subscribe, history, sampling interval, pause;
   - Ollama (3): status, model facts, profile a run;
   - native CPU benchmarks (2): run, and stop (which also stops a profiled run);
   - NPU (2): runtime check, benchmark;
   - sessions (4): save, list, load, delete;
-  - reports (1): save.
+  - reports (1): save;
+  - updates (2, the updater plugin's): check, and download and install.
 
   Each command is listed in `src-tauri/capabilities/default.json`. The build generates one permission
-  per command (`src-tauri/build.rs`), so a command missing from the list cannot be called.
+  per command of the app's own 18 (`src-tauri/build.rs`), so a command missing from the list cannot be
+  called. The updater's two are granted by the plugin's own permissions, `updater:allow-check` and
+  `updater:allow-download-and-install`; its other commands are not.
 - **Local by default.** Sessions are stored in the app's data folder. Nothing is uploaded. Collection can be paused, and sessions deleted or
   exported.
 

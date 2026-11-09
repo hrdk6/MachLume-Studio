@@ -23,6 +23,7 @@
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.86",
     "@tauri-apps/api": "2.12.2",
+    "@tauri-apps/plugin-updater": "2.14.0",
     "@wllama/wllama": "3.8.1",
     "@wllama/wllama-compat": "3.8.1",
     "preact": "10.29.8"

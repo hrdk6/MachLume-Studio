@@ -185,11 +185,27 @@ export function fixture(s: Scenario) {
   return { hw, catalog: { metrics, unavailable: [], intervalMs: 500 } };
 }
 
-/** Replaces Tauri's IPC: commands answer from the fixture, and telemetry streams a sample every interval. */
-export async function mockNative(page: Page, s: Scenario) {
+/** What the update feed announces in a test, as the updater plugin hands it to the window. */
+export interface UpdateAnswer {
+  rid: number;
+  currentVersion: string;
+  version: string;
+  date?: string;
+  body?: string;
+  rawJson: Record<string, unknown>;
+}
+
+/**
+ * Replaces Tauri's IPC: commands answer from the fixture, and telemetry streams a sample every interval.
+ * The update feed announces `update`, or no newer version; a download streams its progress and stops
+ * where the real app would close for the installer. Every command called is listed in `window.mockInvoked`.
+ */
+export async function mockNative(page: Page, s: Scenario, opts: { update?: UpdateAnswer | null } = {}) {
   await page.addInitScript((data) => {
     localStorage.setItem("machlume-studio:intro", "seen");
-    const { hw, catalog } = data;
+    const { hw, catalog, update } = data;
+    const invoked: string[] = [];
+    Object.assign(window, { mockInvoked: invoked });
     const callbacks = new Map<number, (m: unknown) => void>();
     let next = 1;
     const t0 = performance.now();
@@ -208,6 +224,8 @@ export async function mockNative(page: Page, s: Scenario) {
       ollama_status: { running: false, version: null, models: [], loaded: [], error: "Ollama is not running." },
       sessions_list: [],
       npu_runtimes: { name: "", luid: null, checks: [{ id: "openvino", label: "OpenVINO", status: "not-installed", detail: "Not installed in this test.", facts: [] }], openvino: null, tookMs: 1 },
+      "plugin:updater|check": update,
+      "plugin:resources|close": null,
     };
     // The object @tauri-apps/api calls into; its presence is also what makes the app run as the desktop app.
     Object.assign(window, {
@@ -222,6 +240,16 @@ export async function mockNative(page: Page, s: Scenario) {
           callbacks.delete(id);
         },
         async invoke(cmd: string, args: Record<string, unknown>) {
+          invoked.push(cmd);
+          if (cmd === "plugin:updater|download_and_install") {
+            // Three chunks, then the point where the real app closes and the installer starts.
+            const id = (args.onEvent as { id: number }).id;
+            const send = (index: number, message: unknown) => callbacks.get(id)?.({ index, message });
+            send(0, { event: "Started", data: { contentLength: 3_000_000 } });
+            for (let i = 1; i <= 3; i++) send(i, { event: "Progress", data: { chunkLength: 1_000_000 } });
+            send(4, { event: "Finished" });
+            return null;
+          }
           if (cmd === "telemetry_subscribe") {
             const id = (args.onSample as { id: number }).id;
             let seq = 60;
@@ -234,5 +262,5 @@ export async function mockNative(page: Page, s: Scenario) {
         },
       },
     });
-  }, fixture(s));
+  }, { ...fixture(s), update: opts.update ?? null });
 }

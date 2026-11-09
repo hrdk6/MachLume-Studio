@@ -1,18 +1,136 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { ENGINE_VERSION } from "../../model/catalog";
 import { WLLAMA_VERSION } from "../../engine/wllama";
-import { clearAllLocalData } from "../../state/store";
+import { clearAllLocalData, setState, useAppState } from "../../state/store";
+import { isDesktop } from "../../desktop/native";
+import { checkForUpdate, installUpdate, progressText, updateErrorText, useUpdateStatus, type UpdateStatus } from "../../desktop/updates";
+import { useRoute } from "../router";
 import { Notice } from "../components/bits";
 
 const REPO = "https://github.com/hrdk6/MachLume-Studio";
+/** Installers and the update feed live in a public repository of their own (src-tauri/tauri.conf.json). */
+const RELEASES = "https://github.com/hrdk6/MachLume-Studio-releases/releases";
+
+/** What the last update check found, and the download and install that follow (src/desktop/updates.ts). */
+function UpdateState({ status: u, checked }: { status: UpdateStatus; checked: string | null }) {
+  switch (u.kind) {
+    case "idle":
+      return checked ? <p class="small faint">Last checked {checked}.</p> : null;
+    case "checking":
+      return <p class="small faint">Asking GitHub Releases…</p>;
+    case "current":
+      return (
+        <Notice kind="ok">
+          <p class="small">
+            {__APP_VERSION__} is the newest version. Checked {checked}.
+          </p>
+        </Notice>
+      );
+    case "available": {
+      const date = u.date ? new Date(u.date) : null;
+      return (
+        <div class="update-offer">
+          <h3>MachLume Studio {u.version} is out</h3>
+          <p class="small faint">
+            {date && !Number.isNaN(date.getTime()) ? `Published ${date.toLocaleDateString(undefined, { dateStyle: "long" })}. ` : ""}You have {u.current}.
+          </p>
+          {u.notes && (
+            <p class="release-notes small" tabIndex={0} aria-label={`What changed in ${u.version}`}>
+              {u.notes}
+            </p>
+          )}
+          <button class="btn" type="button" onClick={() => void installUpdate()}>
+            Download and install {u.version}
+          </button>
+          <p class="small faint">
+            The installer runs only if its signature matches this app's key. MachLume Studio then closes while it installs and opens again as {u.version},
+            with your saved runs and settings. Finish any run first.
+          </p>
+        </div>
+      );
+    }
+    case "downloading": {
+      const pct = u.total ? Math.min(100, (100 * u.got) / u.total) : null;
+      return (
+        <div class="update-offer">
+          <p class="small">
+            Downloading {u.version}: {progressText(u.got, u.total)}
+          </p>
+          {pct !== null && (
+            <div class="progress" role="progressbar" aria-label={`Downloading ${u.version}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+              <span style={{ width: `${pct}%` }} />
+            </div>
+          )}
+        </div>
+      );
+    }
+    case "installing":
+      return (
+        <p class="small">
+          Checking the signature and starting the installer. MachLume Studio closes now, and opens again as {u.version} when the installer is done.
+        </p>
+      );
+    case "failed": {
+      const title = u.during === "install" ? "The update was not installed" : u.daily ? `The daily check${checked ? ` on ${checked}` : ""} did not finish` : "Could not check for updates";
+      return (
+        <Notice kind={u.daily ? "warn" : "bad"} title={title} role="status">
+          <p class="small">
+            {updateErrorText(u.message, u.during)} <span class="faint">{u.message}</span>
+          </p>
+        </Notice>
+      );
+    }
+  }
+}
+
+/** Which version this is, the daily check, and a newer version when there is one. */
+function Updates() {
+  const s = useAppState();
+  const u = useUpdateStatus();
+  const busy = u.kind === "checking" || u.kind === "downloading" || u.kind === "installing";
+  const checked = s.updateCheckedMs ? new Date(s.updateCheckedMs).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null;
+  return (
+    <section class="panel" id="updates">
+      <h2>Updates</h2>
+      <p class="small">
+        This is MachLume Studio {__APP_VERSION__}. New versions are published on <a href={RELEASES}>GitHub Releases</a>, and the app asks there
+        whether one is out when you press Check for updates and, with the daily check on, at most once a day. A check fetches one small file: GitHub sees
+        this PC's internet address and the time, as for any download, and the request carries nothing else about you or this PC. Nothing is downloaded
+        until you choose to install.
+      </p>
+      <div class="row">
+        <button class="btn secondary" type="button" disabled={busy} onClick={() => void checkForUpdate()}>
+          {u.kind === "checking" ? "Checking…" : "Check for updates"}
+        </button>
+        <label class="check small">
+          <input
+            type="checkbox"
+            checked={s.settings.updateCheck}
+            onChange={(e) => {
+              const on = (e.target as HTMLInputElement).checked;
+              setState((st) => ({ ...st, settings: { ...st.settings, updateCheck: on } }));
+            }}
+          />
+          Check once a day
+        </label>
+      </div>
+      <UpdateState status={u} checked={checked} />
+    </section>
+  );
+}
 
 export function About() {
   const [cleared, setCleared] = useState(false);
+  const focus = useRoute().params.get("focus");
+  // The top bar's update key and the command palette open this screen at its Updates panel.
+  useEffect(() => {
+    if (focus) document.getElementById(focus)?.scrollIntoView({ block: "start" });
+  }, [focus]);
   return (
     <>
       <div class="page-head">
         <h1>Methodology, privacy and limits</h1>
-        <p>How the numbers are made, what leaves your device, and what the model leaves out.</p>
+        <p>How the numbers are made, what leaves your device, how updates arrive, and what the model leaves out.</p>
       </div>
       <section class="panel">
         <h2>How it works</h2>
@@ -47,8 +165,8 @@ export function About() {
         <h2>Privacy</h2>
         <p class="small">
           Everything stays on this PC: recorded sessions in the app's data folder, settings and measurements in the window's local storage, and
-          downloaded model weights in its cache and private file storage. The app talks to Ollama on this PC, and downloads a model from Hugging Face
-          only when you ask it to verify one. Nothing is uploaded, and there are no accounts, analytics or trackers. If something inside the app fails,
+          downloaded model weights in its cache and private file storage. The app talks to Ollama on this PC, downloads a model from Hugging Face
+          only when you ask it to verify one, and asks GitHub Releases whether a newer version is out (Updates, below). Nothing is uploaded, and there are no accounts, analytics or trackers. If something inside the app fails,
           it notes what and where in <code>%LOCALAPPDATA%\app.machlumestudio.desktop\logs\crash.log</code>, on this PC only, for you to attach to a
           report if you choose.
         </p>
@@ -68,6 +186,7 @@ export function About() {
           </Notice>
         )}
       </section>
+      {isDesktop() && <Updates />}
       <section class="panel">
         <h2>What the model leaves out</h2>
         <ul class="small">

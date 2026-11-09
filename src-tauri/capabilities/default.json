@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may read hardware information and telemetry, profile local Ollama runs, run the native CPU benchmarks and the NPU benchmark, store recorded sessions in the app data folder, and save exported reports under Downloads\\MachLume Studio. Nothing else on the native side is reachable.",
+  "description": "The main window may read hardware information and telemetry, profile local Ollama runs, run the native CPU benchmarks and the NPU benchmark, store recorded sessions in the app data folder, save exported reports under Downloads\\MachLume Studio, and ask GitHub Releases for a newer version, downloading and installing it only when the user asks. Nothing else on the native side is reachable.",
   "windows": [
     "main"
   ],
@@ -24,6 +24,8 @@
     "allow-sessions-list",
     "allow-session-load",
     "allow-session-delete",
-    "allow-report-save"
+    "allow-report-save",
+    "updater:allow-check",
+    "updater:allow-download-and-install"
   ]
 }

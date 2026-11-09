@@ -405,6 +405,46 @@ code,
   border-color: var(--rule-strong);
   color: var(--ink-2);
 }
+/* A newer version is out: a key like search's, there only then, with a lamp. It opens About's Updates panel. */
+.update-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.86rem;
+  font-weight: 560;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+.update-key:hover {
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+/* A new version's notes, as plain text, scrolling inside their well when long. */
+.release-notes {
+  max-height: 16em;
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: var(--radius-2);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.update-offer {
+  margin-top: 16px;
+}
+.update-offer .progress {
+  margin-top: 8px;
+}
 .icon-btn {
   appearance: none;
   display: inline-grid;
@@ -2543,8 +2583,16 @@ p.group-name {
     border-radius: 50%;
   }
   .search-key-text,
-  .search-key kbd {
+  .search-key kbd,
+  .update-key-text {
     display: none;
+  }
+  /* The update key keeps its lamp; its name stays for screen readers in its label. */
+  .update-key {
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+    border-radius: 50%;
   }
   .panel {
     padding: 18px 16px;
@@ -2554,7 +2602,8 @@ p.group-name {
 /* Touch screens get 44px targets in the top bar. */
 @media (pointer: coarse) {
   .icon-btn,
-  .search-key {
+  .search-key,
+  .update-key {
     min-width: 44px;
     min-height: 44px;
   }

@@ -245,3 +245,44 @@ these decisions; PLAN.md's status note lists what was fixed and what was kept.
   left alone unless `MACHLUME_OPENVINO` names it. That keeps the 2026-11-08 reasoning, that a planted
   library gains nothing the user did not already have, true of every folder the app loads from unasked.
   - **Given up:** finding an all-users conda install in ProgramData without the variable.
+
+## Updates from GitHub Releases (2026-11-09)
+
+At the owner's request, so that a customer hears of a fix without visiting GitHub. The owner chose each
+of the choices below; it changes the rule, kept since the app became desktop only, that it goes online
+only when asked.
+
+- **A check when asked, and once a day unless turned off.** Check for updates, on the About screen, asks
+  for one small file, `latest.json`. While the daily check is on (the default; a switch on About turns
+  it off), the app also asks a few seconds after start-up, and again whenever a day has passed with it
+  open: at most once a day, whether or not the check succeeds. A newer version shows as a key in the top
+  bar and, on About, with its notes. Nothing is downloaded until the user presses Download and install.
+  - **Why daily.** A button alone reaches only the customers who look for it, and About is reached from
+    the command palette.
+  - **Given up:** going online only when asked. With the daily check on, GitHub sees each PC's internet
+    address about once a day, and the download count of `latest.json` roughly counts the checks. The
+    request carries nothing else about the user or the PC.
+- **Tauri's updater plugin (2.14.0, its Rust crate and JavaScript package), not code of our own.** It
+  downloads over HTTPS from the address in `tauri.conf.json`, runs an installer only if its minisign
+  signature matches the public key built into the app, and runs the NSIS installer in its passive mode:
+  a progress bar and no questions; the app closes and opens again as the new version.
+  - **The signature must name the version** (`requireSignedVersion`). `latest.json` itself is not
+    signed, so without this, whoever could change it could pair a higher version number with an older,
+    validly signed installer. No earlier release was signed for the updater, so nothing is lost.
+  - **Two permissions,** check and download-and-install, not the plugin's default set.
+- **Installers in a public repository of their own.** The source repository is private, and its release
+  files answer 404 to anyone signed out, which every customer's app is. Installers and `latest.json` are
+  published in `hrdk6/MachLume-Studio-releases`, and the app reads its latest release.
+  - **Full releases, not pre-releases.** GitHub's "latest release" address skips pre-releases, and all
+    three releases so far were pre-releases.
+- **The signing key stays with the owner.** It is made once with `npx tauri signer generate`. The private
+  key and its password are kept as the release workflow's secrets (`TAURI_SIGNING_PRIVATE_KEY`,
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), never in the repository; only the public key is in
+  `tauri.conf.json`. Signatures are made only by a build with `--config src-tauri/tauri.release.conf.json`,
+  so building from source needs no key.
+  - **Given up:** a lost private key means installed copies accept no further update; their users would
+    download the next version by hand, once.
+- **`latest.json` only for an installer the app will accept.** `scripts/updater-manifest.mjs` checks the
+  signature as the plugin does (the key, the file, the signed version) before it writes the file.
+- **Given up, overall:** a TLS client in the native core (the plugin's reqwest, with rustls). Customers on
+  0.3.0 and earlier install the first version with the updater by hand.

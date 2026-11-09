@@ -8,6 +8,7 @@ import { introSeen, markIntroSeen } from "./ui/intro/plan";
 import { sig } from "./ui/format";
 import { isStale, latest, useTelemetry } from "./desktop/telemetry";
 import { native } from "./desktop/native";
+import { startDailyCheck, updateAnnouncement, useUpdateStatus } from "./desktop/updates";
 import { gpuLuids, npuLuids } from "./ui/screens/desktop/common";
 import { activeProfile, setState, useAppState } from "./state/store";
 import { Measure } from "./ui/screens/Measure";
@@ -144,6 +145,28 @@ function ThemeToggle() {
   );
 }
 
+/**
+ * A newer version, once a check has found one: a quiet key beside search that opens the About screen's
+ * Updates panel. Its live region speaks what a check found, wherever the user is.
+ */
+function UpdateKey() {
+  const u = useUpdateStatus();
+  const next = u.kind === "available" || u.kind === "downloading" || u.kind === "installing" ? u.version : null;
+  return (
+    <>
+      <span class="sr-only" role="status">
+        {updateAnnouncement(u, __APP_VERSION__)}
+      </span>
+      {next && (
+        <a class="update-key" href={href("about", { focus: "updates" })} title={`MachLume Studio ${next} is out`} aria-label={`MachLume Studio ${next} is out: see what changed and install it`}>
+          <span class="led" data-state="info" aria-hidden="true" />
+          <span class="update-key-text">Update to {next}</span>
+        </a>
+      )}
+    </>
+  );
+}
+
 /** Cream from the first paint; the film and its engine load as their own chunk, for first visits only. */
 function IntroGate(props: { onDone: () => void }) {
   const [View, setView] = useState<ComponentType<{ onDone: () => void }> | null>(null);
@@ -188,6 +211,9 @@ export function App() {
       .then((s) => setModels(s.models.map((m) => m.name)))
       .catch(() => setModels([]));
   }, [paletteOpen]);
+
+  // New versions: at most one check a day while the daily check is on (src/desktop/updates.ts).
+  useEffect(() => startDailyCheck(), []);
 
   useEffect(() => {
     const t = state.settings.theme;
@@ -238,6 +264,12 @@ export function App() {
         group: "Do",
         run: () => navigate("hardware", { focus: "npu" }),
       },
+      {
+        ...go("about", "Check for updates", "info", "About", "update upgrade new version release install download"),
+        id: "do-update",
+        group: "Do",
+        run: () => navigate("about", { focus: "updates" }),
+      },
     );
     for (const t of ["light", "dark", "system"] as const)
       if (t !== theme)
@@ -283,6 +315,7 @@ export function App() {
         </a>
         <SafeTicker />
         <div class="topbar-actions">
+          <UpdateKey />
           <button type="button" class="search-key" aria-label="Search screens and commands (Ctrl+K)" title="Search screens and commands (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
             <Glyph name="search" size={18} />
             <span class="search-key-text">Search</span>

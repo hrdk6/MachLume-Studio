@@ -14,6 +14,8 @@ export interface Settings {
   ramGB: number | null;
   benchReps: number;
   benchBudgetS: number;
+  /** Desktop app: ask GitHub Releases for a newer version at most once a day (src/desktop/updates.ts). */
+  updateCheck: boolean;
 }
 
 export interface AppState {
@@ -28,14 +30,16 @@ export interface AppState {
   threadSweep: ThreadSweep | null;
   /** Desktop app: the latest NPU benchmark (Hardware). */
   npuBench: NpuBenchOutput | null;
+  /** Desktop app: when the app last asked for a newer version, ms since 1970, whatever the answer. */
+  updateCheckedMs: number | null;
 }
 
 const KEY = "machlume-studio:v1";
 
-export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45 };
+export const defaultSettings: Settings = { theme: "system", ramGB: null, benchReps: 7, benchBudgetS: 45, updateCheck: true };
 
 function initial(): AppState {
-  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, inFlightRun: null, threadSweep: null, npuBench: null };
+  return { v: 1, profiles: [], activeProfileId: null, runs: [], settings: defaultSettings, inFlightRun: null, threadSweep: null, npuBench: null, updateCheckedMs: null };
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -60,10 +64,12 @@ export function sanitize(parsed: unknown): AppState {
       ramGB: inRange(s.ramGB, 0.1, 4096) ? s.ramGB : null,
       benchReps: inRange(s.benchReps, 3, 21) ? Math.round(s.benchReps) : defaultSettings.benchReps,
       benchBudgetS: inRange(s.benchBudgetS, 15, 180) ? Math.round(s.benchBudgetS) : defaultSettings.benchBudgetS,
+      updateCheck: typeof s.updateCheck === "boolean" ? s.updateCheck : defaultSettings.updateCheck,
     },
     inFlightRun: isObject(parsed.inFlightRun) ? (parsed.inFlightRun as AppState["inFlightRun"]) : null,
     threadSweep: isObject(parsed.threadSweep) && Array.isArray(parsed.threadSweep.points) ? (parsed.threadSweep as unknown as ThreadSweep) : null,
     npuBench: isObject(parsed.npuBench) && Array.isArray(parsed.npuBench.results) ? (parsed.npuBench as unknown as NpuBenchOutput) : null,
+    updateCheckedMs: inRange(parsed.updateCheckedMs, 0, Number.MAX_SAFE_INTEGER) ? parsed.updateCheckedMs : null,
   };
 }
 

@@ -52,6 +52,8 @@ without disturbing it?* Yes, on the development PC:
 5. Code signing for the installer.
 6. NPU: INT8 workloads; running work on AMD (VitisAI) and Qualcomm (QNN) NPUs; testing NPU discovery
    on those PCs and on other Intel generations.
+7. The first release with updates: the owner's signing key, the public releases repository, and a
+   release workflow that signs, writes `latest.json` and publishes there (2026-11-10 note).
 
 ## Status notes
 
@@ -344,3 +346,59 @@ without disturbing it?* Yes, on the development PC:
       - one measurement at a time, and Stop 23 ms after it was pressed during a cold load of Llama 3 8B;
       - a full run (10.8 tok/s, 8 samples) and the Profiler's Stop button;
       - every screen with no console errors, and no crash record.
+- 2026-11-10: an update channel, at the owner's request (DECISIONS.md, Updates from GitHub Releases).
+  Until now a customer learned of a fix only by visiting GitHub.
+  - **Decided by the owner, asked before any code.** A Check for updates button on the About screen,
+    and a daily check that is on by default and can be turned off there. Full releases, not
+    pre-releases. Installers and `latest.json` in a public repository of their own,
+    `hrdk6/MachLume-Studio-releases`: this repository is private, and its release files, the 0.3.0
+    installer among them, answer 404 to a signed-out request, which is what a customer's app makes.
+  - **Added.**
+    - Tauri's updater plugin 2.14.0, the newest at least two weeks old, as the Rust crate and the
+      JavaScript package, without the zip feature that only old v1 bundles need. The window may call
+      two of its commands, check and download-and-install: 20 commands in all.
+    - An Updates panel on About: the version, Check for updates, the daily-check switch, a new
+      version's date and notes as plain text, download progress, and what went wrong in plain words
+      beside the updater's own message. A key in the top bar while a version is out, and "Check for
+      updates" in the command palette.
+    - The daily check runs 5 s after start-up and whenever a day has passed with the app open, at most
+      once a day whether or not it succeeds. A screen reader hears what a check the user asked for
+      found, and from the daily check only a new version.
+    - `requireSignedVersion`: an installer runs only if its signature names the version `latest.json`
+      announced.
+    - `src-tauri/tauri.release.conf.json`: only release builds make the updater's signature, so a build
+      from source needs no key. `scripts/updater-manifest.mjs` writes `latest.json` only after checking
+      the installer's signature as the plugin does.
+  - **Kept.** HTTPS only: plain HTTP was allowed for the local feed below through a test-only config,
+    never in the repository. The window's content policy is unchanged, since the check runs in Rust.
+  - **Checked.**
+    - 242 unit tests (14 new: the daily check's timing, release notes as text, the manifest script on
+      good and bad signatures, the stored switch), typecheck, lint, and 45 end-to-end tests in Chromium
+      (23 skipped by design; 5 new, the top bar's key at the narrowest window among them).
+    - Rust: 72 tests and clippy with warnings denied, the tests included.
+    - On this PC, two release builds of a test identity ("MachLume Update Test", with its own
+      identifier, folders and data, so the installed MachLume Studio was not touched), 0.3.0 and
+      0.3.1, signed with a throwaway key, against a local feed:
+      - the daily check asked on its own 7 s after the first start, and the top bar offered 0.3.1;
+      - an installer with one byte changed was refused ("could not be verified against this app's
+        key"), and 0.3.0 kept running;
+      - the genuine 0.3.1 installer announced as 0.3.2 was refused ("signed for another version");
+      - the genuine update: the window closed, the installer ran with its progress bar, and the app
+        opened again as 0.3.1 within seconds, with its stored data. It did not ask again at start,
+        since a day had not passed;
+      - each of the 10 requests the app made carried three headers: `Accept`, `Host` and
+        `User-Agent: tauri-plugin-updater/2.14.0`. The installer was fetched only after Download and
+        install;
+      - the manifest script, on the real signatures, wrote `latest.json` for the genuine installer and
+        refused the changed one and the wrong version;
+      - no crash record. The test app, its data and the key were removed afterwards.
+  - **Not done.**
+    - The owner's signing key. `plugins.updater.pubkey` is empty until the owner makes the key pair;
+      until then a check works, an install fails, and the manifest script refuses to write
+      `latest.json`.
+    - The releases repository does not exist yet, and the release workflow (on its own branch) does not
+      yet build with the key, write `latest.json`, or publish a full release there.
+    - Customers on 0.3.0 install the first version with the updater by hand.
+    - The test builds were made without link-time optimisation, to save time; the updater does not
+      depend on it. The installer's growth from the plugin was not measured.
+    - The About screen's links to the source, MODEL.md and issues point at the private repository.

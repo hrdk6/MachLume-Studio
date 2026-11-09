@@ -66,6 +66,8 @@ window. What it does:
   - a true-black theme for OLED screens and a light one, with rounded panels and keys and no gradients;
   - charts drawn at the window's own pixel size, so text and traces stay sharp at any scale;
   - each CPU, GPU and NPU shown with its icon and its exact name, as hardware discovery reports it;
+  - a key in the top bar when a new version is out, with its notes on the About screen; it installs
+    only when you ask (the daily check can be turned off);
   - a short film on first start, flowing from the PC's parts up into the logo, which then follows the
     pointer until the first click.
 
@@ -140,6 +142,10 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
   also loads OpenVINO, from your own install.
 - It talks to Ollama on this PC only, over loopback: `127.0.0.1:11434`, or the port `OLLAMA_HOST` sets.
   It downloads a model from Hugging Face only when you ask the Verify screen to run one.
+- It asks GitHub whether a newer version is out when you press Check for updates on the About screen,
+  and once a day unless you turn the daily check off there. A check fetches one small file; GitHub sees
+  your internet address, as for any download, and nothing else is sent. A new version is downloaded and
+  installed only when you ask, and only if the installer carries the project's signature.
 - Nothing is uploaded: there are no accounts, analytics or trackers. A link to a web page opens in your
   browser, and only when you click it.
 - Recorded sessions stay in its data folder. Exported reports go to `Downloads\MachLume Studio`, never
@@ -149,7 +155,8 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
   report a problem; the About screen shows the version to quote.
 - On first start it copies runs saved by Roofline Lab (`%APPDATA%\app.rooflinelab.desktop\sessions`)
   into its own folder. It leaves the originals in place.
-- The UI can call only the 18 commands its capability file allows.
+- The UI can call only the 20 commands its capability file allows: the app's own 18, and the updater's
+  check and install.
 
 ## How it works
 
@@ -203,24 +210,26 @@ flowchart TB
     end
   end
   HF[("Hugging Face<br/>model files, only when<br/>you ask Verify to run one")]
+  GH[("GitHub Releases<br/>a newer version: checked once a day<br/>or when you ask, installed when you ask")]
 
   HW ==>|"live telemetry"| CORE
   OLL ==>|"run timings, log"| CORE
-  CORE ==>|"18 allow-listed commands"| UI
+  CORE ==>|"20 allow-listed commands"| UI
   HF -.->|"download"| UI
+  GH -.->|"update check"| CORE
 
   classDef hw fill:#fff1d6,stroke:#e8960c,stroke-width:2px,color:#4a2c00
   classDef ext fill:#ece0fb,stroke:#7c4dcc,stroke-width:2px,color:#2a0f55
   classDef core fill:#d6ecff,stroke:#2a7de1,stroke-width:2px,color:#06284d
   classDef ui fill:#d9f5e3,stroke:#1f9d55,stroke-width:2px,color:#0a3a1f
   class HW hw
-  class OLL,HF ext
+  class OLL,HF,GH ext
   class CORE core
   class UI ui
   style PC fill:#f6f7f9,stroke:#9aa3af,stroke-width:1px,color:#222
   style APP fill:#ffffff,stroke:#2a7de1,stroke-width:2px,stroke-dasharray:6 4,color:#06284d
   linkStyle 0,1,2 stroke:#555,stroke-width:3px
-  linkStyle 3 stroke:#7c4dcc,stroke-width:2px,stroke-dasharray:5 4
+  linkStyle 3,4 stroke:#7c4dcc,stroke-width:2px,stroke-dasharray:5 4
 ```
 
 1. **Measure.**
@@ -410,6 +419,22 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 - The installer is unsigned. A step in the build job, off for now, shows where signing goes once there
   is a certificate: Tauri's `bundle.windows.signCommand`, for example with Azure Artifact Signing.
 - CI runs the checks above, and on Windows the Rust tests and clippy.
+
+**Updates.** Installed copies read `latest.json` from the newest release of the public repository
+[hrdk6/MachLume-Studio-releases](https://github.com/hrdk6/MachLume-Studio-releases), so a release that
+customers should be offered goes there, as a full release: GitHub's "latest release" skips pre-releases.
+- **The signing key, once.** `npx tauri signer generate -w "$HOME/.tauri/machlume-studio.key"` asks for a
+  password and writes the key pair. Put the public key (the `.key.pub` file's text) in
+  `src-tauri/tauri.conf.json` under `plugins.updater.pubkey`. Keep the private key and its password out
+  of the repository, as the release workflow's secrets `TAURI_SIGNING_PRIVATE_KEY` (the `.key` file's
+  text) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. If the private key is lost, installed copies accept no
+  further update, and their users must download the next version by hand.
+- **Each release.** With both variables set, `npx tauri build --config src-tauri/tauri.release.conf.json`
+  also writes the installer's signature (`.sig`). Then `node scripts/updater-manifest.mjs --notes notes.md`
+  checks that signature the way the app will (the public key, the file, the version) and only then
+  writes `latest.json`. Upload the installer under the name it prints, and `latest.json`, to the release
+  tagged `desktop-vX.Y.Z` in the releases repository.
+- A build without `--config src-tauri/tauri.release.conf.json` makes no signature and needs no key.
 
 ## Repository layout
 

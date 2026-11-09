@@ -1,5 +1,6 @@
 //! MachLume Studio Desktop: the native side. The UI (the TypeScript app in `src/`) calls these
-//! commands; every command is listed in capabilities/default.json, and nothing else is reachable.
+//! commands and two of the updater plugin's (check, download and install); every one is listed in
+//! capabilities/default.json, and nothing else is reachable.
 //! Commands that read or write files, or wait for Ollama, run off the window's thread, so a slow
 //! disk or a stalled Ollama never freezes the window.
 
@@ -238,6 +239,9 @@ pub fn run() {
     let providers = telemetry::providers(&hw);
     let shared = telemetry::start(providers);
     tauri::Builder::default()
+        // Updates: reads latest.json from the endpoint in tauri.conf.json when the UI asks, and installs
+        // only an installer whose signature matches the public key there (src/desktop/updates.ts).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             // Sessions live in the app's own data folder (%APPDATA%/app.machlumestudio.desktop/sessions on Windows).
             let data_dir = app.path().app_data_dir()?;
