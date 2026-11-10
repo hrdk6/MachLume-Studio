@@ -102,6 +102,43 @@ pub fn llama_cpp_default_threads(logical: usize) -> usize {
     if logical <= 4 { logical.max(1) } else { logical / 2 }
 }
 
+/// The thread count llama.cpp picks by itself on this OS and CPU, which Ollama runs with unless a
+/// thread count is set. On Windows, half the logical processors (`llama_cpp_default_threads`). On
+/// Linux (common.cpp, cpu_get_num_math): one thread per physical core, and on an Intel hybrid CPU one
+/// per performance core.
+pub fn default_threads() -> usize {
+    #[cfg(target_os = "linux")]
+    if let Some(n) = linux_default_threads(std::path::Path::new("/sys")) {
+        return n;
+    }
+    llama_cpp_default_threads(logical_processors())
+}
+
+/// llama.cpp's Linux rule, read from a sysfs tree (`/sys`, or a copy in tests): the online CPUs of
+/// the performance cores when the CPU is an Intel hybrid (the kernel lists them in
+/// devices/cpu_core/cpus), otherwise all online CPUs, counted once per core (cores are told apart by
+/// their thread_siblings_list, as llama.cpp tells them apart by thread_siblings).
+#[cfg(target_os = "linux")]
+pub fn linux_default_threads(sys: &std::path::Path) -> Option<usize> {
+    let read = |p: std::path::PathBuf| std::fs::read_to_string(p).ok();
+    let cpu_dir = sys.join("devices/system/cpu");
+    let online = crate::linux::parse_cpu_list(&read(cpu_dir.join("online"))?);
+    let mut cpus = online.clone();
+    if let Some(perf) = read(sys.join("devices/cpu_core/cpus")).map(|s| crate::linux::parse_cpu_list(&s))
+        && !perf.is_empty()
+    {
+        cpus.retain(|c| perf.contains(c));
+    }
+    let cores: std::collections::BTreeSet<String> = cpus
+        .iter()
+        .map(|c| {
+            let topo = cpu_dir.join(format!("cpu{c}/topology"));
+            read(topo.join("thread_siblings_list")).or_else(|| read(topo.join("core_cpus_list"))).map(|s| s.trim().to_string()).unwrap_or_else(|| format!("cpu{c}"))
+        })
+        .collect();
+    (!cores.is_empty()).then_some(cores.len())
+}
+
 /// Logical processors in every processor group. Rust's `available_parallelism` reads GetSystemInfo
 /// on Windows, which counts only the calling thread's group: at most 64 on a CPU that has more.
 pub fn logical_processors() -> usize {
@@ -671,7 +708,7 @@ mod x86 {
         }
         // Windows 11 runs a process's threads in every processor group, so all of them can be used.
         let logical = logical_processors();
-        let threads = req.threads.unwrap_or_else(|| llama_cpp_default_threads(logical)).clamp(1, logical.max(1));
+        let threads = req.threads.unwrap_or_else(default_threads).clamp(1, logical.max(1));
         let samples = req.reps.unwrap_or(7).clamp(3, 21);
         let stream = req.stream_mib.unwrap_or(256).clamp(64, 2048) * (1 << 20);
         let share = stream / threads;
@@ -855,6 +892,8 @@ mod x86 {
             assert_eq!(llama_cpp_default_threads(14), 7);
             assert_eq!(llama_cpp_default_threads(4), 4);
             assert_eq!(llama_cpp_default_threads(1), 1);
+            let d = default_threads();
+            assert!(d >= 1 && d <= logical_processors(), "{d}");
             // Every processor group counts, so never fewer than the calling thread's group.
             assert!(logical_processors() >= std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
             let s = summarize(&[1.0, 2.0, 3.0, 4.0]);
@@ -901,5 +940,45 @@ mod x86 {
             assert!(out.cancelled);
             assert!(out.results.is_empty());
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    /// A minimal sysfs tree: online CPUs, each with its thread siblings, and optionally the hybrid
+    /// performance-core list.
+    fn sysfs(name: &str, online: &str, siblings: &[(u32, &str)], perf: Option<&str>) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("machlume-threads-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let cpu = root.join("devices/system/cpu");
+        std::fs::create_dir_all(&cpu).unwrap();
+        std::fs::write(cpu.join("online"), format!("{online}\n")).unwrap();
+        for (c, s) in siblings {
+            let t = cpu.join(format!("cpu{c}/topology"));
+            std::fs::create_dir_all(&t).unwrap();
+            std::fs::write(t.join("thread_siblings_list"), format!("{s}\n")).unwrap();
+        }
+        if let Some(p) = perf {
+            std::fs::create_dir_all(root.join("devices/cpu_core")).unwrap();
+            std::fs::write(root.join("devices/cpu_core/cpus"), format!("{p}\n")).unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn llama_cpp_counts_cores_on_linux() {
+        // The development PC: 4 cores, 8 threads, not hybrid.
+        let smt = sysfs("smt", "0-7", &[(0, "0,4"), (1, "1,5"), (2, "2,6"), (3, "3,7"), (4, "0,4"), (5, "1,5"), (6, "2,6"), (7, "3,7")], None);
+        assert_eq!(linux_default_threads(&smt), Some(4));
+        // A hybrid Intel CPU: 2 performance cores with 2 threads each (CPUs 0-3), 4 efficiency cores (4-7).
+        let hybrid = sysfs("hybrid", "0-7", &[(0, "0-1"), (1, "0-1"), (2, "2-3"), (3, "2-3"), (4, "4"), (5, "5"), (6, "6"), (7, "7")], Some("0-3"));
+        assert_eq!(linux_default_threads(&hybrid), Some(2));
+        assert_eq!(linux_default_threads(Path::new("/definitely/not/sysfs")), None);
+        let _ = std::fs::remove_dir_all(smt);
+        let _ = std::fs::remove_dir_all(hybrid);
+        assert!(linux_default_threads(Path::new("/sys")).is_some_and(|n| n >= 1), "this machine");
     }
 }

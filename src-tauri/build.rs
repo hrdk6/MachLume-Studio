@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
     "session_load",
     "session_delete",
     "report_save",
+    "restart_app",
 ];
 
 fn main() {

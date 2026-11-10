@@ -44,6 +44,10 @@ pub struct CpuInfo {
     pub caches: Vec<CacheInfo>,
     /// Instruction-set extensions relevant to inference kernels, detected with CPUID.
     pub features: Vec<String>,
+    /// The thread count llama.cpp picks by itself here, which Ollama runs with unless told otherwise
+    /// (`bench::default_threads`): half the logical processors on Windows, one per physical core (per
+    /// performance core on a hybrid CPU) on Linux.
+    pub default_threads: u32,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -186,6 +190,7 @@ pub fn discover() -> HardwareInfo {
     if let Err(e) = topology(&mut info.cpu) {
         info.notes.push(format!("CPU topology unavailable: {e}"));
     }
+    info.cpu.default_threads = crate::bench::default_threads() as u32;
     match memory() {
         Ok(m) => info.memory = m,
         Err(e) => info.notes.push(format!("Memory size unavailable: {e}")),

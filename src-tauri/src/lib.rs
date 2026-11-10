@@ -230,6 +230,13 @@ async fn session_delete(state: State<'_, Arc<AppState>>, id: String) -> Result<(
     blocking(move || session::delete(&dir, &id)).await
 }
 
+/// Starts the app again. Used after an update was installed in place (the AppImage on Linux), so the
+/// new version runs; on Windows the installer restarts the app itself.
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    app.restart()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
@@ -276,6 +283,7 @@ pub fn run() {
             session_load,
             session_delete,
             report_save,
+            restart_app,
         ])
         .run(context)
         .expect("error while running MachLume Studio");
