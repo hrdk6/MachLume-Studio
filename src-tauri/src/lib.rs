@@ -7,6 +7,8 @@
 pub mod bench;
 pub mod crash;
 pub mod hardware;
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod npu;
 pub mod session;
 pub mod telemetry;

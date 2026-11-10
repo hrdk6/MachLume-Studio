@@ -1,9 +1,14 @@
 //! Static hardware discovery: what this PC is, read once at start-up.
-//! CPU identity and instruction sets come from CPUID, the core and cache topology from
-//! GetLogicalProcessorInformationEx, memory from GlobalMemoryStatusEx, GPU adapters from DXGI and
-//! NPUs from DXCore and Plug and Play (npu.rs). Nothing here needs administrator rights.
+//! CPU identity and instruction sets come from CPUID. On Windows the core and cache topology come
+//! from GetLogicalProcessorInformationEx, memory from GlobalMemoryStatusEx, GPU adapters from DXGI and
+//! NPUs from DXCore and Plug and Play (npu.rs). On Linux all of it comes from /proc and /sys
+//! (linux.rs, npu_linux.rs). Nothing here needs administrator rights.
 
+#[cfg(target_os = "linux")]
+mod linux;
 pub mod npu;
+#[cfg(target_os = "linux")]
+pub mod npu_linux;
 pub mod npu_specs;
 
 use serde::Serialize;
@@ -31,9 +36,10 @@ pub struct CpuInfo {
     /// Efficiency class of each logical processor, in the order of `logical_ids`, so the UI can show
     /// which processors are performance cores.
     pub logical_classes: Vec<u8>,
-    /// Each logical processor as Windows names it in performance counters, "group,number", ordered by
-    /// group and then number. A processor group holds at most 64 logical processors, so a CPU with more
-    /// spans several groups ("0,0" to "0,63", then "1,0" ...).
+    /// Each logical processor as the OS names it. On Windows, as performance counters name it,
+    /// "group,number", ordered by group and then number: a processor group holds at most 64 logical
+    /// processors, so a CPU with more spans several groups ("0,0" to "0,63", then "1,0" ...). On
+    /// Linux, the kernel's CPU number ("0", "1", ...), in order.
     pub logical_ids: Vec<String>,
     pub caches: Vec<CacheInfo>,
     /// Instruction-set extensions relevant to inference kernels, detected with CPUID.
@@ -61,7 +67,9 @@ pub struct GpuAdapter {
     pub name: String,
     pub vendor_id: u32,
     pub device_id: u32,
-    /// Matches the "luid_0x..._0x..." part of Windows GPU performance-counter instance names.
+    /// The adapter's key in telemetry metric ids ("gpu.<key>.util"). On Windows its LUID as GPU
+    /// performance-counter instance names write it, "luid_0x..._0x..."; on Linux its PCI address,
+    /// "pci_0000_00_02_0" (`pci_key`). Treat it as opaque: only its prefix says which kind it is.
     pub luid: String,
     pub dedicated_video_memory: u64,
     pub shared_system_memory: u64,
@@ -69,12 +77,17 @@ pub struct GpuAdapter {
     pub integrated: bool,
     pub software: bool,
     pub vendor: String,
+    /// The kernel driver that runs it on Linux ("i915", "xe", "amdgpu", "nvidia", "nouveau").
+    pub driver: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct HardwareInfo {
+    /// The OS and its version in words: "Windows 11 25H2 (build 26300)", "Ubuntu 26.10 (Linux 7.3.0)".
     pub os: String,
+    /// Which OS this is, for wording and for what the UI offers: "windows", "linux" or "macos".
+    pub platform: String,
     pub cpu: CpuInfo,
     pub memory: MemoryInfo,
     pub gpus: Vec<GpuAdapter>,
@@ -104,8 +117,14 @@ pub fn luid_key(high: i32, low: u32) -> String {
     format!("luid_0x{:08x}_0x{:08x}", high as u32, low)
 }
 
+/// A PCI device's key in metric ids on Linux: "pci_0000_00_02_0" for 0000:00:02.0. Metric ids are
+/// split at dots, so the address's colons and dot become underscores.
+pub fn pci_key(address: &str) -> String {
+    format!("pci_{}", address.trim().to_ascii_lowercase().replace([':', '.'], "_"))
+}
+
 #[cfg(target_arch = "x86_64")]
-fn cpuid_info() -> (String, String, Vec<String>) {
+pub(crate) fn cpuid_info() -> (String, String, Vec<String>) {
     use std::arch::x86_64::{__cpuid, __cpuid_count};
     let leaf0 = __cpuid(0);
     let mut vendor = Vec::new();
@@ -153,13 +172,13 @@ fn cpuid_info() -> (String, String, Vec<String>) {
 }
 
 #[cfg(not(target_arch = "x86_64"))]
-fn cpuid_info() -> (String, String, Vec<String>) {
+pub(crate) fn cpuid_info() -> (String, String, Vec<String>) {
     (String::new(), String::new(), Vec::new())
 }
 
 #[cfg(windows)]
 pub fn discover() -> HardwareInfo {
-    let mut info = HardwareInfo { os: os_version(), ..Default::default() };
+    let mut info = HardwareInfo { os: os_version(), platform: "windows".into(), ..Default::default() };
     let (vendor, brand, features) = cpuid_info();
     info.cpu.vendor = vendor;
     info.cpu.brand = brand;
@@ -186,13 +205,19 @@ pub fn discover() -> HardwareInfo {
     info
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn discover() -> HardwareInfo {
+    linux::discover()
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn discover() -> HardwareInfo {
     let (vendor, brand, features) = cpuid_info();
     HardwareInfo {
         os: std::env::consts::OS.to_string(),
+        platform: std::env::consts::OS.to_string(),
         cpu: CpuInfo { vendor, brand, features, ..Default::default() },
-        notes: vec!["Only Windows is supported so far: topology, memory and GPU discovery are not implemented on this OS.".into()],
+        notes: vec!["Only Windows and Linux are supported so far: topology, memory and GPU discovery are not implemented on this OS.".into()],
         ..Default::default()
     }
 }
@@ -358,6 +383,7 @@ fn adapters() -> Result<Vec<GpuAdapter>, String> {
             integrated: !software && (d.DedicatedVideoMemory as u64) <= 512 * 1024 * 1024,
             software,
             vendor: vendor_name(d.VendorId).to_string(),
+            driver: None,
         });
     }
     Ok(out)
@@ -371,6 +397,13 @@ mod tests {
     fn luid_matches_pdh_instance_format() {
         // PDH instance seen on the development PC: "luid_0x00000000_0x0000f8ad_phys_0".
         assert_eq!(luid_key(0, 0xf8ad), "luid_0x00000000_0x0000f8ad");
+    }
+
+    #[test]
+    fn pci_keys_have_no_dots() {
+        assert_eq!(pci_key("0000:00:02.0"), "pci_0000_00_02_0");
+        assert_eq!(pci_key("0000:C4:00.1\n"), "pci_0000_c4_00_1", "sysfs text: trimmed and lower-cased");
+        assert!(!pci_key("10000:e0:1d.0").contains(['.', ':']));
     }
 
     #[test]

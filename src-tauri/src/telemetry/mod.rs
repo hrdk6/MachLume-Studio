@@ -6,6 +6,12 @@
 pub mod dxcore;
 #[cfg(windows)]
 pub mod igcl;
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(target_os = "linux")]
+pub mod linux_gpu;
+#[cfg(target_os = "linux")]
+pub mod linux_npu;
 #[cfg(windows)]
 pub mod pdh;
 
@@ -225,7 +231,11 @@ pub fn providers(hw: &crate::hardware::HardwareInfo) -> Vec<Box<dyn Provider>> {
     {
         vec![Box::new(pdh::PdhProvider::new(hw)), Box::new(igcl::IgclProvider::new(hw)), Box::new(dxcore::DxcoreNpuProvider::new(hw))]
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        vec![Box::new(linux::SysProvider::new(hw)), Box::new(linux_gpu::GpuProvider::new(hw)), Box::new(linux_npu::NpuProvider::new(hw))]
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = hw;
         Vec::new()
