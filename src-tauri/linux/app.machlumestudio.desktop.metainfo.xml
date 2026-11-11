@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata, which software centres such as GNOME Software and KDE Discover show. The deb, the rpm
+     and the AppImage install it at /usr/share/metainfo (src-tauri/tauri.linux.conf.json). The launchable names
+     the desktop entry the bundler writes, which is named after the binary (src-tauri/linux/desktop-entry.hbs). -->
+<component type="desktop-application">
+  <id>app.machlumestudio.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>MachLume Studio</name>
+  <summary>Hardware observability and AI workload profiling</summary>
+  <description>
+    <p>MachLume Studio watches what a PC's hardware does while a local language model runs in Ollama: CPU, memory, power, temperature, GPU, NPU, disk and network, on one timeline. It profiles those runs and predicts how fast a model will go with a roofline model.</p>
+    <p>Every reading names its source and its unit. A reading this PC cannot supply is shown as unavailable, with the reason. The app runs as a normal user and needs no root and no kernel drivers. Nothing is uploaded.</p>
+  </description>
+  <launchable type="desktop-id">machlume-studio.desktop</launchable>
+  <url type="homepage">https://github.com/hrdk6/MachLume-Studio-releases</url>
+  <provides>
+    <binary>machlume-studio</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.3.0" date="2026-11-03"/>
+  </releases>
+</component>

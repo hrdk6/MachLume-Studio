@@ -2,7 +2,7 @@
   "name": "machlume-studio",
   "version": "0.3.0",
   "private": true,
-  "description": "A Windows desktop app that watches what a PC's hardware does while a local language model runs, and predicts how fast it will go with a roofline model.",
+  "description": "A desktop app for Windows and Linux that watches what a PC's hardware does while a local language model runs, and predicts how fast it will go with a roofline model.",
   "license": "MIT",
   "type": "module",
   "engines": {

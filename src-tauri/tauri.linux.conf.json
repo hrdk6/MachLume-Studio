@@ -1,0 +1,44 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "machlume-studio",
+  "bundle": {
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png"
+    ],
+    "longDescription": "MachLume Studio watches what a PC's hardware does while a local language model runs in Ollama: CPU, memory, power, temperature, GPU, NPU, disk and network, on one timeline. It profiles those runs and predicts with a roofline model how fast a model will go. Every reading names its source; a reading the PC cannot supply is shown as unavailable, with the reason. It runs as a normal user, needs no root and no kernel drivers, and uploads nothing.",
+    "linux": {
+      "deb": {
+        "recommends": [
+          "gstreamer1.0-libav",
+          "gstreamer1.0-plugins-good"
+        ],
+        "section": "utils",
+        "desktopTemplate": "linux/desktop-entry.hbs",
+        "files": {
+          "/usr/share/metainfo/app.machlumestudio.desktop.metainfo.xml": "linux/app.machlumestudio.desktop.metainfo.xml"
+        }
+      },
+      "rpm": {
+        "release": "1",
+        "desktopTemplate": "linux/desktop-entry.hbs",
+        "files": {
+          "/usr/share/metainfo/app.machlumestudio.desktop.metainfo.xml": "linux/app.machlumestudio.desktop.metainfo.xml"
+        }
+      },
+      "appimage": {
+        "bundleMediaFramework": false,
+        "files": {
+          "/usr/share/metainfo/app.machlumestudio.desktop.metainfo.xml": "linux/app.machlumestudio.desktop.metainfo.xml"
+        }
+      }
+    }
+  }
+}
