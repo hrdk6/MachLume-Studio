@@ -7,7 +7,7 @@ import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
 import { useRoute } from "../../router";
-import { gpuKeys, HEAD_ICON, metricById, Spark, TelemetryProblem, Tile } from "./common";
+import { gpuKeys, gpuNameOf, HEAD_ICON, metricById, Spark, TelemetryProblem, Tile, utilWord } from "./common";
 import { NpuSection } from "./NpuPanel";
 
 const GROUP_LABEL: Record<string, string> = {
@@ -177,10 +177,10 @@ export function Hardware() {
               const util = metricById(catalog, `gpu.${luid}.util`);
               return (
                 <Tile
-                  label={prettyName(util?.label.replace(" busiest engine", "")) || "GPU"}
+                  label={prettyName(gpuNameOf(util?.label)) || "GPU"}
                   value={latest(t, `gpu.${luid}.util`)}
                   unit="%"
-                  sub="busiest engine, now"
+                  sub={`${utilWord(util?.label)}, now`}
                   icon={<Glyph name="gpu" />}
                   spark={<Spark samples={t.samples} catalog={catalog} id={`gpu.${luid}.util`} color="var(--meas)" max={100} />}
                 />

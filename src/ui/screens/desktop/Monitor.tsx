@@ -6,7 +6,7 @@ import { sig } from "../../format";
 import { Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
-import { gpuKeys, metricById, metricsIn, missingReason, npuKeys } from "./common";
+import { gpuKeys, gpuNameOf, metricById, metricsIn, missingReason, npuKeys } from "./common";
 import { huesOf } from "./hues";
 
 /** Chart icons sit in the caption, at its text size. */
@@ -58,7 +58,7 @@ export function Monitor() {
   const interval = catalog?.intervalMs ?? 500;
   const zones = metricsIn(catalog, "thermal").filter((m) => m.id.endsWith(".temp"));
   const gpus = gpuKeys(catalog);
-  const gpuName = (luid: string) => prettyName(metricById(catalog, `gpu.${luid}.util`)?.label.replace(" busiest engine", "")) || "GPU";
+  const gpuName = (luid: string) => prettyName(gpuNameOf(metricById(catalog, `gpu.${luid}.util`)?.label)) || "GPU";
   // With one GPU "GPU" says which; with several, each chart names its GPU.
   const gpuTitle = (luid: string) => (gpus.length > 1 ? gpuName(luid) : "GPU");
 
@@ -115,7 +115,8 @@ export function Monitor() {
           endMs={end}
           windowMs={windowMs}
           series={series(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])}
-          empty={missingReason(catalog, ["power.package"], ["CPU package power"]) ?? "This PC does not expose processor power."}
+          unavailable={missingReason(catalog, ["power.package"], ["CPU package power"])}
+          empty="This PC does not expose processor power."
         />
         <TimeSeries title="Memory in use" icon={<Glyph name="memory" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["mem.used_pct"])} />
         <TimeSeries

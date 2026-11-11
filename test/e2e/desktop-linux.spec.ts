@@ -77,7 +77,7 @@ test.describe("Linux", () => {
     const panel = page.locator("#updates");
     await panel.getByRole("button", { name: "Check for updates" }).click();
     await expect(panel.getByRole("heading", { name: "MachLume Studio 0.4.0 is out" })).toBeVisible();
-    await expect(panel).toContainText("sudo apt install ./MachLume-Studio_0.4.0_amd64.deb");
+    await expect(panel).toContainText("sudo apt install ./machlume-studio_0.4.0_amd64.deb");
     await expect(panel.getByRole("link", { name: "release page" })).toHaveAttribute("href", "https://github.com/hrdk6/MachLume-Studio-releases/releases/tag/desktop-v0.4.0");
     await expect(panel.getByRole("button", { name: /Download and install/ })).toHaveCount(0);
     const invoked = await page.evaluate(() => (window as unknown as { mockInvoked: string[] }).mockInvoked);

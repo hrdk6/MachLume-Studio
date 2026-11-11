@@ -76,8 +76,8 @@ describe("what installing means, by how the app was installed", () => {
 
   it("names a package's release page and the one line that installs it", () => {
     expect(releasePage("0.5.0")).toBe("https://github.com/hrdk6/MachLume-Studio-releases/releases/tag/desktop-v0.5.0");
-    expect(packageInstall("deb", "0.5.0")).toEqual({ file: "MachLume-Studio_0.5.0_amd64.deb", command: "sudo apt install ./MachLume-Studio_0.5.0_amd64.deb" });
-    expect(packageInstall("rpm", "0.5.0")).toEqual({ file: "MachLume-Studio-0.5.0-1.x86_64.rpm", command: "sudo dnf install ./MachLume-Studio-0.5.0-1.x86_64.rpm" });
+    expect(packageInstall("deb", "0.5.0")).toEqual({ file: "machlume-studio_0.5.0_amd64.deb", command: "sudo apt install ./machlume-studio_0.5.0_amd64.deb" });
+    expect(packageInstall("rpm", "0.5.0")).toEqual({ file: "machlume-studio-0.5.0-1.x86_64.rpm", command: "sudo dnf install ./machlume-studio-0.5.0-1.x86_64.rpm" });
     expect(packageInstall("appimage", "0.5.0")).toBeNull();
     expect(packageInstall("nsis", "0.5.0")).toBeNull();
   });

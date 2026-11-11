@@ -13,7 +13,7 @@ import { href } from "../../router";
 import { Literal, Notice } from "../../components/bits";
 import { balancedColumns, useWidth } from "../../components/useWidth";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
-import { gpuKeys, metricById, metricsIn, missingReason, ModelName, npuKeys, PartName, Spark, TelemetryProblem, Tile } from "./common";
+import { gpuKeys, gpuNameOf, metricById, metricsIn, missingReason, ModelName, npuKeys, PartName, Spark, TelemetryProblem, Tile, utilWord } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 interface Step {
@@ -283,7 +283,7 @@ export function Overview() {
           label="CPU package power"
           value={latest(t, "power.package")}
           unit="W"
-          sub={<>cores {watts(latest(t, "power.cores"))}, integrated GPU {watts(latest(t, "power.igpu"))}</>}
+          sub={metricById(catalog, "power.package") ? <>cores {watts(latest(t, "power.cores"))}, integrated GPU {watts(latest(t, "power.igpu"))}</> : undefined}
           spark={spark("power.package", "var(--comp)")}
           unavailable={metricById(catalog, "power.package") ? undefined : unavailable("CPU package power")}
           title={metricById(catalog, "power.package")?.note ?? undefined}
@@ -305,12 +305,12 @@ export function Overview() {
           const util = metricById(catalog, `gpu.${luid}.util`);
           return (
             <Tile
-              label={prettyName(util?.label.replace(" busiest engine", "")) || "GPU"}
+              label={prettyName(gpuNameOf(util?.label)) || "GPU"}
               value={latest(t, `gpu.${luid}.util`)}
               unit="%"
               sub={
                 <>
-                  busiest engine
+                  {utilWord(util?.label)}
                   {latest(t, `gpu.${luid}.clock`) !== null ? ` at ${sig(latest(t, `gpu.${luid}.clock`)!, 3)} MHz` : ""}, {sig(latest(t, `gpu.${luid}.mem.shared`) ?? NaN, 3)} GB
                   shared
                   {(latest(t, `gpu.${luid}.mem.dedicated`) ?? 0) > 0.01 ? `, ${sig(latest(t, `gpu.${luid}.mem.dedicated`)!, 3)} GB dedicated` : ""}

@@ -76,11 +76,11 @@ export function releasePage(version: string): string {
 export function packageInstall(bundle: BundleType | string | null | undefined, version: string): { file: string; command: string } | null {
   if (!VERSION.test(version)) return null;
   if (bundle === "deb") {
-    const file = `MachLume-Studio_${version}_amd64.deb`;
+    const file = `machlume-studio_${version}_amd64.deb`;
     return { file, command: `sudo apt install ./${file}` };
   }
   if (bundle === "rpm") {
-    const file = `MachLume-Studio-${version}-1.x86_64.rpm`;
+    const file = `machlume-studio-${version}-1.x86_64.rpm`;
     return { file, command: `sudo dnf install ./${file}` };
   }
   return null;
