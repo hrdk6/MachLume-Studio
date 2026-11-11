@@ -11,10 +11,22 @@ const MAX_BYTES: u64 = 1 << 20;
 
 static LOG: OnceLock<PathBuf> = OnceLock::new();
 
-/// `%LOCALAPPDATA%\<identifier>\logs\crash.log`, inside the app's local data folder.
+/// `crash.log` in the app's log folder, where Tauri keeps its logs: `%LOCALAPPDATA%\<identifier>\logs`
+/// on Windows, `$XDG_DATA_HOME/<identifier>/logs` (by default `~/.local/share/<identifier>/logs`) on Linux.
 pub fn log_path(identifier: &str) -> Option<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty())?;
-    Some(PathBuf::from(base).join(identifier).join("logs").join("crash.log"))
+    #[cfg(target_os = "linux")]
+    let base = data_home(std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"))?;
+    #[cfg(not(target_os = "linux"))]
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty())?);
+    Some(base.join(identifier).join("logs").join("crash.log"))
+}
+
+/// The user's data folder: $XDG_DATA_HOME when it is an absolute path (the XDG specification ignores a
+/// relative one), else $HOME/.local/share.
+#[cfg(target_os = "linux")]
+fn data_home(xdg_data_home: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let absolute = |v: std::ffi::OsString| Some(PathBuf::from(v)).filter(|p| p.is_absolute());
+    xdg_data_home.and_then(absolute).or_else(|| home.and_then(absolute).map(|h| h.join(".local").join("share")))
 }
 
 /// Where panics are recorded, once `install` has run.
@@ -42,21 +54,46 @@ pub fn message(payload: &(dyn std::any::Any + Send)) -> String {
     payload.downcast_ref::<&str>().map(|s| (*s).to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "an unknown error".into())
 }
 
+/// What the app says when it stopped while starting: the error, and where the details were saved.
+fn startup_failure_text(what: &str) -> String {
+    let saved = path().map(|p| format!("\n\nThe details were saved in:\n{}\n\nPlease include that file if you report the problem.", p.display())).unwrap_or_default();
+    format!("MachLume Studio stopped because of an internal error:\n\n{what}{saved}")
+}
+
 /// Says, in a message box, that the app stopped while starting, and where the details were saved.
 #[cfg(windows)]
 pub fn report_startup_failure(what: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     use windows::core::{HSTRING, w};
-    let saved = path().map(|p| format!("\n\nThe details were saved in:\n{}\n\nPlease include that file if you report the problem.", p.display())).unwrap_or_default();
-    let text = HSTRING::from(format!("MachLume Studio stopped because of an internal error:\n\n{what}{saved}"));
+    let text = HSTRING::from(startup_failure_text(what));
     unsafe {
         MessageBoxW(None, &text, w!("MachLume Studio"), MB_OK | MB_ICONERROR);
     }
 }
 
-#[cfg(not(windows))]
+/// Says, on standard error and in an error dialog, that the app stopped while starting, and where the
+/// details were saved. Without a display GTK cannot start, and standard error is all there is.
+#[cfg(target_os = "linux")]
 pub fn report_startup_failure(what: &str) {
-    eprintln!("MachLume Studio stopped because of an internal error: {what}");
+    let text = startup_failure_text(what);
+    eprintln!("{text}");
+    // The dialog is a courtesy: a fault while showing it must not replace the message above.
+    let _ = std::panic::catch_unwind(|| {
+        use gtk::prelude::*;
+        if gtk::init().is_err() {
+            return;
+        }
+        let (headline, details) = text.split_once("\n\n").unwrap_or((&text, ""));
+        let dialog = gtk::MessageDialog::new(None::<&gtk::Window>, gtk::DialogFlags::MODAL, gtk::MessageType::Error, gtk::ButtonsType::Ok, headline);
+        dialog.set_title("MachLume Studio");
+        dialog.set_secondary_text(Some(details));
+        dialog.run();
+    });
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn report_startup_failure(what: &str) {
+    eprintln!("{}", startup_failure_text(what));
 }
 
 /// One record: the UTC time, the app's version, the thread, and the panic with its location.
@@ -122,5 +159,25 @@ mod tests {
         let n = 3;
         assert_eq!(message(std::panic::catch_unwind(|| panic!("formatted {n}")).unwrap_err().as_ref()), "formatted 3");
         assert_eq!(message(std::panic::catch_unwind(|| std::panic::panic_any(7u8)).unwrap_err().as_ref()), "an unknown error");
+    }
+
+    #[test]
+    fn startup_failure_message() {
+        assert!(startup_failure_text("boom").starts_with("MachLume Studio stopped because of an internal error:\n\nboom"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_log_folder() {
+        let os = |s: &str| Some(std::ffi::OsString::from(s));
+        assert_eq!(data_home(os("/data"), os("/home/u")), Some(PathBuf::from("/data")));
+        assert_eq!(data_home(os("relative/data"), os("/home/u")), Some(PathBuf::from("/home/u/.local/share")), "a relative XDG_DATA_HOME is ignored");
+        assert_eq!(data_home(None, os("/home/u")), Some(PathBuf::from("/home/u/.local/share")));
+        assert_eq!(data_home(os(""), os("")), None);
+        assert_eq!(data_home(None, None), None);
+        // Tauri's app log folder on Linux, <data folder>/<identifier>/logs, holds the file.
+        if let Some(p) = log_path("app.machlumestudio.desktop") {
+            assert!(p.is_absolute() && p.ends_with("app.machlumestudio.desktop/logs/crash.log"), "{}", p.display());
+        }
     }
 }

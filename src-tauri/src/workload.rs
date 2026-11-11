@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::net::IpAddr;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -421,12 +422,65 @@ pub struct EngineConfig {
     pub igpu_dropped: Option<String>,
 }
 
-pub fn ollama_log_path() -> Option<std::path::PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("Ollama").join("server.log"))
+/// How far Ollama's log reached before a run, so that the lines written during the run can be told
+/// from earlier ones.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LogMark {
+    /// A log file, and its length in bytes.
+    File(PathBuf, u64),
+    /// The systemd journal of Ollama's service, from this wall-clock time (µs since the Unix epoch).
+    #[cfg(target_os = "linux")]
+    Journal(u64),
+    /// No log can be found, and why.
+    #[cfg(not(target_os = "linux"))]
+    Missing(String),
 }
 
-pub fn log_len() -> u64 {
-    ollama_log_path().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()).unwrap_or(0)
+/// The Ollama app's log on Windows, `%LOCALAPPDATA%\Ollama\server.log`, which covers the current
+/// Ollama session.
+#[cfg(not(target_os = "linux"))]
+pub fn ollama_log_path() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Ollama").join("server.log"))
+}
+
+/// Marks how far Ollama's log reaches before a run.
+#[cfg(not(target_os = "linux"))]
+pub fn log_mark() -> LogMark {
+    match ollama_log_path() {
+        Some(path) => {
+            let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            LogMark::File(path, len)
+        }
+        None => LogMark::Missing("LOCALAPPDATA is not set, so Ollama's log cannot be found.".into()),
+    }
+}
+
+/// Marks how far Ollama's log reaches before a run. On Linux, Ollama writes its log to standard
+/// error, so the log is wherever that goes: the file MACHLUME_OLLAMA_LOG names (for
+/// `ollama serve 2> file`), ~/.ollama/logs/server.log, or else the systemd journal, where the
+/// official installer's ollama service sends it.
+#[cfg(target_os = "linux")]
+pub fn log_mark() -> LogMark {
+    let home_log = std::env::var_os("HOME").map(PathBuf::from).filter(|h| h.is_absolute()).map(|h| h.join(".ollama").join("logs").join("server.log"));
+    match env_log_file().and_then(Result::ok).or(home_log.filter(|p| p.is_file())) {
+        Some(path) => {
+            let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            LogMark::File(path, len)
+        }
+        None => LogMark::Journal(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64)),
+    }
+}
+
+/// The file MACHLUME_OLLAMA_LOG names, for an Ollama started with `ollama serve 2> file`: `None` when
+/// the variable is not set, else the path, or what the variable says and why that is not a file.
+#[cfg(target_os = "linux")]
+fn env_log_file() -> Option<Result<PathBuf, (String, String)>> {
+    let path = PathBuf::from(std::env::var_os("MACHLUME_OLLAMA_LOG").filter(|v| !v.is_empty())?);
+    Some(match std::fs::metadata(&path) {
+        Ok(m) if m.is_file() => Ok(path),
+        Ok(_) => Err((path.display().to_string(), "it is not a file".into())),
+        Err(e) => Err((path.display().to_string(), e.to_string())),
+    })
 }
 
 fn num_after<T: std::str::FromStr>(line: &str, key: &str) -> Option<T> {
@@ -436,7 +490,8 @@ fn num_after<T: std::str::FromStr>(line: &str, key: &str) -> Option<T> {
     rest[..end].parse().ok()
 }
 
-/// Parses the last model load in an Ollama server log. `since` is the log length before the run.
+/// Parses the last model load in an Ollama server log. `since` is the byte offset in `text` where the
+/// run's lines begin (the log's length before the run).
 pub fn parse_engine_config(text: &str, since: usize) -> Option<EngineConfig> {
     let anchor = text.rfind("load_backend: loaded CPU backend").or_else(|| text.rfind("system_info:"))?;
     let block = &text[anchor..];
@@ -478,17 +533,232 @@ pub fn parse_engine_config(text: &str, since: usize) -> Option<EngineConfig> {
     Some(c)
 }
 
-pub fn engine_config(since: u64) -> Option<EngineConfig> {
-    // The current server.log covers this Ollama session only; read at most its last 8 MiB, so a
-    // log that has grown large costs no more than that.
+/// llama.cpp's configuration from Ollama's log, and, when the log could not be read, a note that says why.
+pub fn engine_config(mark: &LogMark) -> (Option<EngineConfig>, Option<String>) {
+    match mark {
+        LogMark::File(path, since) => match log_tail(path) {
+            Ok((text, skip)) => (parse_engine_config(&text, since.saturating_sub(skip) as usize), None),
+            Err(e) => (None, file_note(path, &e)),
+        },
+        #[cfg(target_os = "linux")]
+        LogMark::Journal(since_us) => journal_config(*since_us),
+        #[cfg(not(target_os = "linux"))]
+        LogMark::Missing(why) => (None, Some(why.clone())),
+    }
+}
+
+/// A log file's last 8 MiB as text, and the offset in the file where that text starts. Windows'
+/// server.log covers the current Ollama session only, and a log that has grown large costs no more
+/// than that.
+fn log_tail(path: &Path) -> std::io::Result<(String, u64)> {
     const TAIL: u64 = 8 << 20;
-    let mut f = std::fs::File::open(ollama_log_path()?).ok()?;
-    let skip = f.metadata().ok()?.len().saturating_sub(TAIL);
-    f.seek(SeekFrom::Start(skip)).ok()?;
+    let mut f = std::fs::File::open(path)?;
+    let skip = f.metadata()?.len().saturating_sub(TAIL);
+    f.seek(SeekFrom::Start(skip))?;
     let mut bytes = Vec::new();
-    f.take(TAIL).read_to_end(&mut bytes).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
-    parse_engine_config(&text, since.saturating_sub(skip) as usize)
+    f.take(TAIL).read_to_end(&mut bytes)?;
+    Ok((String::from_utf8_lossy(&bytes).into_owned(), skip))
+}
+
+/// Why a log file gave nothing. On Windows only a missing server.log is explained.
+fn file_note(path: &Path, e: &std::io::Error) -> Option<String> {
+    if cfg!(target_os = "linux") {
+        Some(format!("Ollama's log {} cannot be read ({e}).", path.display()))
+    } else {
+        (e.kind() == std::io::ErrorKind::NotFound).then(|| format!("Ollama's log was not found at {}, where the Ollama app writes it. Started from a terminal (ollama serve), Ollama writes its log there instead.", path.display()))
+    }
+}
+
+/* ------------------------------------------------------------------ Ollama's log in the systemd journal */
+
+/// journalctl, where systemd installs it; run by its full path, never looked up in PATH.
+#[cfg(target_os = "linux")]
+const JOURNALCTL: [&str; 2] = ["/usr/bin/journalctl", "/bin/journalctl"];
+
+/// journalctl is stopped after this long.
+#[cfg(target_os = "linux")]
+const JOURNAL_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// At most this much of journalctl's output is read; 20,000 messages as JSON are 5 to 10 MB.
+#[cfg(target_os = "linux")]
+const JOURNAL_MAX: u64 = 16 << 20;
+
+/// journalctl's arguments for this boot's messages of Ollama's service: the system's, or with `user`
+/// this account's. JSON keeps a message that is not UTF-8 intact; journalctl adds the time to the one
+/// field asked for; the last 20,000 messages cover many model loads.
+#[cfg(target_os = "linux")]
+fn journal_args(user: bool) -> Vec<&'static str> {
+    let unit: &[&'static str] = if user { &["--user", "--user-unit=ollama.service"] } else { &["--unit=ollama.service"] };
+    [unit, &["--boot", "--output=json", "--output-fields=MESSAGE", "--lines=20000", "--no-pager", "--quiet"]].concat()
+}
+
+/// Whether systemd runs Ollama's service now: while a unit runs, systemd keeps a link named after its
+/// invocation in `units` (/run/systemd/units for the system, $XDG_RUNTIME_DIR/systemd/units for this
+/// account's services), and this account can read both folders.
+#[cfg(target_os = "linux")]
+fn service_running(units: &Path) -> bool {
+    units.join("invocation:ollama.service").symlink_metadata().is_ok()
+}
+
+/// What one service's journal gave instead of Ollama's messages.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Debug, PartialEq)]
+enum UnitJournal {
+    /// The service does not run, so its journal was not read.
+    NotRunning,
+    /// The system service runs, and journalctl returned none of its messages to this account, which
+    /// is in none of the journal's groups.
+    Hidden,
+    /// The service runs, but its messages could not be read: why.
+    Failed(String),
+}
+
+/// llama.cpp's configuration from the journal of Ollama's service (the system's, else this account's),
+/// the messages logged at or after `since_us` being this run's; or a note that says why there is none.
+#[cfg(target_os = "linux")]
+fn journal_config(since_us: u64) -> (Option<EngineConfig>, Option<String>) {
+    let system = match service_journal(false, Path::new("/run/systemd/units"), since_us) {
+        Ok(config) => return (config, None),
+        Err(found) => found,
+    };
+    // SAFETY: getuid has no preconditions.
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|d| d.is_absolute()).unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
+    let user = match service_journal(true, &runtime.join("systemd").join("units"), since_us) {
+        Ok(config) => return (config, None),
+        Err(found) => found,
+    };
+    let env = env_log_file().and_then(Result::err);
+    (None, Some(log_note(env.as_ref(), &system, &user)))
+}
+
+/// The configuration from one service's journal (`user`: this account's service) when the service
+/// runs and journalctl returns its messages; otherwise what was found instead.
+#[cfg(target_os = "linux")]
+fn service_journal(user: bool, units: &Path, since_us: u64) -> Result<Option<EngineConfig>, UnitJournal> {
+    if !service_running(units) {
+        return Err(UnitJournal::NotRunning);
+    }
+    let out = read_journal(user).map_err(UnitJournal::Failed)?;
+    let (text, since, messages) = journal_text(&out, since_us);
+    if messages > 0 {
+        return Ok(parse_engine_config(&text, since));
+    }
+    // journalctl shows an account outside the journal's groups no message of a system service, and
+    // says nothing about it. Root and members of systemd-journal see them all, so for them the
+    // messages are missing rather than hidden.
+    // SAFETY: getuid has no preconditions.
+    let sees_all = unsafe { libc::getuid() } == 0 || crate::linux::in_group("systemd-journal") == Some(true);
+    Err(if user || sees_all { UnitJournal::Failed("it holds none of the service's messages from this boot".into()) } else { UnitJournal::Hidden })
+}
+
+/// This boot's messages of Ollama's service as journalctl prints them (JSON, one object per line),
+/// whatever it printed before it ended, failed or was stopped.
+#[cfg(target_os = "linux")]
+fn read_journal(user: bool) -> Result<Vec<u8>, String> {
+    let program = JOURNALCTL.iter().map(Path::new).find(|p| p.is_file()).ok_or("journalctl is not installed")?;
+    let mut cmd = crate::linux::host_command(program);
+    cmd.args(journal_args(user));
+    let ran = run_bounded(cmd, JOURNAL_TIMEOUT, JOURNAL_MAX)?;
+    match ran.status {
+        _ if !ran.out.is_empty() => Ok(ran.out),
+        Some(status) if status.success() => Ok(ran.out),
+        Some(status) => {
+            let err = String::from_utf8_lossy(&ran.err);
+            Err(err.lines().map(str::trim).find(|l| !l.is_empty()).map_or_else(|| format!("journalctl ended with {status}"), |l| format!("journalctl: {}", l.trim_end_matches('.'))))
+        }
+        None => Err(format!("journalctl did not finish within {} seconds", JOURNAL_TIMEOUT.as_secs())),
+    }
+}
+
+/// What a program run by `run_bounded` left: its output, its error output, and how it ended (`None`:
+/// it was stopped at the time limit).
+#[cfg(target_os = "linux")]
+struct Ran {
+    out: Vec<u8>,
+    err: Vec<u8>,
+    status: Option<std::process::ExitStatus>,
+}
+
+/// Runs a program with no input, reading at most `max` bytes of its output and 64 KiB of its error
+/// output; one that runs longer than `timeout` is stopped. Either way it is waited for, so it leaves
+/// no zombie.
+#[cfg(target_os = "linux")]
+fn run_bounded(mut cmd: std::process::Command, timeout: Duration, max: u64) -> Result<Ran, String> {
+    use std::process::Stdio;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    // Each pipe is read on its own thread, so a full one never stalls the program. A reader that
+    // reaches its limit closes its end, which ends a program that keeps writing.
+    let out = drain(child.stdout.take(), max);
+    let err = drain(child.stderr.take(), 64 << 10);
+    let deadline = std::time::Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let collect = |reader: Option<std::thread::JoinHandle<Vec<u8>>>| reader.and_then(|r| r.join().ok()).unwrap_or_default();
+    Ok(Ran { out: collect(out), err: collect(err), status })
+}
+
+/// Reads at most `limit` bytes from a pipe, on a thread of its own.
+#[cfg(target_os = "linux")]
+fn drain(pipe: Option<impl Read + Send + 'static>, limit: u64) -> Option<std::thread::JoinHandle<Vec<u8>>> {
+    let pipe = pipe?;
+    std::thread::Builder::new()
+        .name("machlume-pipe".into())
+        .spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = pipe.take(limit).read_to_end(&mut bytes);
+            bytes
+        })
+        .ok()
+}
+
+/// Ollama's log from journalctl's JSON output (one object per line): the messages, each ended by a
+/// newline; the byte offset of the first one logged at or after `since_us` (µs since the Unix epoch;
+/// the text's length when there is none); and the number of messages. journalctl writes a MESSAGE
+/// that is not UTF-8 as an array of byte values. A line that is not an object with a MESSAGE is
+/// skipped, as is a MESSAGE journalctl left out as too long (null).
+#[cfg(target_os = "linux")]
+fn journal_text(out: &[u8], since_us: u64) -> (String, usize, usize) {
+    let (mut text, mut since, mut messages) = (String::new(), None, 0);
+    for line in out.split(|&b| b == b'\n') {
+        let Ok(entry) = serde_json::from_slice::<Value>(line) else { continue };
+        let start = text.len();
+        match &entry["MESSAGE"] {
+            Value::String(s) => text.push_str(s),
+            Value::Array(bytes) => text.push_str(&String::from_utf8_lossy(&bytes.iter().filter_map(|b| u8::try_from(b.as_u64()?).ok()).collect::<Vec<u8>>())),
+            _ => continue,
+        }
+        text.push('\n');
+        messages += 1;
+        if since.is_none() && entry["__REALTIME_TIMESTAMP"].as_str().and_then(|t| t.parse::<u64>().ok()).is_some_and(|t| t >= since_us) {
+            since = Some(start);
+        }
+    }
+    let since = since.unwrap_or(text.len());
+    (text, since, messages)
+}
+
+/// Why no log of Ollama's was read on Linux, from what was found: whether MACHLUME_OLLAMA_LOG names
+/// something that is not a readable file (what, and why), and what the journals of Ollama's system and
+/// user services gave.
+#[cfg(target_os = "linux")]
+fn log_note(env: Option<&(String, String)>, system: &UnitJournal, user: &UnitJournal) -> String {
+    if let Some((value, why)) = env {
+        return format!("MACHLUME_OLLAMA_LOG names {value}, which cannot be read ({why}). Set it to the file Ollama writes its log to.");
+    }
+    match (system, user) {
+        (UnitJournal::Hidden, _) => "Ollama runs as a system service and writes its log to the system journal, which your account cannot read. Add yourself to the systemd-journal group (sudo usermod -aG systemd-journal $USER), sign out and in, and profile again.".into(),
+        (UnitJournal::Failed(why), _) | (_, UnitJournal::Failed(why)) => format!("Ollama runs as a systemd service, but its log could not be read from the journal ({why}). If the service writes its log to a file, set MACHLUME_OLLAMA_LOG to that file."),
+        _ => "Ollama's log is not saved where MachLume Studio can read it: started from a terminal, it writes its log there. Run it as the ollama service, or start it with `ollama serve 2> ~/.ollama/server.log` and set MACHLUME_OLLAMA_LOG to that file.".into(),
+    }
 }
 
 /* ------------------------------------------------------------------ profiling */
@@ -592,6 +862,9 @@ pub struct ProfileResult {
     pub samples: Vec<Sample>,
     /// llama.cpp's configuration from Ollama's log, when the log is readable.
     pub engine_config: Option<EngineConfig>,
+    /// Why Ollama's log could not be read, when it could not (for example a system journal this
+    /// account may not read), so the UI can say what to change.
+    pub engine_config_note: Option<String>,
     /// What each NPU did during the run, measured rather than assumed.
     pub npu: Vec<NpuActivity>,
 }
@@ -755,7 +1028,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], c
         }
     }
     let now = || crate::lock(state).now_ms();
-    let log_before = log_len();
+    let log_before = log_mark();
     let baseline = req.baseline_s.unwrap_or(5.0).clamp(0.0, 60.0);
     let npu_before: Vec<NpuSnapshot> = npus.iter().map(|(_, l)| npu_snapshot(l)).collect();
     let t_request = now();
@@ -849,6 +1122,7 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], c
         let to = t_done + 2000.0;
         (c.catalog_now(), c.history.iter().filter(|s| s.t_ms >= from && s.t_ms <= to).cloned().collect::<Vec<_>>())
     };
+    let (engine_config, engine_config_note) = engine_config(&log_before);
     Ok(ProfileResult {
         model: req.model,
         ollama_version: version,
@@ -862,7 +1136,8 @@ pub fn profile(state: &Shared, req: ProfileRequest, npus: &[(String, String)], c
         output_chars: chars,
         catalog,
         samples,
-        engine_config: engine_config(log_before),
+        engine_config,
+        engine_config_note,
         npu,
     })
 }

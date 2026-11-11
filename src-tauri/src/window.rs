@@ -53,6 +53,30 @@ pub fn open_in_browser(url: &Url) {
             }
         });
     }
+    #[cfg(target_os = "linux")]
+    {
+        let target = url.as_str().to_string();
+        let _ = std::thread::Builder::new().name("machlume-open-link".into()).spawn(move || {
+            use std::process::Stdio;
+            // xdg-open hands the address to the desktop's default browser; GLib's gio is the fallback
+            // where xdg-utils is not installed. Each is run by its full path with the address as its
+            // only argument (after gio's "open"), and waited for, so it leaves no zombie.
+            for (program, args) in [("/usr/bin/xdg-open", &[][..]), ("/usr/bin/gio", &["open"][..])] {
+                let started = crate::linux::host_command(std::path::Path::new(program)).args(args).arg(&target).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+                if let Ok(mut child) = started {
+                    let _ = child.wait();
+                    return;
+                }
+            }
+        });
+    }
+}
+
+/// The WebKitGTK setting `main` makes before anything else runs, if any. With NVIDIA's proprietary
+/// driver loaded, WebKitGTK's DMA-BUF renderer shows a blank window on many systems (tauri-apps/tauri
+/// issue 9394), so it is turned off, unless the variable is already set either way.
+pub fn webkit_env(nvidia: bool, already_set: bool) -> Option<(&'static str, &'static str)> {
+    (nvidia && !already_set).then_some(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"))
 }
 
 /// Creates the main window from its entry in tauri.conf.json (where `create` is false, so it opens
@@ -95,5 +119,13 @@ mod tests {
             assert!(!is_web(&url(other)), "{other}");
             assert!(!may_navigate(&url(other)), "{other}");
         }
+    }
+
+    #[test]
+    fn dmabuf_renderer_is_turned_off_only_for_nvidia() {
+        assert_eq!(webkit_env(true, false), Some(("WEBKIT_DISABLE_DMABUF_RENDERER", "1")));
+        assert_eq!(webkit_env(true, true), None, "a value the user set stays");
+        assert_eq!(webkit_env(false, false), None);
+        assert_eq!(webkit_env(false, true), None);
     }
 }

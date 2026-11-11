@@ -156,17 +156,17 @@ fn bench_cancel(state: State<'_, Arc<AppState>>) {
     state.cancel.store(true, Ordering::SeqCst);
 }
 
-/// What can run work on the NPU (DirectML, Level Zero, OpenVINO), tested now. Loading OpenVINO
-/// the first time takes a moment, so it runs off the UI thread.
+/// What can run work on the NPU (DirectML on Windows, Level Zero, OpenVINO), tested now. Loading
+/// OpenVINO the first time takes a moment, so it runs off the UI thread.
 #[tauri::command]
 async fn npu_runtimes(state: State<'_, Arc<AppState>>, luid: Option<String>) -> Result<npu::NpuRuntimes, String> {
     let state = state.inner().clone();
     blocking(move || {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         {
             Ok(npu::runtimes(&state.hardware, luid.as_deref()))
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = (state, luid);
             Ok(npu::NpuRuntimes::default())
@@ -183,16 +183,16 @@ async fn bench_npu(state: State<'_, Arc<AppState>>, request: npu::NpuBenchReques
     let _job = st.claim("A benchmark")?;
     let st = st.clone();
     blocking(move || {
-        #[cfg(all(windows, target_arch = "x86_64"))]
+        #[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
         {
             npu::bench(&st.hardware, &request, st.cancel.clone(), move |e| {
                 let _ = on_event.send(e);
             })
         }
-        #[cfg(not(all(windows, target_arch = "x86_64")))]
+        #[cfg(not(all(any(windows, target_os = "linux"), target_arch = "x86_64")))]
         {
             let _ = (st, request, on_event);
-            Err::<npu::NpuBenchOutput, String>("NPU benchmarks need Windows on x64.".into())
+            Err::<npu::NpuBenchOutput, String>("NPU benchmarks need Windows or Linux on x86-64.".into())
         }
     })
     .await
@@ -220,7 +220,14 @@ async fn session_load(state: State<'_, Arc<AppState>>, id: String) -> Result<ser
 /// and returns its path. Nothing else is written outside the app's own folders.
 #[tauri::command]
 async fn report_save(app: tauri::AppHandle, name: String, html: String) -> Result<String, String> {
-    let dir = app.path().download_dir().map_err(|e| e.to_string())?.join("MachLume Studio");
+    // On Linux, Tauri finds Downloads in the XDG user directories (~/.config/user-dirs.dirs); where
+    // those are not set up it finds none, and ~/Downloads, where browsers then save, is the folder.
+    let downloads = match app.path().download_dir() {
+        Ok(dir) => dir,
+        Err(e) if cfg!(target_os = "linux") => std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|h| h.is_absolute()).map(|h| h.join("Downloads")).ok_or_else(|| e.to_string())?,
+        Err(e) => return Err(e.to_string()),
+    };
+    let dir = downloads.join("MachLume Studio");
     blocking(move || session::save_report(&dir, &name, &html).map(|p| p.display().to_string())).await
 }
 

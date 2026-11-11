@@ -1,12 +1,20 @@
 //! Intel's Level Zero interface to the NPU (ze_api.h): the driver OpenVINO and Windows ML's
-//! OpenVINO execution provider run models through. The loader, ze_loader.dll, is loaded from
-//! System32 only (Intel's graphics and NPU drivers install it there), and initialised for NPUs
-//! (Level Zero calls them VPUs) only, so the GPU's Level Zero driver is not started.
+//! OpenVINO execution provider run models through. On Windows the loader, ze_loader.dll, is loaded
+//! from System32 only (Intel's graphics and NPU drivers install it there). On Linux the loader,
+//! libze_loader.so.1, is found by the dynamic linker in the system library folders, where Intel's
+//! linux-npu-driver packages install it. It is initialised for NPUs (Level Zero calls them VPUs)
+//! only, so the GPU's Level Zero driver is not started.
+//!
+//! On Linux this is verified only on a PC without the loader (the "not installed" answer); not yet
+//! with Intel's NPU driver installed.
 
 use std::ffi::c_void;
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+#[cfg(windows)]
 use windows::Win32::Foundation::HMODULE;
-use windows::core::{PCSTR, s, w};
+#[cfg(windows)]
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+#[cfg(windows)]
+use windows::core::{PCSTR, w};
 
 const ZE_INIT_FLAG_VPU_ONLY: u32 = 1 << 1;
 const ZE_DEVICE_TYPE_VPU: u32 = 5;
@@ -83,16 +91,16 @@ pub fn npus() -> Result<Vec<LevelZeroNpu>, String> {
     type DeviceProps = unsafe extern "system" fn(*mut c_void, *mut DeviceProperties) -> u32;
     type DriverProps = unsafe extern "system" fn(*mut c_void, *mut DriverProperties) -> u32;
     type ApiVersion = unsafe extern "system" fn(*mut c_void, *mut u32) -> u32;
-    let lib = unsafe { LoadLibraryExW(w!("ze_loader.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.map_err(|_| "The Level Zero loader (ze_loader.dll) is not installed in System32.".to_string())?;
-    let init: Init = entry(lib, s!("zeInit"))?;
-    let driver_get: DriverGet = entry(lib, s!("zeDriverGet"))?;
-    let device_get: DeviceGet = entry(lib, s!("zeDeviceGet"))?;
-    let device_props: DeviceProps = entry(lib, s!("zeDeviceGetProperties"))?;
-    let driver_props: DriverProps = entry(lib, s!("zeDriverGetProperties"))?;
-    let api_version: ApiVersion = entry(lib, s!("zeDriverGetApiVersion"))?;
+    let lib = loader()?;
+    let init: Init = entry(&lib, "zeInit")?;
+    let driver_get: DriverGet = entry(&lib, "zeDriverGet")?;
+    let device_get: DeviceGet = entry(&lib, "zeDeviceGet")?;
+    let device_props: DeviceProps = entry(&lib, "zeDeviceGetProperties")?;
+    let driver_props: DriverProps = entry(&lib, "zeDriverGetProperties")?;
+    let api_version: ApiVersion = entry(&lib, "zeDriverGetApiVersion")?;
     let r = unsafe { init(ZE_INIT_FLAG_VPU_ONLY) };
     if r != 0 {
-        return Err(format!("No Level Zero NPU driver is installed (zeInit returned {r:#x})."));
+        return Err(no_driver(r));
     }
     let mut n = 0u32;
     unsafe { driver_get(&mut n, std::ptr::null_mut()) };
@@ -113,7 +121,11 @@ pub fn npus() -> Result<Vec<LevelZeroNpu>, String> {
             // SAFETY: zeroed is a valid bit pattern for this plain C struct.
             let mut p: DeviceProperties = unsafe { std::mem::zeroed() };
             p.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
-            p.next = &mut luid as *mut LuidProperties as *mut c_void;
+            // LUIDs are Windows' adapter ids. On Linux the extension is not asked for, so a driver
+            // that does not know it cannot fail the call; the NPU is matched by its device ID.
+            if cfg!(windows) {
+                p.next = &mut luid as *mut LuidProperties as *mut c_void;
+            }
             if unsafe { device_props(dev, &mut p) } != 0 || p.kind != ZE_DEVICE_TYPE_VPU {
                 continue;
             }
@@ -135,11 +147,56 @@ pub fn npus() -> Result<Vec<LevelZeroNpu>, String> {
     Ok(out)
 }
 
+#[cfg(windows)]
+type Lib = HMODULE;
+#[cfg(target_os = "linux")]
+type Lib = &'static crate::linux::Library;
+
+#[cfg(windows)]
+fn loader() -> Result<Lib, String> {
+    unsafe { LoadLibraryExW(w!("ze_loader.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.map_err(|_| "The Level Zero loader (ze_loader.dll) is not installed in System32.".to_string())
+}
+
+/// The Level Zero loader, opened once and then kept for as long as the app runs, as on Windows. A
+/// failed attempt is not kept, so "Check again" finds a loader installed after the app started.
+#[cfg(target_os = "linux")]
+fn loader() -> Result<Lib, String> {
+    static LOADER: std::sync::OnceLock<crate::linux::Library> = std::sync::OnceLock::new();
+    if let Some(l) = LOADER.get() {
+        return Ok(l);
+    }
+    match crate::linux::Library::open("libze_loader.so.1") {
+        Ok(l) => Ok(LOADER.get_or_init(|| l)),
+        Err(e) if e.contains("No such file") => Err("The Level Zero loader (libze_loader.so.1) is not installed. It and Intel's NPU user-space driver come with Intel's linux-npu-driver (github.com/intel/linux-npu-driver).".into()),
+        Err(e) => Err(format!("The Level Zero loader (libze_loader.so.1) could not be loaded: {e}.")),
+    }
+}
+
+#[cfg(windows)]
+fn no_driver(r: u32) -> String {
+    format!("No Level Zero NPU driver is installed (zeInit returned {r:#x}).")
+}
+
+#[cfg(target_os = "linux")]
+fn no_driver(r: u32) -> String {
+    format!("Level Zero found no NPU driver it could start (zeInit returned {r:#x}). Intel's NPU user-space driver (libze_intel_npu or libze_intel_vpu) comes with Intel's linux-npu-driver (github.com/intel/linux-npu-driver), and it needs access to the NPU's /dev/accel device.")
+}
+
 /// An entry point of ze_loader.dll, with the signature `T` from ze_api.h.
-fn entry<T>(lib: HMODULE, name: PCSTR) -> Result<T, String> {
-    let p = unsafe { GetProcAddress(lib, name) }.ok_or_else(|| "ze_loader.dll is missing a Level Zero entry point.".to_string())?;
+#[cfg(windows)]
+fn entry<T>(lib: &Lib, name: &str) -> Result<T, String> {
+    let missing = || "ze_loader.dll is missing a Level Zero entry point.".to_string();
+    let c = std::ffi::CString::new(name).map_err(|_| missing())?;
+    let p = unsafe { GetProcAddress(*lib, PCSTR(c.as_ptr() as *const u8)) }.ok_or_else(missing)?;
     // SAFETY: the caller names the function's signature from ze_api.h.
     Ok(unsafe { std::mem::transmute_copy::<unsafe extern "system" fn() -> isize, T>(&p) })
+}
+
+/// An entry point of libze_loader.so.1, with the signature `T` from ze_api.h.
+#[cfg(target_os = "linux")]
+fn entry<T: Copy>(lib: &Lib, name: &str) -> Result<T, String> {
+    // SAFETY: the caller names the function's signature from ze_api.h.
+    unsafe { lib.sym(name) }.map_err(|_| "libze_loader.so.1 is missing a Level Zero entry point.".to_string())
 }
 
 /// coreClockRate has no unit in the specification; Intel's NPU driver reports hertz (1,600,000,000)
@@ -161,6 +218,17 @@ mod tests {
         assert_eq!(std::mem::size_of::<DeviceProperties>(), 368);
         assert_eq!(std::mem::size_of::<LuidProperties>(), 32);
         assert_eq!(std::mem::size_of::<DriverProperties>(), 40);
+    }
+
+    /// Without Intel's NPU driver the answer says what to install; with it, every device listed has
+    /// a vendor.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn npus_on_this_machine() {
+        match npus() {
+            Ok(list) => assert!(list.iter().all(|n| n.vendor_id != 0), "{list:?}"),
+            Err(e) => assert!(e.contains("libze_loader.so.1") || e.contains("zeInit"), "{e}"),
+        }
     }
 
     #[test]

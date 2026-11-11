@@ -1,26 +1,29 @@
-//! Running work on the NPU, and finding out what can. Detection (hardware/npu.rs), live counters
-//! (telemetry/dxcore.rs) and execution are kept apart: a runtime is "ready" only when it opened the
-//! NPU, and a workload counts as having run on the NPU only when OpenVINO names the NPU as its
-//! execution device and Windows counted NPU engine time for this process while it ran.
+//! Running work on the NPU, and finding out what can. Detection (hardware/npu.rs, npu_linux.rs), live
+//! counters (telemetry/dxcore.rs, linux_npu.rs) and execution are kept apart: a runtime is "ready"
+//! only when it opened the NPU, and a workload counts as having run on the NPU only when OpenVINO
+//! names the NPU as its execution device and the NPU's own counters recorded engine time while it ran
+//! (on Windows for this process; on Linux, where the kernel does not split it by process, in total).
 //!
-//! The runtimes: DirectML (through Direct3D 12, any vendor whose driver supports it), Intel's Level
-//! Zero NPU driver, and OpenVINO, which runs the benchmark. AMD's (VitisAI) and Qualcomm's (QNN)
-//! NPU runtimes are named, not driven.
+//! The runtimes: DirectML (through Direct3D 12, any vendor whose driver supports it; Windows only),
+//! Intel's Level Zero NPU driver, and OpenVINO, which runs the benchmark. AMD's (VitisAI) and
+//! Qualcomm's (QNN) NPU runtimes are named, not driven.
 
 pub mod ir;
 
 #[cfg(windows)]
 pub mod d3d12;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod level_zero;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub mod openvino;
 
 use crate::bench::Stat;
 use crate::hardware::HardwareInfo;
 use crate::hardware::npu::NpuInfo;
 use serde::{Deserialize, Serialize};
+#[cfg(any(windows, target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(any(windows, target_os = "linux"))]
 use std::time::Instant;
 
 #[derive(Serialize, Clone, Debug)]
@@ -30,6 +33,7 @@ pub struct Fact {
     pub value: String,
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 fn fact(label: &str, value: impl Into<String>) -> Fact {
     Fact { label: label.into(), value: value.into() }
 }
@@ -112,15 +116,30 @@ pub fn on_npu_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) 
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 static OPENVINO: std::sync::OnceLock<openvino::OpenVino> = std::sync::OnceLock::new();
 
 #[cfg(windows)]
 const OPENVINO_HINT: &str = "Install it (for example `pip install openvino`) to run work on the NPU. MachLume Studio looks in the package folders of the Pythons and conda environments in your user folder or under Program Files, and in INTEL_OPENVINO_DIR. For a virtual environment elsewhere, set MACHLUME_OPENVINO to its `Lib\\site-packages\\openvino\\libs` folder and restart the app.";
 
+#[cfg(target_os = "linux")]
+const OPENVINO_HINT: &str = "Install it to run work on the NPU: `pip install openvino` in your user's Python or a virtual environment, or Intel's archive under /opt/intel. MachLume Studio looks in your user's Python, virtual environments, conda, pyenv, Poetry and pipx folders, the system's Python packages, /opt/intel/openvino* and INTEL_OPENVINO_DIR. For a virtual environment elsewhere, set MACHLUME_OPENVINO to its `lib/python3.X/site-packages/openvino/libs` folder and restart the app. The NPU also needs Intel's user-space NPU driver (github.com/intel/linux-npu-driver) and access to /dev/accel/accel0.";
+
+/// Why a folder OpenVINO was found in is left alone, in words.
+#[cfg(windows)]
+fn skipped_reason(_dir: &std::path::Path) -> String {
+    "other accounts on this PC can usually write to that folder, so a library placed there could run in your account".into()
+}
+
+#[cfg(target_os = "linux")]
+fn skipped_reason(dir: &std::path::Path) -> String {
+    let why = openvino::untrusted_reason(dir).unwrap_or_else(|| "another account could change it".into());
+    format!("{why}, so a library placed there could run in your account")
+}
+
 /// The installed OpenVINO, loaded once per run of the app. A failed search is not kept, so
 /// "Check again" finds an OpenVINO installed after the app started.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn openvino() -> Result<&'static openvino::OpenVino, String> {
     if let Some(ov) = OPENVINO.get() {
         return Ok(ov);
@@ -134,10 +153,7 @@ pub fn openvino() -> Result<&'static openvino::OpenVino, String> {
         }
     }
     for d in &found.skipped {
-        why.push(format!(
-            "OpenVINO in {} was not loaded: other accounts on this PC can usually write to that folder, so a library placed there could run in your account. To use it anyway, set MACHLUME_OPENVINO to that folder and restart MachLume Studio.",
-            d.display()
-        ));
+        why.push(format!("OpenVINO in {} was not loaded: {}. To use it anyway, set MACHLUME_OPENVINO to that folder and restart MachLume Studio.", d.display(), skipped_reason(d)));
     }
     if why.is_empty() {
         why.push("OpenVINO is not installed.".into());
@@ -149,20 +165,21 @@ pub fn openvino() -> Result<&'static openvino::OpenVino, String> {
 }
 
 /// Everything that can (or cannot) run work on the NPU, tested now, on the NPU thread.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn runtimes(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
     let (hw, luid) = (hw.clone(), luid.map(str::to_string));
     on_npu_thread(move || runtimes_here(&hw, luid.as_deref()))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn runtimes_here(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
     let t0 = Instant::now();
     let Some(n) = pick(hw, luid) else {
         return NpuRuntimes { took_ms: 0.0, ..Default::default() };
     };
     let mut out = NpuRuntimes { name: n.name.clone(), luid: n.luid.clone(), ..Default::default() };
-    // DirectML, through Direct3D 12.
+    // DirectML, through Direct3D 12: Windows only.
+    #[cfg(windows)]
     out.checks.push(match &n.luid {
         Some(l) => match d3d12::check(l, n.driver.key.as_deref()) {
             Ok(level) => RuntimeCheck {
@@ -212,6 +229,7 @@ fn runtimes_here(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
         });
     } else {
         let (label, detail) = match n.vendor.as_str() {
+            "AMD" if cfg!(target_os = "linux") => ("AMD Ryzen AI Software", "AMD's NPUs run models through Ryzen AI Software (with the amdxdna driver and XRT) on Linux too. MachLume Studio does not drive it yet, so it cannot run work on this NPU."),
             "AMD" => ("AMD Ryzen AI Software", "AMD's NPUs run models through Ryzen AI Software (ONNX Runtime with the VitisAI execution provider). MachLume Studio does not drive it yet, so it cannot run work on this NPU."),
             "Qualcomm" => ("Qualcomm AI Engine Direct", "Qualcomm's Hexagon NPU runs models through Qualcomm AI Engine Direct (ONNX Runtime's QNN execution provider). MachLume Studio does not drive it yet, so it cannot run work on this NPU."),
             _ => ("Vendor runtime", "MachLume Studio knows no runtime for this vendor's NPU."),
@@ -222,7 +240,7 @@ fn runtimes_here(hw: &HardwareInfo, luid: Option<&str>) -> NpuRuntimes {
     out
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn openvino_check(ov: &openvino::OpenVino, n: &NpuInfo, info: &mut Option<OpenVinoNpu>) -> RuntimeCheck {
     let base = |status: &str, detail: String, facts: Vec<Fact>| RuntimeCheck { id: "openvino".into(), label: "OpenVINO".into(), status: status.into(), detail, facts };
     let core = match ov.core() {
@@ -234,7 +252,8 @@ fn openvino_check(ov: &openvino::OpenVino, n: &NpuInfo, info: &mut Option<OpenVi
     let version = ov.version.split('-').next().unwrap_or(&ov.version).to_string();
     let mut facts = vec![fact("Version", &version), fact("Devices", devices.join(", ")), fact("Folder", ov.dir.display().to_string())];
     if !devices.iter().any(|d| d == "NPU") {
-        return base("unavailable", format!("OpenVINO {version} is installed but lists no NPU device."), facts);
+        let more = if cfg!(target_os = "linux") { " Its NPU plugin needs Intel's user-space NPU driver (github.com/intel/linux-npu-driver) and access to /dev/accel/accel0." } else { "" };
+        return base("unavailable", format!("OpenVINO {version} is installed but lists no NPU device.{more}"), facts);
     }
     let p = |k: &str| core.property("NPU", k).ok();
     let v = OpenVinoNpu {
@@ -247,11 +266,13 @@ fn openvino_check(ov: &openvino::OpenVino, n: &NpuInfo, info: &mut Option<OpenVi
         luid: p("DEVICE_LUID").and_then(|h| openvino::luid_key_from_hex(&h)),
         memory_bytes: p("NPU_DEVICE_TOTAL_MEM_SIZE").and_then(|s| s.parse().ok()),
     };
-    if v.luid.is_some() && n.luid.is_some() && v.luid != n.luid {
+    // LUIDs identify adapters on Windows only; on Linux the NPU's key is its PCI address.
+    let windows_luid = n.luid.as_deref().is_some_and(|l| l.starts_with("luid_"));
+    if windows_luid && v.luid.is_some() && v.luid != n.luid {
         return base("unavailable", format!("OpenVINO's NPU ({}) is a different device from this one.", v.device_name), facts);
     }
     facts.insert(1, fact("NPU architecture", &v.architecture));
-    if v.luid.is_some() {
+    if windows_luid && v.luid.is_some() {
         facts.insert(2, fact("Same device as Windows lists", "yes, by LUID"));
     }
     *info = Some(v);
@@ -293,7 +314,8 @@ pub struct NpuResult {
     pub weight_gbs: Option<f64>,
     /// NPU engine time per inference, all processes (ms).
     pub npu_busy_ms: Option<f64>,
-    /// NPU engine time per inference that Windows attributes to this app (ms).
+    /// NPU engine time per inference that the OS attributes to this app (ms). Windows only: Linux
+    /// does not split NPU time by process.
     pub own_busy_ms: Option<f64>,
     /// Share of the timed wall time the NPU's engine was busy.
     pub busy_share: Option<f64>,
@@ -309,7 +331,7 @@ pub struct NpuBenchOutput {
     pub results: Vec<NpuResult>,
     pub npu: NpuRuntimes,
     pub compiler_note: Option<String>,
-    /// Every workload that finished ran on the NPU, confirmed by OpenVINO and by Windows' counters.
+    /// Every workload that finished ran on the NPU, confirmed by OpenVINO and by the NPU's own counters.
     pub verified: bool,
     pub started_wall_ms: f64,
     pub total_ms: f64,
@@ -335,23 +357,45 @@ pub fn compiler_reason(e: &str) -> String {
 }
 
 /// Rows of the output to check against the CPU reference.
+#[cfg(any(test, all(any(windows, target_os = "linux"), target_arch = "x86_64")))]
 fn check_rows(m: usize) -> Vec<usize> {
     let mut r = vec![0, m / 3, (2 * m) / 3, m - 1];
     r.dedup();
     r
 }
 
+/// The NPU's cumulative engine time in µs, for every process.
+#[cfg(windows)]
+fn npu_busy_us(key: &str) -> Option<u64> {
+    crate::telemetry::dxcore::busy_us(key)
+}
+
+#[cfg(target_os = "linux")]
+fn npu_busy_us(key: &str) -> Option<u64> {
+    crate::telemetry::linux_npu::busy_us(key)
+}
+
+/// The NPU's cumulative engine time in µs for one process. Linux does not split it by process.
+#[cfg(windows)]
+fn npu_own_busy_us(key: &str, pid: u32) -> Option<u64> {
+    crate::telemetry::dxcore::busy_us_for_process(key, pid)
+}
+
+#[cfg(target_os = "linux")]
+fn npu_own_busy_us(_key: &str, _pid: u32) -> Option<u64> {
+    None
+}
+
 /// Runs the workloads on the NPU through OpenVINO, timing each and checking its output.
-#[cfg(all(windows, target_arch = "x86_64"))]
+#[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
 pub fn bench(hw: &HardwareInfo, req: &NpuBenchRequest, cancel: std::sync::Arc<AtomicBool>, emit: impl Fn(NpuBenchEvent) + Send + 'static) -> Result<NpuBenchOutput, String> {
     let (hw, req) = (hw.clone(), req.clone());
     on_npu_thread(move || bench_here(&hw, &req, &cancel, emit))
 }
 
-#[cfg(all(windows, target_arch = "x86_64"))]
+#[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
 fn bench_here(hw: &HardwareInfo, req: &NpuBenchRequest, cancel: &AtomicBool, emit: impl Fn(NpuBenchEvent)) -> Result<NpuBenchOutput, String> {
     use crate::bench::kernels::{f16_to_f32, f32_to_f16};
-    use crate::telemetry::dxcore;
     let t0 = Instant::now();
     let started_wall_ms = crate::telemetry::wall_ms();
     let npu = runtimes_here(hw, None);
@@ -416,8 +460,8 @@ fn bench_here(hw: &HardwareInfo, req: &NpuBenchRequest, cancel: &AtomicBool, emi
             r.first_ms = Some(tf.elapsed().as_secs_f64() * 1e3);
             req.infer()?;
             // Timed loop, with the NPU's own counters read around it.
-            let busy0 = luid.as_deref().and_then(dxcore::busy_us);
-            let own0 = luid.as_deref().and_then(|l| dxcore::busy_us_for_process(l, pid));
+            let busy0 = luid.as_deref().and_then(npu_busy_us);
+            let own0 = luid.as_deref().and_then(|l| npu_own_busy_us(l, pid));
             let tl = Instant::now();
             let mut lat = Vec::new();
             while (tl.elapsed().as_secs_f64() < seconds || lat.len() < 5) && lat.len() < 2000 && !cancel.load(Ordering::SeqCst) {
@@ -426,8 +470,8 @@ fn bench_here(hw: &HardwareInfo, req: &NpuBenchRequest, cancel: &AtomicBool, emi
                 lat.push(t.elapsed().as_secs_f64() * 1e3);
             }
             let wall_ms = tl.elapsed().as_secs_f64() * 1e3;
-            let busy1 = luid.as_deref().and_then(dxcore::busy_us);
-            let own1 = luid.as_deref().and_then(|l| dxcore::busy_us_for_process(l, pid));
+            let busy1 = luid.as_deref().and_then(npu_busy_us);
+            let own1 = luid.as_deref().and_then(|l| npu_own_busy_us(l, pid));
             let n = lat.len().max(1) as f64;
             if lat.is_empty() {
                 return Err("Stopped before it was timed.".into());
@@ -441,6 +485,11 @@ fn bench_here(hw: &HardwareInfo, req: &NpuBenchRequest, cancel: &AtomicBool, emi
                 let busy = b.saturating_sub(a) as f64 / 1e3;
                 r.npu_busy_ms = Some(busy / n);
                 r.busy_share = Some((busy / wall_ms).min(1.0));
+                // Without a per-process counter (Linux), the device's rate comes from all of its
+                // engine time, which this benchmark dominates while it runs.
+                if cfg!(target_os = "linux") && busy > 0.0 {
+                    r.device_gops = Some(w.ops / (busy / n / 1e3) / 1e9);
+                }
             }
             if let (Some(a), Some(b)) = (own0, own1) {
                 let own = b.saturating_sub(a) as f64 / 1e3 / n;
@@ -507,7 +556,7 @@ mod tests {
 
     /// The NPU benchmark on this PC; needs an NPU and OpenVINO, so it is opt-in:
     /// `cargo test --lib npu_bench_on_this_machine -- --ignored --nocapture`.
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
     #[test]
     #[ignore]
     fn npu_bench_on_this_machine() {
@@ -520,7 +569,7 @@ mod tests {
 
     /// As the app does it: the runtime check from one worker thread, which then ends, and the
     /// benchmark from another. Before the NPU thread this crashed the process.
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
     #[test]
     #[ignore]
     fn npu_bench_after_check_on_another_thread() {
@@ -543,16 +592,18 @@ mod tests {
         assert_eq!(on_npu_thread(|| std::thread::current().id()), a);
     }
 
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
     #[test]
     fn runtimes_describe_this_machine() {
         let hw = crate::hardware::discover();
+        let t = std::time::Instant::now();
         let r = runtimes(&hw, None);
         if pick(&hw, None).is_none() {
             assert!(r.checks.is_empty());
+            assert!(t.elapsed().as_secs_f64() < 5.0, "with no NPU there is nothing to load");
             return;
         }
-        assert!(r.checks.iter().any(|c| c.id == "directml"));
+        assert_eq!(r.checks.iter().any(|c| c.id == "directml"), cfg!(windows), "DirectML is Windows only");
         for c in &r.checks {
             assert!(["ready", "unavailable", "not-installed", "not-supported"].contains(&c.status.as_str()), "{c:?}");
             assert!(!c.detail.is_empty());

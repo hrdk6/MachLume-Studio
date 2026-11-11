@@ -12,7 +12,9 @@
 //! peak figure for an NPU that was found. Nothing here needs administrator rights.
 
 use super::npu_specs::{self, PublishedPeak};
-use super::{luid_key, vendor_name};
+#[cfg(windows)]
+use super::luid_key;
+use super::vendor_name;
 use serde::Serialize;
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]

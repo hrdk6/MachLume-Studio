@@ -331,6 +331,42 @@ pub fn pci_ids() -> Option<String> {
     PATHS.iter().find_map(|p| std::fs::read(p).ok()).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/* ------------------------------------------------------------------ host programs */
+
+/// A command that runs a program of the host system (journalctl, xdg-open) by its absolute path.
+/// Started from an AppImage (APPDIR is set), the app's environment points into the image: its
+/// libraries, GTK and GStreamer modules, data folders. A host program, and a browser it starts, must
+/// not load those, so the child gets the environment `host_env` leaves.
+pub fn host_command(program: &Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    if let Some(appdir) = std::env::var_os("APPDIR") {
+        cmd.env_clear().envs(host_env(std::env::vars_os(), &appdir));
+    }
+    cmd
+}
+
+/// The environment without an AppImage's part: every colon-separated entry under `appdir` is removed
+/// from each variable, a variable left empty is dropped, and so are the variables the AppImage runtime
+/// sets for itself (APPDIR, APPIMAGE, ARGV0, OWD). An `appdir` that is not an absolute path below the
+/// root removes no entries.
+pub fn host_env(vars: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>, appdir: &std::ffi::OsStr) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    use std::ffi::{OsStr, OsString};
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    let appdir = Path::new(appdir);
+    let image = appdir.is_absolute() && appdir.parent().is_some();
+    let inside = |entry: &[u8]| image && Path::new(OsStr::from_bytes(entry)).starts_with(appdir);
+    vars.into_iter()
+        .filter(|(name, _)| !["APPDIR", "APPIMAGE", "ARGV0", "OWD"].iter().any(|own| name.as_os_str() == OsStr::new(own)))
+        .filter_map(|(name, value)| {
+            if !value.as_bytes().split(|&b| b == b':').any(inside) {
+                return Some((name, value));
+            }
+            let kept = value.as_bytes().split(|&b| b == b':').filter(|&entry| !inside(entry)).collect::<Vec<_>>().join(&b':');
+            (!kept.is_empty()).then(|| (name, OsString::from_vec(kept)))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,5 +440,175 @@ mod tests {
         assert_eq!(unsafe { getpid() } as u32, std::process::id());
         assert!(unsafe { lib.sym::<unsafe extern "C" fn()>("no_such_symbol_here") }.is_err());
         assert!(Library::open("libdefinitely-not-installed.so.9").is_err());
+    }
+
+    #[test]
+    fn host_programs_get_no_appimage_paths() {
+        let env = |pairs: &[(&str, &str)]| pairs.iter().map(|(n, v)| (n.into(), v.into())).collect::<Vec<(std::ffi::OsString, std::ffi::OsString)>>();
+        let image = "/tmp/.mount_MachLuX1";
+        let started = env(&[
+            ("PATH", "/tmp/.mount_MachLuX1/usr/bin:/usr/local/bin:/usr/bin"),
+            ("LD_LIBRARY_PATH", "/tmp/.mount_MachLuX1/usr/lib:/tmp/.mount_MachLuX1/usr/lib/x86_64-linux-gnu:"),
+            ("XDG_DATA_DIRS", "/tmp/.mount_MachLuX1/usr/share/:/usr/local/share:/usr/share"),
+            ("GIO_MODULE_DIR", "/tmp/.mount_MachLuX1/usr/lib/gio/modules"),
+            ("PYTHONPATH", "/tmp/.mount_MachLuX1x/lib::/opt/lib"),
+            ("XDG_CURRENT_DESKTOP", "ubuntu:GNOME"),
+            ("HOME", "/home/u"),
+            ("APPDIR", image),
+            ("APPIMAGE", "/home/u/MachLume_Studio.AppImage"),
+            ("ARGV0", "./MachLume_Studio.AppImage"),
+            ("OWD", "/home/u"),
+        ]);
+        // A folder whose name only begins like the image's is not inside it; other values stay as they were.
+        let host = env(&[
+            ("PATH", "/usr/local/bin:/usr/bin"),
+            ("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
+            ("PYTHONPATH", "/tmp/.mount_MachLuX1x/lib::/opt/lib"),
+            ("XDG_CURRENT_DESKTOP", "ubuntu:GNOME"),
+            ("HOME", "/home/u"),
+        ]);
+        assert_eq!(host_env(started, std::ffi::OsStr::new(image)), host);
+        // An APPDIR that names no image folder removes only the runtime's own variables.
+        for appdir in ["/", "relative/dir", ""] {
+            assert_eq!(host_env(env(&[("PATH", "/usr/bin"), ("APPDIR", appdir)]), std::ffi::OsStr::new(appdir)), env(&[("PATH", "/usr/bin")]), "{appdir}");
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ accounts and groups */
+
+/// A user account from the user database.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Account {
+    pub name: String,
+    /// The account's primary group.
+    pub gid: u32,
+}
+
+/// A group from the group database.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub name: String,
+    /// The accounts the group lists as members. Accounts whose primary group it is are not listed.
+    pub members: Vec<String>,
+}
+
+/// Runs a reentrant getpw*_r or getgr*_r lookup with a buffer that grows until the entry fits.
+/// `call` returns the lookup's error number, or the entry (`None` when there is none).
+fn lookup<T>(mut call: impl FnMut(&mut [libc::c_char]) -> Result<Option<T>, libc::c_int>) -> Option<T> {
+    let mut buf = vec![0 as libc::c_char; 4096];
+    loop {
+        match call(&mut buf) {
+            Ok(v) => return v,
+            Err(libc::ERANGE) if buf.len() < 1 << 22 => buf.resize(buf.len() * 4, 0),
+            Err(_) => return None,
+        }
+    }
+}
+
+/// The account with user id `uid`, from the user database (getpwuid_r, so accounts from LDAP or
+/// systemd-userdb count as well as those in /etc/passwd). `None` when no account has that id.
+pub fn account(uid: u32) -> Option<Account> {
+    lookup(|buf| {
+        // SAFETY: an all-zero passwd is valid; every pointer is valid for the call and `buf` holds buf.len() bytes.
+        let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut out: *mut libc::passwd = std::ptr::null_mut();
+        let r = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut out) };
+        if r != 0 {
+            return Err(r);
+        }
+        if out.is_null() || pwd.pw_name.is_null() {
+            return Ok(None);
+        }
+        // SAFETY: on success pw_name points to a NUL-terminated string inside `buf`.
+        let name = unsafe { CStr::from_ptr(pwd.pw_name) }.to_string_lossy().into_owned();
+        Ok(Some(Account { name, gid: pwd.pw_gid }))
+    })
+}
+
+/// The group with group id `gid`, from the group database (getgrgid_r). `None` when no group has that id.
+pub fn group(gid: u32) -> Option<Group> {
+    lookup(|buf| {
+        // SAFETY: an all-zero group is valid; every pointer is valid for the call and `buf` holds buf.len() bytes.
+        let mut grp: libc::group = unsafe { std::mem::zeroed() };
+        let mut out: *mut libc::group = std::ptr::null_mut();
+        let r = unsafe { libc::getgrgid_r(gid, &mut grp, buf.as_mut_ptr(), buf.len(), &mut out) };
+        if r != 0 {
+            return Err(r);
+        }
+        if out.is_null() || grp.gr_name.is_null() {
+            return Ok(None);
+        }
+        // SAFETY: on success gr_name and the NULL-terminated gr_mem list point into `buf`.
+        let name = unsafe { CStr::from_ptr(grp.gr_name) }.to_string_lossy().into_owned();
+        let mut members = Vec::new();
+        let mut p = grp.gr_mem;
+        while !p.is_null() && !unsafe { *p }.is_null() {
+            members.push(unsafe { CStr::from_ptr(*p) }.to_string_lossy().into_owned());
+            p = unsafe { p.add(1) };
+        }
+        Ok(Some(Group { name, members }))
+    })
+}
+
+/// The id of the group named `name` (getgrnam_r). `None` when there is no such group.
+pub fn group_id(name: &str) -> Option<u32> {
+    let c = CString::new(name).ok()?;
+    lookup(|buf| {
+        // SAFETY: an all-zero group is valid; every pointer is valid for the call and `buf` holds buf.len() bytes.
+        let mut grp: libc::group = unsafe { std::mem::zeroed() };
+        let mut out: *mut libc::group = std::ptr::null_mut();
+        let r = unsafe { libc::getgrnam_r(c.as_ptr(), &mut grp, buf.as_mut_ptr(), buf.len(), &mut out) };
+        if r != 0 {
+            return Err(r);
+        }
+        Ok((!out.is_null()).then_some(grp.gr_gid))
+    })
+}
+
+/// Whether the account running the app belongs to `group` in the group database (getgrouplist).
+/// Unlike `in_group`, which counts the groups this process has, this also counts a membership added
+/// after the session started, which takes effect only when the user signs in again. `None` when the
+/// group or the account is unknown.
+pub fn account_in_group(group: &str) -> Option<bool> {
+    let gid = group_id(group)?;
+    // SAFETY: geteuid has no preconditions.
+    let me = account(unsafe { libc::geteuid() })?;
+    let user = CString::new(me.name).ok()?;
+    let mut size: libc::c_int = 64;
+    loop {
+        let mut groups = vec![0 as libc::gid_t; size as usize];
+        let mut count = size;
+        // SAFETY: `groups` holds `count` entries; on overflow getgrouplist returns -1 and sets `count` to the number needed.
+        let r = unsafe { libc::getgrouplist(user.as_ptr(), me.gid, groups.as_mut_ptr(), &mut count) };
+        if r >= 0 {
+            let n = (count.max(0) as usize).min(groups.len());
+            return Some(groups[..n].contains(&gid));
+        }
+        if count <= size || count > 1 << 16 {
+            return None;
+        }
+        size = count;
+    }
+}
+
+#[cfg(test)]
+mod account_tests {
+    use super::*;
+
+    #[test]
+    fn this_account_and_its_groups() {
+        // SAFETY: getuid and getgid have no preconditions.
+        let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+        let me = account(uid).expect("the account running the tests is in the user database");
+        assert!(!me.name.is_empty());
+        let g = group(me.gid).expect("its primary group exists");
+        assert!(!g.name.is_empty());
+        assert_eq!(group_id(&g.name), Some(me.gid));
+        assert_eq!(account_in_group(&g.name), Some(true), "an account belongs to its primary group");
+        assert!(group(gid).is_some());
+        assert_eq!(group_id("machlume-no-such-group"), None);
+        assert_eq!(account_in_group("machlume-no-such-group"), None);
+        assert_eq!(account(u32::MAX - 7), None);
     }
 }
