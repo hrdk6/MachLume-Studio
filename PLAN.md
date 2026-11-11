@@ -20,6 +20,7 @@ shown as unavailable, never filled in.
 | 7 | Diagnostics and recommendations | Correlation engine verdicts per session; recommendations over the user's own models | **Done.** Nine evidence-labelled observations per run, compared with the run's prediction. "Your models" checks every Ollama model for memory fit (within 5% of what Ollama loaded for Llama 3 8B) and a predicted or measured chat speed. It also gives thread-count advice and integrated-GPU advice. Thread advice was checked against real runs at 7 and 14 threads (below), and now prefers such runs over the kernel sweep. Saved runs can be compared side by side and exported as self-contained HTML reports. A first-run checklist guides a new user |
 | 9 | NPU | NPUs found as their own accelerators, with driver status and published peaks; live NPU counters, and the missing ones listed with their reason; work run on the NPU and confirmed by the runtime and by Windows' counters; NPU activity recorded in every profiled run | **Done on the development PC** ([docs/NPU.md](docs/NPU.md)). DXCore, Plug and Play and PCI IDs find the Intel AI Boost, with driver 32.0.100.4778 and its status. DXCore gives busy time, shared memory and per-process NPU time; clock, temperature and power are listed as unavailable with the reason. DirectML cannot open the NPU: the driver installs no Direct3D 12 user-mode driver on this Windows build. Level Zero and OpenVINO can. Five OpenVINO workloads ran on the NPU, confirmed by OpenVINO and by Windows' per-process NPU time, with outputs within 0.06% of the CPU: 3.13 TOPS FP16 at best, and 53.7 GB/s of weight reads for one token. A Llama 3 run in Ollama used 0 ms of NPU time. AMD and Qualcomm NPUs are untested |
 | 8 | Packaging and validation | Installer build, permission review, overhead measurement, documentation | **Done for 0.2.0; 0.3.0 released 2026-11-03.** NSIS installer built (unsigned). Permission review: 16 allow-listed commands, one file read (Ollama's log) and one write location (Downloads\MachLume Studio); IGCL loaded from System32 only (DESKTOP_ARCHITECTURE.md §6). Overhead measured on the release build: the collector (milestone 3), and the whole app at 0.2% of one core on the Overview and 0.6% on the Live monitor. The Overview was 32% before an animation fix and the redesign. CI runs the Rust tests and clippy on Windows. Not done: code signing |
+| 10 | Linux | The app on Linux with a native side of its own: hardware discovery, telemetry, NPUs, Ollama's log, packages and updates, with every reading it cannot take shown as unavailable with the reason; Windows unchanged | **Done on the development PC for Linux (2026-11-11).** An i5-10210U laptop with UHD Graphics on i915, Ubuntu 26.10: 40 metrics read as a normal user, 7 listed unavailable with the reason (RAPL power, root-only since CVE-2020-8694, among them), the collector at 1.6–3.8 ms per sample. The release build's .deb and .rpm were built and signed, and the app ran from it: every screen in WebKitGTK, without Windows wording. Unverified on hardware: xe, amdgpu, NVIDIA (NVML), NPUs on Linux, and a profiled Ollama run there (docs/LINUX.md, "Verified so far") |
 
 ## Highest-risk question, answered
 
@@ -54,6 +55,9 @@ without disturbing it?* Yes, on the development PC:
    on those PCs and on other Intel generations.
 7. The first release with updates: the owner's signing key, the public releases repository, and a
    release workflow that signs, writes `latest.json` and publishes there (2026-11-10 note).
+8. Linux on more hardware: a profiled Ollama run (service and journal), an NVIDIA, an AMD and an xe
+   GPU, and an Intel NPU with OpenVINO, each recorded as evidence; then the first release with Linux
+   packages, which also runs the AppImage build for the first time.
 
 ## Status notes
 
@@ -407,3 +411,56 @@ without disturbing it?* Yes, on the development PC:
     - The test builds were made without link-time optimisation, to save time; the updater does not
       depend on it. The installer's growth from the plugin was not measured.
     - The About screen's links to the source, MODEL.md and issues point at the private repository.
+- 2026-11-11: Linux, at the owner's request (DECISIONS.md, "Linux" and "Updates on Linux";
+  [docs/LINUX.md](docs/LINUX.md)).
+  - **Added.**
+    - Linux discovery from `/proc` and `/sys`: CPU topology, hybrid core types and caches, memory, GPUs
+      keyed by PCI address and named by NVML, amdgpu or pci.ids, NPUs from PCI IDs and
+      `/sys/class/accel` with what to do when a driver, firmware or `/dev/accel` access is missing.
+    - Linux telemetry: CPU, effective clock, memory, swap, PSI, major faults, the package sensor,
+      thermal zones, throttling, fans, battery, disks, network; RAPL when readable, otherwise
+      unavailable with the reason; GPUs from the drivers (RC6 residency, `gpu_busy_percent`, NVML) and
+      the DRM client statistics of the user's programs; intel_vpu's busy time, memory and clock.
+    - OpenVINO and Level Zero through dlopen, from folders no other account can change, and the NPU
+      benchmark on Linux. Ollama's log from a file or the systemd journal (journalctl by its full path),
+      with a note in the run when it cannot be read. Links through xdg-open, the crash log under
+      `~/.local/share`, a GTK dialog for a failed start, WebKitGTK's DMA-BUF renderer off with NVIDIA's
+      driver. llama.cpp's own default thread count per system (`cpu.defaultThreads`).
+    - The UI on Linux: OS-aware wording everywhere the app said Windows, WebView2, DXCore or Device
+      Manager; PCI keys on every live screen; a missing reading's reason in place of an empty tile or
+      chart; the top bar without readings the PC lacks; WebKitGTK named as itself.
+    - Updates by installation type: the AppImage replaced in place and restarted (`restart_app`, the
+      app's 19th command); .deb and .rpm announced with the release page and the install command.
+    - Packages and release: an AppImage, a .deb and an .rpm (`tauri.linux.conf.json`, desktop entry,
+      AppStream metadata), built on Ubuntu 22.04 in the release workflow; a job without secrets checks
+      every signature and writes latest.json for every platform and SHA256SUMS. CI runs the Rust tests
+      and clippy on Linux too.
+    - Also: NPU runtime checks per NPU, a confirmation before clearing local data, the profiler's GPU
+      chart with every engine, the intro skipping a film the engine cannot decode, and the GPU client
+      search made incremental after it cost up to 39 ms every 2 s.
+  - **Checked.**
+    - Rust on Linux: 114 tests (2 opt-in NPU tests skipped) and clippy with warnings denied. The
+      Windows build: clippy with warnings denied, from Linux (`--target x86_64-pc-windows-msvc`, with
+      the C and resource steps stubbed, since a check never links); its tests run in CI on Windows.
+    - The UI: typecheck, lint, 284 unit tests and 48 end-to-end tests in Chromium (3 new on a
+      Linux-shaped PC: the screens, an AppImage update, a .deb update).
+    - The probe on the development PC: 40 metrics and 7 unavailable, each with its reason; the readings
+      match the machine (4 cores, 8 threads, caches, 4 llama.cpp threads, UHD Graphics on i915).
+    - A release build signed with a throwaway key: `machlume-studio_0.3.0_amd64.deb` and
+      `machlume-studio-0.3.0-1.x86_64.rpm` with their signatures, `machlume-studio.desktop` and the
+      AppStream metadata inside; the manifest script wrote latest.json and SHA256SUMS from them and
+      refused a .deb with one byte changed.
+    - The app from that build, headless under Xvfb with a throwaway profile: the window mapped in 0.5 s
+      with the window class the desktop entry names; Overview, Hardware, Live monitor, AI profiler, Your
+      models, Measure, Verify and About rendered in WebKitGTK. Five things it showed were fixed: Windows'
+      "busiest engine", the power tile's empty sub-line, the overflowing power reason, a GPU chart title
+      and "Safari 60".
+  - **Not done.**
+    - Neither workflow has run on GitHub; the AppImage is built only there.
+    - No profiled Ollama run on Linux yet: Ollama is not installed on the development PC, and this
+      session's safety policy blocked running a downloaded Ollama binary. The log parsing is tested on
+      Linux-shaped logs and journal output.
+    - On hardware this PC lacks: xe, amdgpu, NVIDIA and NPUs (ASSUMPTIONS.md A-40 to A-46); RAPL with
+      access granted.
+    - Whether WebKitGTK grants the window cross-origin isolation (WebAssembly threads) is not yet
+      checked; the Verify screen says so when it does not.

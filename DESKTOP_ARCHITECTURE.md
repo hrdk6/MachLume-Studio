@@ -22,7 +22,9 @@ how it was established.
 
 **What carries over unchanged:** the model, the benchmarks, both in-window engines, the charts and
 the screens. All of it runs inside the desktop app's WebView2, which is Chromium 155 on this PC, with
-WebGPU. The desktop app is this codebase plus the native parts.
+WebGPU. The desktop app is this codebase plus the native parts. On Linux (since 2026-11-11) the same UI
+runs in WebKitGTK, which has no WebGPU: the GPU benchmarks are Windows only, and §4b lists what the
+Linux native side reads.
 
 ## 2. Framework: Tauri 2
 
@@ -280,6 +282,35 @@ table:
 
 Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENABLE=1` enables it).
 
+## 4b. What Linux exposes on the development PC (measured)
+
+Intel Core i5-10210U (4 cores, 8 threads), Intel UHD Graphics on i915, 7.6 GB RAM, Ubuntu 26.10 with
+Linux 7.3, read as a normal user on 2026-11-11 (`cargo run --example probe`). The providers are
+`telemetry/linux.rs` (kernel counters), `linux_gpu.rs` (GPU drivers, DRM client statistics, NVML) and
+`linux_npu.rs` (the NPU driver); docs/LINUX.md lists every source.
+
+| Metric | Source | Status here | Notes |
+|---|---|---|---|
+| CPU busy, total and per logical processor | `/proc/stat` | Available | Time-based, not scaled by clock speed as Task Manager's utility is |
+| CPU effective clock, % of base | `cpufreq/cpuinfo_avg_freq`, `base_frequency` | Available | 2.9 GHz, 181% of the 1.6 GHz base, at light load |
+| Memory available, in use, committed, swap | `/proc/meminfo` | Available | |
+| Memory pressure | `/proc/vmstat` pgmajfault, `/proc/pressure/memory` | Available | Major faults per second, not Windows' pages per second; PSI's stall share as well |
+| CPU package temperature | hwmon `coretemp` "Package id 0" | Available | 70 °C: the die's own sensor, which Windows needs a kernel driver to read |
+| Thermal zones | `/sys/class/thermal` | 7 available | acpitz, PCH, DPTF sensors; the policy device fixed at 20 °C and a sensor reading 0.05 °C are left out |
+| Thermal throttling | `cpu0/thermal_throttle/package_throttle_total_time_ms` | Available | Share of time throttled |
+| CPU package, core, iGPU, DRAM power | RAPL `energy_uj` | Unavailable | Mode 0400 root since CVE-2020-8694; listed with the reason and how to allow it |
+| Battery discharge | `power_supply/BAT0` current × voltage | Available | Reads nothing on mains power |
+| GPU busy share | i915 RC6 residency | Available | 41% awake with the desktop drawing |
+| GPU engines | DRM `fdinfo` of the user's processes | Available | render, copy, video, video-enhance |
+| GPU memory, clock | DRM `fdinfo` resident memory; `gt_act_freq_mhz` | Available | 0.34 GB; 300 MHz idle |
+| GPU temperature, power | — | Unavailable | i915 reports none for an integrated GPU; its power is RAPL's uncore domain |
+| DRAM bandwidth (live) | uncore PMU through perf | Unavailable | perf_event_paranoid 4 keeps it to root |
+| Disk, network | `/proc/diskstats`, `/proc/net/dev` | Available | Whole disks and physical interfaces only |
+
+40 metrics are available and 7 listed unavailable with the reason. **Collector cost:** 1.6 to 3.8 ms per
+sample in a debug build. The GPU provider finds new GPU clients every 2 s (0.4 ms) and searches every
+process every 30 s (5 ms); a full search every 2 s cost up to 39 ms and was changed.
+
 ## 5. Inference runtimes considered
 
 | Runtime | Use | Why |
@@ -302,10 +333,12 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
   whatever answers on Ollama's port cannot send a request elsewhere, and to HTTPS for updates (below). `OLLAMA_HOST` is read as Ollama
   reads it, so a changed port is followed, and 0.0.0.0 or `::` (every interface) is reached on
   `127.0.0.1`; an address that is not loopback is refused with the reason, since this PC's counters
-  would not describe a run elsewhere. Version 1 spawns no subprocesses. Any later subprocess, such as
-  `llama-server`, is a fixed binary with validated arguments.
+  would not describe a run elsewhere. Version 1 spawned no subprocesses. Any later subprocess is a fixed
+  binary, run by its full path, with validated arguments: on Linux, `/usr/bin/journalctl` to read
+  Ollama's log from the system journal (fixed arguments, stopped after 5 s, at most 16 MiB read) and
+  `/usr/bin/xdg-open` with a validated web address; later perhaps `llama-server`.
 - **The window shows only the app.** A web link (http or https) that the user clicks opens in the
-  default browser, through the Windows shell. The window never navigates away from the app, and any
+  default browser, through the Windows shell, or `xdg-open` on Linux. The window never navigates away from the app, and any
   other kind of address is refused.
 - **Updates.** Tauri's updater plugin asks
   `https://github.com/hrdk6/MachLume-Studio-releases/releases/latest/download/latest.json`, fixed in
@@ -343,17 +376,25 @@ Ollama's log also showed that it set the Intel Arc iGPU aside (`OLLAMA_IGPU_ENAB
   half-written one. If the app hits an internal error (a Rust panic), it appends what failed and where
   to `%LOCALAPPDATA%\app.machlumestudio.desktop\logs\crash.log`, which starts over past 1 MB and is
   never sent anywhere.
-- **The command surface (20):**
+- **Linux.** The same rules, in Linux's terms (docs/LINUX.md): everything read from `/proc` and `/sys`
+  is readable by a normal user; RAPL power, root-only there, is reported unavailable with the reason.
+  NVML and Level Zero are loaded by their bare names from the system's library folders; OpenVINO only
+  from a folder that it, every folder above it and the library belong to the user or root and no other
+  account can write. Sessions and the crash log live in `~/.local/share/app.machlumestudio.desktop`.
+  An AppImage updates itself after the same signature check; a .deb or .rpm is only announced, since
+  installing it needs administrator rights (docs/DECISIONS.md, "Updates on Linux").
+- **The command surface (21):**
   - hardware and telemetry (6): hardware info, catalogue, subscribe, history, sampling interval, pause;
   - Ollama (3): status, model facts, profile a run;
   - native CPU benchmarks (2): run, and stop (which also stops a profiled run);
   - NPU (2): runtime check, benchmark;
   - sessions (4): save, list, load, delete;
   - reports (1): save;
+  - restart (1): start the app again after an update installed in place (the AppImage);
   - updates (2, the updater plugin's): check, and download and install.
 
   Each command is listed in `src-tauri/capabilities/default.json`. The build generates one permission
-  per command of the app's own 18 (`src-tauri/build.rs`), so a command missing from the list cannot be
+  per command of the app's own 19 (`src-tauri/build.rs`), so a command missing from the list cannot be
   called. The updater's two are granted by the plugin's own permissions, `updater:allow-check` and
   `updater:allow-download-and-install`; its other commands are not.
 - **Local by default.** Sessions are stored in the app's data folder. Nothing is uploaded. Collection can be paused, and sessions deleted or

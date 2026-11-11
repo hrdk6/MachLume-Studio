@@ -1,17 +1,19 @@
 # MachLume Studio
 
-MachLume Studio is a Windows desktop app. It watches what a PC's hardware does while a local language
-model runs, measures the ceilings that hardware can actually reach, and predicts with a roofline model how
+MachLume Studio is a desktop app for Windows and Linux. It watches what a PC's hardware does while a
+local language model runs, measures the ceilings that hardware can actually reach, and predicts with a roofline model how
 fast a model will go. It then checks the prediction against a real run. When the prediction is wrong, it
 shows by how much and which measured cause explains it.
 
 **Download:** [MachLume Studio Desktop 0.3.0 (preview)](https://github.com/hrdk6/MachLume-Studio/releases/tag/desktop-v0.3.0)
 is an unsigned installer, so Windows SmartScreen asks once. Earlier previews were called Roofline Lab.
 0.3.0 installs beside one and copies its saved runs across on first start. You can then uninstall
-Roofline Lab.
+Roofline Lab. From the next release, each one also carries Linux packages: an AppImage, a .deb and an
+.rpm ([docs/LINUX.md](docs/LINUX.md)).
 
-It is a Tauri 2 app: a Rust core reads the PC's own telemetry, and the interface runs in Windows' WebView2
-window. What it does:
+It is a Tauri 2 app: a Rust core reads the PC's own telemetry, and the interface runs in the system's web
+view, WebView2 on Windows and WebKitGTK on Linux. What it does (on Windows; Linux reads the same
+quantities from /proc and /sys, as [docs/LINUX.md](docs/LINUX.md) lists):
 - **Live telemetry,** read without administrator rights or drivers:
   - CPU per core and effective clock;
   - memory and hard page faults;
@@ -113,8 +115,10 @@ Measured on the development laptop (Core Ultra 5 225H):
 Architecture, telemetry matrix and permissions: [DESKTOP_ARCHITECTURE.md](DESKTOP_ARCHITECTURE.md).
 Milestones and status: [PLAN.md](PLAN.md).
 
-**Build it from source.** It needs Rust (stable, MSVC), the Visual Studio C++ build tools and Node 22.12 or newer;
-WebView2 ships with Windows 11. [Ollama](https://ollama.com) is optional and enables the AI profiler.
+**Build it from source.** It needs Rust (stable) and Node 22.12 or newer. On Windows, also the Visual Studio C++
+build tools (MSVC); WebView2 ships with Windows 11. On Linux, WebKitGTK 4.1 and the other packages
+[docs/LINUX.md](docs/LINUX.md#build-from-source) lists. [Ollama](https://ollama.com) is optional and enables
+the AI profiler.
 
 ```bash
 npx tauri dev
@@ -127,14 +131,16 @@ Measure with a release build:
 npx tauri build
 ```
 
-The build writes an installer to `src-tauri/target/release/bundle/nsis/`. The Rust tests run on the
-machine's real counters:
+The build writes an installer to `src-tauri/target/release/bundle/nsis/` on Windows, and an AppImage, a
+.deb and an .rpm under `src-tauri/target/release/bundle/` on Linux. The Rust tests run on the machine's
+real counters:
 
 ```bash
 cargo test --lib --manifest-path src-tauri/Cargo.toml
 ```
 
-**Privacy and permissions.**
+**Privacy and permissions.** As on Windows below; the Linux equivalents (what it reads, the two programs
+it runs, the libraries it may load, and the folders) are in [docs/LINUX.md](docs/LINUX.md).
 - The app runs as a normal user and installs no drivers.
 - It reads hardware counters and the names of processes using the GPU, as Task Manager does. On Intel
   GPUs it also loads the driver's `ControlLib.dll` from System32, read only.
@@ -155,8 +161,8 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml
   report a problem; the About screen shows the version to quote.
 - On first start it copies runs saved by Roofline Lab (`%APPDATA%\app.rooflinelab.desktop\sessions`)
   into its own folder. It leaves the originals in place.
-- The UI can call only the 20 commands its capability file allows: the app's own 18, and the updater's
-  check and install.
+- The UI can call only the 21 commands its capability file allows: the app's own 19 (the 19th restarts
+  the app after an update installed in place), and the updater's check and install.
 
 ## How it works
 
@@ -410,11 +416,13 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
 - Raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` (a unit
   test fails if they differ) and commit. Tag the commit `desktop-vX.Y.Z` and push the tag.
 - The workflow stops before it builds anything if the tag does not name that version. It then runs
-  CI's checks, builds the NSIS installer on Windows with the updater's signature
-  (`npx tauri build --config src-tauri/tauri.release.conf.json`), writes `latest.json`, and drafts a
-  release for the tag in the public repository
-  [hrdk6/MachLume-Studio-releases](https://github.com/hrdk6/MachLume-Studio-releases), with the
-  installer, `latest.json` and the installer's SHA-256 in the notes. It never publishes.
+  CI's checks and builds, with the updater's signatures
+  (`npx tauri build --config src-tauri/tauri.release.conf.json`), the NSIS installer on Windows and the
+  AppImage, .deb and .rpm on Ubuntu 22.04 (so they run on Ubuntu 22.04, Debian 12, Fedora 36 and later).
+  A job without secrets checks every signature and writes `latest.json` and `SHA256SUMS`. The last job
+  drafts a release for the tag in the public repository
+  [hrdk6/MachLume-Studio-releases](https://github.com/hrdk6/MachLume-Studio-releases), with every file,
+  install lines per system and each file's SHA-256 in the notes. It never publishes.
 - An annotated tag's message (`git tag -a desktop-vX.Y.Z -m "…"`) becomes the notes the app shows with
   the update, and the start of the draft's notes. Try the installer, then publish the draft on GitHub.
   To draft it again, delete the draft and run the workflow on the tag again.
@@ -422,7 +430,7 @@ node scripts/verify-desktop.mjs --backend cpu --models smollm2-135m,qwen2.5-0.5b
   for 30 days, and drafts no release. Run by hand on a `desktop-v*` tag, it does what pushing the tag does.
 - The installer is unsigned. A step in the build job, off for now, shows where signing goes once there
   is a certificate: Tauri's `bundle.windows.signCommand`, for example with Azure Artifact Signing.
-- CI runs the checks above, and on Windows the Rust tests and clippy.
+- CI runs the checks above, and the Rust tests and clippy on Windows and on Linux.
 
 **Updates.** Installed copies read `latest.json` from the newest published full release of
 [hrdk6/MachLume-Studio-releases](https://github.com/hrdk6/MachLume-Studio-releases) (GitHub's "latest
@@ -466,7 +474,10 @@ release" skips drafts and pre-releases), so publishing the draft is what offers 
   My first naive GEMM reached only 5% of peak, so this matters.
 - **One development machine.** All evidence is from one Intel laptop. Discrete GPUs and other CPUs may
   behave differently.
-- **Windows only.** The telemetry reads Windows performance counters, DXCore and Intel's driver library.
+- **Windows and Linux, x86-64.** On Linux the GPU telemetry for xe, amdgpu and NVIDIA's driver, and NPUs,
+  are tested against recorded files only, so far; package power needs a permission Linux keeps for root;
+  WebKitGTK offers no WebGPU, so the GPU benchmarks run only on Windows. [docs/LINUX.md](docs/LINUX.md)
+  says what is verified. No macOS build.
 - **NPU support is verified on one Intel NPU.**
   - AMD and Qualcomm NPUs are detected and monitored by code that is tested only against recorded
     device data.

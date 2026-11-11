@@ -286,3 +286,66 @@ only when asked.
   signature as the plugin does (the key, the file, the signed version) before it writes the file.
 - **Given up, overall:** a TLS client in the native core (the plugin's reqwest, with rustls). Customers on
   0.3.0 and earlier install the first version with the updater by hand.
+
+## Linux (2026-11-11)
+
+At the owner's request: MachLume Studio becomes a Windows and Linux desktop app. It changes the rule of
+"A desktop app only" (2026-11-04) that the app is a Windows app and nothing else; the rest of that entry
+stands.
+
+- **One app, two native sides.** The screens, the model and the profiler are shared. Linux gets its own
+  discovery (`hardware/linux.rs`, `npu_linux.rs`) and telemetry providers (`telemetry/linux.rs`,
+  `linux_gpu.rs`, `linux_npu.rs`), read from `/proc` and `/sys` as a normal user, beside the Windows
+  ones; the UI reads the OS from `HardwareInfo.platform` and words what it shows accordingly.
+  - **Why.** The product is the telemetry and the profiler, and Linux exposes the same quantities to a
+    normal user, often more directly (the CPU package's own sensor, fans, memory pressure).
+  - **Given up:** WebGPU in the window. WebKitGTK, Tauri's engine on Linux, does not offer it, so the
+    GPU benchmarks and GPU verification run on Windows only. WebView2 is no longer the only engine the
+    screens must work in.
+- **Device keys on Linux are PCI addresses.** A GPU or NPU is keyed `pci_0000_00_02_0` in metric ids, as
+  a LUID keys it on Windows. The field keeps its name, `luid`, so sessions saved by earlier versions read
+  unchanged, and the UI treats the key as opaque except to show it.
+- **RAPL power stays unavailable without a permission, with the reason.** Linux lets only root read
+  `energy_uj` since CVE-2020-8694. The app does not ask for root and does not estimate power some other
+  way; docs/LINUX.md shows how to give an account read access and what that exposes.
+  - **Given up:** package power, and the power observations of a profiled run, on most Linux PCs.
+- **GPU engine time from the kernel's DRM client statistics, for the user's own programs.** Linux shows a
+  process's GPU files only to its owner, so an Ollama service running as the user `ollama` is not in the
+  per-engine figures. The GPU's busy share comes from the driver (RC6 residency on Intel,
+  `gpu_busy_percent` on AMD, NVML on NVIDIA) and covers every program. Labels say "(your programs)" where
+  that matters.
+- **Ollama's log from the systemd journal, through journalctl.** The official Linux install runs Ollama
+  as a system service that logs to the journal, not to a file. The app runs `/usr/bin/journalctl` by its
+  full path with fixed arguments (this boot, the `ollama.service` unit, JSON, at most 20,000 messages),
+  stops it after 5 s and reads at most 16 MiB. A file named by `MACHLUME_OLLAMA_LOG`, or
+  `~/.ollama/logs/server.log`, comes first.
+  - **Why journalctl, not the journal files.** Their format is internal to systemd, and journalctl
+    applies the journal's own access rules: an account outside the reader groups gets nothing, and the
+    profiler then says how to join one.
+  - **Given up:** "Version 1 spawns no subprocesses" (DESKTOP_ARCHITECTURE.md §6). The rule it falls
+    under is the one stated for later subprocesses: a fixed binary with validated arguments. Links open
+    the same way, through `/usr/bin/xdg-open`.
+- **Vendor libraries by dlopen, from folders no other account can change.** NVML and Level Zero by their
+  bare names (the dynamic linker finds the driver's copies in the system folders). OpenVINO from the
+  user's install only when that folder, every folder above it and the library belong to the user or to
+  root and no other account can write to them; a folder that fails is named and skipped, unless
+  `MACHLUME_OPENVINO` names it. This is the Linux form of the Windows rule (inside the user's profile or
+  Program Files).
+- **Packages built on Ubuntu 22.04: an AppImage, a .deb and an .rpm.** glibc 2.35 and WebKitGTK 4.1 are
+  the oldest they need, so they run on Ubuntu 22.04, Debian 12, Fedora 36 and later.
+  - **Given up:** Linux distributions older than those, and Arm64 builds, for now.
+
+## Updates on Linux (2026-11-11)
+
+- **The AppImage updates itself; a .deb or .rpm is announced, not installed.** Tauri's updater replaces an
+  AppImage in place, as the user, after the same signature check as on Windows, and the app then offers
+  to restart (the updater does not restart it on Linux). For a .deb or .rpm the updater would run dpkg or
+  rpm through pkexec or sudo: the app never asks for administrator rights, so it shows the new version,
+  its release page and the one command that installs it.
+  - **Given up:** one-click updates for .deb and .rpm installs.
+- **latest.json lists every package.** `linux-x86_64` and `linux-x86_64-appimage` point at the AppImage;
+  `linux-x86_64-deb` and `linux-x86_64-rpm` at the packages when the bundler signed them, so those copies
+  find their own version. A separate job without secrets checks every signature before it writes
+  latest.json and SHA256SUMS; one failed check refuses the whole release.
+- **A restart command.** `restart_app` starts the app again after an in-place update: the app's 19th
+  command, allow-listed in `capabilities/default.json`.

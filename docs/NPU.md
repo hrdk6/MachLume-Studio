@@ -10,6 +10,7 @@ the GPU. It reports three separate facts about each NPU, and never lets one stan
 
 Everything below was measured on the development laptop: Intel Core Ultra 5 225H, Intel AI Boost
 (PCI 8086:7D1D), NPU driver 32.0.100.4778 (28 April 2026), Windows 11 build 26300.
+On Linux the same three facts come from the kernel instead (section "On Linux" at the end).
 
 ## Why the NPU was missing
 
@@ -211,3 +212,26 @@ sequence: `npu_bench_after_check_on_another_thread`.
   - `bench_npu`, which shares the CPU benchmark's lock and stop flag, so only one benchmark runs at a
     time.
 - **Nothing new is written.** The benchmark's result is kept with the app's other local state.
+
+## On Linux
+
+Added 2026-11-11 (docs/LINUX.md, docs/DECISIONS.md "Linux"). The same three facts, from Linux's own
+sources. Tested against fake sysfs trees and folders; not yet run on a PC with an NPU (ASSUMPTIONS.md
+A-43, A-44).
+
+- **Detected:** PCI devices whose IDs are NPUs in the kernel's own `intel_vpu` and `amdxdna` drivers (the
+  same table Windows uses), and other processing accelerators (PCI class 0x12), each matched to the
+  device the kernel made for it in `/sys/class/accel`. The status says what is missing: no driver bound
+  (with the kernel versions that bring one), a driver bound but no device made (firmware), or a device
+  this account cannot open (the `render` group).
+- **Measured live:** `intel_vpu` reports busy time (`npu_busy_time_us`), and on newer kernels memory in
+  use and the clock; each one missing is listed with the reason. The driver asks that busy time be read
+  at most about once a second, so the reading changes once a second. Linux does not split NPU time by
+  process, so a profiled run records the NPU's time for every program, and the benchmark's NPU time is
+  the device's, which the benchmark dominates while it runs.
+- **Ran work:** OpenVINO and Level Zero load with dlopen (`libopenvino_c.so`, `libze_loader.so.1`), and
+  the benchmark is the same as on Windows. OpenVINO is found in the user's Pythons, virtual
+  environments, conda, pyenv, Poetry and pipx folders, the system's Python packages, `/opt/intel` and
+  `INTEL_OPENVINO_DIR`, and loaded only from a folder no other account can change. DirectML does not
+  exist on Linux and is not listed. Intel's NPU also needs its user-space driver from
+  [linux-npu-driver](https://github.com/intel/linux-npu-driver).
