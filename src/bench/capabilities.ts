@@ -45,6 +45,9 @@ export function parseUserAgent(ua: string, uaData?: UAData): { browser: string; 
   pick(/FxiOS\/(\d+)/, "Firefox");
   pick(/CriOS\/(\d+)/, "Chrome");
   pick(/Chrome\/(\d+)/, "Chrome");
+  // WebKitGTK (the app's engine on Linux, and GNOME Web) sends Safari's tokens with a fixed, made-up
+  // Version/: it is not Safari, and that version says nothing about it.
+  if (browser === "Unknown" && /AppleWebKit\//.test(ua) && /\b(X11|Linux)\b/.test(ua) && !/Android/.test(ua)) browser = "WebKitGTK";
   pick(/Version\/(\d+).*Safari/, "Safari");
 
   let os = "Unknown";
