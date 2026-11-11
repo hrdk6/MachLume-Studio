@@ -455,8 +455,10 @@ without disturbing it?* Yes, on the development PC:
       models, Measure, Verify and About rendered in WebKitGTK. Five things it showed were fixed: Windows'
       "busiest engine", the power tile's empty sub-line, the overflowing power reason, a GPU chart title
       and "Safari 60".
+    - CI on GitHub, on the pull request: the UI checks, the Rust tests on Windows (75 passed, 2 opt-in
+      skipped) and on Ubuntu 24.04 (114 passed, 2 opt-in skipped), and clippy on both, all passed.
   - **Not done.**
-    - Neither workflow has run on GitHub; the AppImage is built only there.
+    - The release workflow has not run on GitHub; the AppImage is built only there.
     - No profiled Ollama run on Linux yet: Ollama is not installed on the development PC, and this
       session's safety policy blocked running a downloaded Ollama binary. The log parsing is tested on
       Linux-shaped logs and journal output.
