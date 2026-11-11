@@ -107,7 +107,7 @@ pub fn in_group(group: &str) -> Option<bool> {
 /// "Ubuntu 26.10 (Linux 7.3.0-10-generic)": the distribution's PRETTY_NAME from os-release, and the
 /// kernel release.
 pub fn os_name() -> String {
-    let pretty = ["/etc/os-release", "/usr/lib/os-release"].iter().find_map(|p| read(p)).and_then(|text| os_release_field(&text, "PRETTY_NAME")).unwrap_or_else(|| "Linux".into());
+    let pretty = ["/etc/os-release", "/usr/lib/os-release"].iter().find_map(read).and_then(|text| os_release_field(&text, "PRETTY_NAME")).unwrap_or_else(|| "Linux".into());
     match read("/proc/sys/kernel/osrelease") {
         Some(kernel) => format!("{pretty} (Linux {kernel})"),
         None => pretty,
@@ -319,6 +319,16 @@ fn dl_error() -> Option<String> {
     let e = unsafe { libc::dlerror() };
     // SAFETY: checked for null; copied at once.
     (!e.is_null()).then(|| unsafe { CStr::from_ptr(e) }.to_string_lossy().into_owned())
+}
+
+/* ------------------------------------------------------------------ the PCI ID database, read once */
+
+/// The PCI ID database's text, from the first copy installed in the places `pci_names` looks (hwdata's
+/// or pciutils'), for a caller that names several devices with `pci_names_in`. `None` when no copy is
+/// installed. Bytes that are not UTF-8 are replaced rather than failing the whole file.
+pub fn pci_ids() -> Option<String> {
+    const PATHS: [&str; 4] = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids", "/usr/share/pciids/pci.ids"];
+    PATHS.iter().find_map(|p| std::fs::read(p).ok()).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 #[cfg(test)]
