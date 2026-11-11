@@ -125,6 +125,22 @@ describe("literals in a sentence", () => {
     expect(code("Each token reads 4.36 GB of weights.")).toEqual([]);
   });
 
+  it("finds Linux paths and commands, without the sentence's punctuation", () => {
+    expect(code("The log is in ~/.local/share/app.machlumestudio.desktop/logs/crash.log.")).toEqual(["~/.local/share/app.machlumestudio.desktop/logs/crash.log"]);
+    expect(code("It appears under /dev/accel once loaded, and in /sys/class/accel.")).toEqual(["/dev/accel", "/sys/class/accel"]);
+    expect(code("OpenVINO in /usr/lib/x86_64-linux-gnu (version 2026.4)")).toEqual(["/usr/lib/x86_64-linux-gnu"]);
+    expect(code('Run sudo systemctl edit ollama.service, add Environment="OLLAMA_IGPU_ENABLE=1" under [Service], then sudo systemctl restart ollama.')).toEqual([
+      "sudo systemctl edit ollama.service",
+      'Environment="OLLAMA_IGPU_ENABLE=1"',
+      "[Service]",
+      "sudo systemctl restart ollama",
+    ]);
+    expect(code("Install it with sudo apt install ./MachLume-Studio_0.5.0_amd64.deb.")).toEqual(["sudo apt install ./MachLume-Studio_0.5.0_amd64.deb"]);
+    expect(code("(to join it: sudo usermod -aG render $USER, then log in again)")).toEqual(["sudo usermod -aG render $USER"]);
+    // Rates and ratios are not paths.
+    expect(code("It read 12 MB/s, and/or more.")).toEqual([]);
+  });
+
   it("loses no text", () => {
     const s = "Set OLLAMA_IGPU_ENABLE=1, then restart.";
     expect(splitLiterals(s).join("")).toBe(s);

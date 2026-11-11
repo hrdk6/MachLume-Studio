@@ -6,6 +6,7 @@ import type { Route } from "../ui/router";
 import { stat } from "./analysis";
 import { COLD_LOAD_MS, type SavedSession } from "./calibration";
 import { forcedThreads, measuredByThreads, threadCandidates } from "./models";
+import { currentOs, type Os } from "./platform";
 
 export interface Best {
   value: number;
@@ -96,6 +97,10 @@ export function experiments(ctx: {
   profileAgeDays: number | null;
   logical: number;
   performanceCores: number;
+  /** llama.cpp's default thread count here (threads.ts `llamaDefaultThreads`); without it, its Windows rule. */
+  defaultThreads?: number;
+  /** The OS the text is worded for; the one the app runs on unless given. */
+  os?: Os;
 }): Experiment[] {
   const out: Experiment[] = [];
   const { sessions } = ctx;
@@ -111,7 +116,7 @@ export function experiments(ctx: {
     const main = bests.model;
     const tried = new Set(measuredByThreads(sessions, main).map((r) => r.threads));
     for (const s of sessions) if (s.result.model === main && s.result.engineConfig?.threads) tried.add(s.result.engineConfig.threads);
-    const untried = threadCandidates(ctx.logical, ctx.performanceCores)
+    const untried = threadCandidates(ctx.logical, ctx.performanceCores, ctx.defaultThreads)
       .filter((n) => !tried.has(n))
       .sort((a, b) => b - a);
     if (untried.length)
@@ -133,7 +138,7 @@ export function experiments(ctx: {
     out.push({
       id: "remeasure",
       title: "Measure the CPU again",
-      body: `Every prediction uses ceilings measured ${Math.round(ctx.profileAgeDays)} days ago. Drivers, power plans and firmware updates move them.`,
+      body: `Every prediction uses ceilings measured ${Math.round(ctx.profileAgeDays)} days ago. ${(ctx.os ?? currentOs()) === "linux" ? "Kernel updates, power profiles" : "Drivers, power plans"} and firmware updates move them.`,
       action: { label: "Measure", route: "measure" },
     });
   if (bests?.decode) {

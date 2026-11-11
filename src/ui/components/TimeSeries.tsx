@@ -109,6 +109,11 @@ export function TimeSeries(props: {
   caption?: string;
   /** Shown instead of lines when there is no data. */
   empty?: string;
+  /**
+   * Why this PC cannot supply the reading at all (the catalogue's reason, common.tsx `missingReason`): shown
+   * instead of `empty` while there is no data, so the chart does not wait for data that never comes.
+   */
+  unavailable?: string;
   /** Label of the right edge: "now" for live charts, "end" for recordings. */
   endLabel?: string;
   /** The part the chart is about, as a glyph before the title. */
@@ -173,9 +178,18 @@ export function TimeSeries(props: {
       </div>
       {empty && (
         <div class="screen-empty">
-          <div>
-            <p>{props.empty ?? "Waiting for data"}</p>
-          </div>
+          {props.unavailable ? (
+            <div style={{ maxWidth: "52ch" }}>
+              <p>Not available on this PC</p>
+              <small class="muted" style={{ display: "block" }}>
+                {props.unavailable}
+              </small>
+            </div>
+          ) : (
+            <div>
+              <p>{props.empty ?? "Waiting for data"}</p>
+            </div>
+          )}
         </div>
       )}
       <svg

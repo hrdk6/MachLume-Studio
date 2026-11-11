@@ -68,6 +68,12 @@ describe("next experiments", () => {
 
   it("ask for a fresh measurement when the ceilings are old", () => {
     expect(experiments({ ...base, profileAgeDays: 30 }).some((x) => x.id === "remeasure")).toBe(true);
+    expect(experiments({ ...base, profileAgeDays: 30, os: "windows" }).find((x) => x.id === "remeasure")!.body).toBe(
+      "Every prediction uses ceilings measured 30 days ago. Drivers, power plans and firmware updates move them.",
+    );
+    expect(experiments({ ...base, profileAgeDays: 30, os: "linux" }).find((x) => x.id === "remeasure")!.body).toBe(
+      "Every prediction uses ceilings measured 30 days ago. Kernel updates, power profiles and firmware updates move them.",
+    );
     expect(experiments(base).some((x) => x.id === "remeasure")).toBe(false);
   });
 

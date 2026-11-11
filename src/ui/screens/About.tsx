@@ -3,7 +3,8 @@ import { ENGINE_VERSION } from "../../model/catalog";
 import { WLLAMA_VERSION } from "../../engine/wllama";
 import { clearAllLocalData, setState, useAppState } from "../../state/store";
 import { isDesktop } from "../../desktop/native";
-import { checkForUpdate, installUpdate, progressText, updateErrorText, useUpdateStatus, type UpdateStatus } from "../../desktop/updates";
+import { checkForUpdate, installUpdate, packageInstall, progressText, releasePage, restartToFinish, updateErrorText, useUpdateStatus, type UpdateStatus } from "../../desktop/updates";
+import { crashLogPath, useOs } from "../../desktop/platform";
 import { useRoute } from "../router";
 import { Notice } from "../components/bits";
 
@@ -39,13 +40,34 @@ function UpdateState({ status: u, checked }: { status: UpdateStatus; checked: st
               {u.notes}
             </p>
           )}
-          <button class="btn" type="button" onClick={() => void installUpdate()}>
-            Download and install {u.version}
-          </button>
-          <p class="small faint">
-            The installer runs only if its signature matches this app's key. MachLume Studio then closes while it installs and opens again as {u.version},
-            with your saved runs and settings. Finish any run first.
-          </p>
+          {u.way === "installer" && (
+            <>
+              <button class="btn" type="button" onClick={() => void installUpdate()}>
+                Download and install {u.version}
+              </button>
+              <p class="small faint">
+                The installer runs only if its signature matches this app's key. MachLume Studio then closes while it installs and opens again as {u.version},
+                with your saved runs and settings. Finish any run first.
+              </p>
+            </>
+          )}
+          {u.way === "in-place" && (
+            <>
+              <button class="btn" type="button" onClick={() => void installUpdate()}>
+                Download and install {u.version}
+              </button>
+              <p class="small faint">
+                The new AppImage replaces this one only if its signature matches this app's key. MachLume Studio then asks you to restart it; your saved runs and
+                settings stay. Finish any run first.
+              </p>
+            </>
+          )}
+          {u.way === "package" && <PackageUpdate bundle={u.bundle} version={u.version} />}
+          {u.way === "none" && (
+            <p class="small faint">
+              This copy was not installed from a release package, so it cannot update itself. Get {u.version} from its <a href={releasePage(u.version)}>release page</a>.
+            </p>
+          )}
         </div>
       );
     }
@@ -65,10 +87,30 @@ function UpdateState({ status: u, checked }: { status: UpdateStatus; checked: st
       );
     }
     case "installing":
-      return (
+      return u.way === "installer" ? (
         <p class="small">
           Checking the signature and starting the installer. MachLume Studio closes now, and opens again as {u.version} when the installer is done.
         </p>
+      ) : (
+        <p class="small">Checking the signature and replacing the AppImage with {u.version}…</p>
+      );
+    case "restart":
+      return (
+        <div class="update-offer">
+          <p class="small">
+            {u.version} is installed. This window still runs the version that was here before; restart MachLume Studio to use {u.version}.
+          </p>
+          <button class="btn" type="button" onClick={() => void restartToFinish()}>
+            Restart to finish
+          </button>
+          {u.error && (
+            <Notice kind="bad" title="MachLume Studio did not restart" role="status">
+              <p class="small">
+                {u.error} Close it and start it again: the new version is already in place.
+              </p>
+            </Notice>
+          )}
+        </div>
       );
     case "failed": {
       const title = u.during === "install" ? "The update was not installed" : u.daily ? `The daily check${checked ? ` on ${checked}` : ""} did not finish` : "Could not check for updates";
@@ -83,11 +125,34 @@ function UpdateState({ status: u, checked }: { status: UpdateStatus; checked: st
   }
 }
 
+/**
+ * A new version for a .deb or .rpm installation: those packages install with the system's package
+ * manager, which needs administrator rights, and MachLume Studio never asks for them. So it shows where
+ * the package is and the one line that installs it.
+ */
+function PackageUpdate({ bundle, version }: { bundle: string | null; version: string }) {
+  const pkg = packageInstall(bundle, version);
+  return (
+    <div class="small">
+      <p>
+        This copy was installed as a {bundle === "rpm" ? ".rpm" : ".deb"} package, which your system's package manager updates. Download{" "}
+        {pkg ? <code>{pkg.file}</code> : "the package"} from the <a href={releasePage(version)}>release page</a>, then install it from the folder you saved it in:
+      </p>
+      {pkg && (
+        <pre class="code">
+          <code>{pkg.command}</code>
+        </pre>
+      )}
+      <p class="faint">Your saved runs and settings stay. Close MachLume Studio before you install, and finish any run first.</p>
+    </div>
+  );
+}
+
 /** Which version this is, the daily check, and a newer version when there is one. */
 function Updates() {
   const s = useAppState();
   const u = useUpdateStatus();
-  const busy = u.kind === "checking" || u.kind === "downloading" || u.kind === "installing";
+  const busy = u.kind === "checking" || u.kind === "downloading" || u.kind === "installing" || u.kind === "restart";
   const checked = s.updateCheckedMs ? new Date(s.updateCheckedMs).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : null;
   return (
     <section class="panel" id="updates">
@@ -121,6 +186,8 @@ function Updates() {
 
 export function About() {
   const [cleared, setCleared] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const crashLog = crashLogPath(useOs());
   const focus = useRoute().params.get("focus");
   // The top bar's update key and the command palette open this screen at its Updates panel.
   useEffect(() => {
@@ -166,20 +233,48 @@ export function About() {
         <p class="small">
           Everything stays on this PC: recorded sessions in the app's data folder, settings and measurements in the window's local storage, and
           downloaded model weights in its cache and private file storage. The app talks to Ollama on this PC, downloads a model from Hugging Face
-          only when you ask it to verify one, and asks GitHub Releases whether a newer version is out (Updates, below). Nothing is uploaded, and there are no accounts, analytics or trackers. If something inside the app fails,
-          it notes what and where in <code>%LOCALAPPDATA%\app.machlumestudio.desktop\logs\crash.log</code>, on this PC only, for you to attach to a
-          report if you choose.
+          only when you ask it to verify one, and asks GitHub Releases whether a newer version is out (Updates, below). Nothing is uploaded, and there are no accounts, analytics or trackers.
+          {crashLog && (
+            <>
+              {" "}
+              If something inside the app fails, it notes what and where in <code>{crashLog}</code>, on this PC only, for you to attach to a report if you
+              choose.
+            </>
+          )}
         </p>
-        <button
-          class="btn danger small"
-          type="button"
-          onClick={() => {
-            clearAllLocalData();
-            setCleared(true);
-          }}
-        >
-          Clear all local data
-        </button>
+        {confirming ? (
+          <div class="row" role="group" aria-label="Confirm clearing all local data">
+            <p class="small">
+              This removes your benchmark profiles, verify runs and settings from this window. Recorded profiler sessions stay on disk; delete them in the AI
+              profiler. It cannot be undone.
+            </p>
+            <button
+              class="btn danger small"
+              type="button"
+              onClick={() => {
+                clearAllLocalData();
+                setConfirming(false);
+                setCleared(true);
+              }}
+            >
+              Clear it all
+            </button>
+            <button class="btn secondary small" type="button" onClick={() => setConfirming(false)}>
+              Keep everything
+            </button>
+          </div>
+        ) : (
+          <button
+            class="btn danger small"
+            type="button"
+            onClick={() => {
+              setCleared(false);
+              setConfirming(true);
+            }}
+          >
+            Clear all local data
+          </button>
+        )}
         {cleared && (
           <Notice kind="ok" role="status">
             <p class="small">Local profiles, runs and settings were removed. Downloaded model weights can be deleted on the Verify screen.</p>

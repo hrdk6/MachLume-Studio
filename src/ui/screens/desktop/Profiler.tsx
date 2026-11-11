@@ -15,7 +15,7 @@ import { toast } from "../../components/Toasts";
 import { bestDecode } from "../../../desktop/records";
 import { TimeSeries, type Band, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
-import { gpuLuids, PHASE_COLOR, Tile } from "./common";
+import { gpuKeys, PHASE_COLOR, Tile } from "./common";
 import { hueOf, huesOf } from "./hues";
 import { CalibrationPanel } from "./CalibrationPanel";
 import { CompareSessions } from "./Compare";
@@ -98,6 +98,13 @@ function bands(r: ProfileResult): Band[] {
 /** Chart icons sit in the caption, at its text size. */
 const ICON = 16;
 
+/** An engine's name as a chart legend shows it: "3d" as "3D", "video-enhance" as "Video enhance". */
+function engineLabel(engine: string): string {
+  if (engine === "3d") return "3D";
+  const words = engine.replace(/[-_]/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function RunCharts(props: { r: ProfileResult }) {
   const { r } = props;
   const end = r.phases.at(-1)?.endMs ?? r.doneMs;
@@ -109,7 +116,11 @@ function RunCharts(props: { r: ProfileResult }) {
     return shown.map(({ i, k }, n) => ({ label: labels[k]!, points: seriesOf(r.samples, i), color: hues[n]! }));
   };
   const b = bands(r);
-  const luid = gpuLuids(r.catalog)[0];
+  const luid = gpuKeys(r.catalog)[0];
+  // The GPU's busy share and every engine its driver reports (Windows: 3d, compute, copy...; Linux: render,
+  // copy, video..., or gfx, compute, dma... on AMD), as the Live monitor draws them.
+  const gpuIds = luid ? [`gpu.${luid}.util`, ...r.catalog.metrics.filter((m) => m.group === "gpu" && m.id.startsWith(`gpu.${luid}.`) && !m.id.endsWith(".util")).map((m) => m.id)] : [];
+  const gpuLabels = gpuIds.map((id) => (id.endsWith(".util") ? "Busy" : engineLabel(id.slice(`gpu.${luid}.`.length))));
   return (
     <div class="charts-grid">
       <TimeSeries title="CPU utilisation" icon={<Glyph name="cpu" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} endLabel="end" bands={b} series={s(["cpu.util"], ["CPU"])} />
@@ -127,7 +138,7 @@ function RunCharts(props: { r: ProfileResult }) {
           windowMs={windowMs}
           endLabel="end"
           bands={b}
-          series={s([`gpu.${luid}.compute`, `gpu.${luid}.3d`, `gpu.${luid}.copy`], ["Compute", "3D", "Copy"])}
+          series={s(gpuIds, gpuLabels)}
         />
       )}
     </div>
@@ -136,7 +147,7 @@ function RunCharts(props: { r: ProfileResult }) {
 
 function PhaseTable(props: { r: ProfileResult }) {
   const { r } = props;
-  const luid = gpuLuids(r.catalog)[0];
+  const luid = gpuKeys(r.catalog)[0];
   const rows: [string, string, string, number][] = [
     ["cpu.util", "CPU utilisation", "%", 3],
     ["cpu.freq", "CPU clock", "GHz", 3],
@@ -291,6 +302,11 @@ function Result(props: { s: Session; onSave?: () => void; saved?: SessionMeta | 
       </section>
 
       {r.engineConfig && <EngineConfigPanel cfg={r.engineConfig} matches={!r.engineConfig.modelBlob || !facts?.blob || r.engineConfig.modelBlob === facts.blob} />}
+      {!r.engineConfig && r.engineConfigNote && (
+        <Notice kind="info" title="llama.cpp's configuration is not known for this run">
+          <p class="small">{r.engineConfigNote} Without Ollama's log the prediction assumes llama.cpp's defaults.</p>
+        </Notice>
+      )}
 
       <section class="panel" aria-labelledby="tl-h">
         <h2 id="tl-h">Hardware during the run</h2>

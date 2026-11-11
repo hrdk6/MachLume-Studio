@@ -94,6 +94,12 @@ export function Intro(props: { onDone: () => void }) {
     v.muted = true;
     v.defaultMuted = true;
     const skip = () => setPhase((p) => (p === "film" ? "logo" : p));
+    // The film is H.264 (High profile). WebKitGTK plays it through GStreamer, and a Linux PC without an
+    // H.264 decoder (gst-libav, openh264 or VA-API) cannot: go straight to the logo instead of waiting.
+    if (v.canPlayType('video/mp4; codecs="avc1.640033"') === "") {
+      skip();
+      return;
+    }
     const timer = setTimeout(() => {
       if (v.currentTime === 0) skip();
     }, FILM_PATIENCE);

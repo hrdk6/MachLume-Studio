@@ -6,7 +6,7 @@
  * or sources that disagree, leave the maker unknown. Pure functions, unit-tested in
  * test/unit/desktop-vendors.test.ts.
  */
-import type { HardwareInfo } from "./native";
+import type { GpuAdapter, HardwareInfo } from "./native";
 
 export type Vendor = "intel" | "amd" | "nvidia" | "qualcomm";
 
@@ -81,4 +81,27 @@ export function cpuMaker(cpu: Pick<HardwareInfo["cpu"], "vendor" | "brand">): { 
 export function makersOf(hw: Pick<HardwareInfo, "cpu" | "gpus" | "npus">): Vendor[] {
   const all = [cpuMaker(hw.cpu).vendor, ...hw.gpus.filter((g) => !g.software).map((g) => vendorOf(g.vendor)), ...hw.npus.map((n) => vendorOf(n.vendor))];
   return [...new Set(all.filter((v): v is Vendor => v !== null))];
+}
+
+/**
+ * A device's key in metric ids, as people write it. On Linux "pci_0000_00_02_0" is the PCI address
+ * 0000:00:02.0, shown "PCI 0000:00:02.0"; on Windows "luid_0x00000000_0x0000f8ad" is the adapter's
+ * LUID, shown "LUID 0x00000000_0x0000f8ad". Any other key shows as it is.
+ */
+export function adapterKeyLabel(key: string | null | undefined): string {
+  if (!key) return "";
+  const pci = /^pci_([0-9a-f]{4,})_([0-9a-f]{2})_([0-9a-f]{2})_([0-7])$/i.exec(key);
+  if (pci) return `PCI ${pci[1]}:${pci[2]}:${pci[3]}.${pci[4]}`;
+  if (key.startsWith("luid_")) return `LUID ${key.slice(5)}`;
+  return key;
+}
+
+/**
+ * What kind of graphics adapter it is. Of the software adapters, only Windows' Basic Render Driver
+ * renders (in software, on the CPU); any other, such as a server's management controller on Linux,
+ * only drives a display.
+ */
+export function adapterKind(g: Pick<GpuAdapter, "name" | "vendorId" | "deviceId" | "software" | "integrated">): "software renderer" | "display only" | "integrated" | "discrete" {
+  if (g.software) return /Basic Render Driver/i.test(g.name) || (g.vendorId === 0x1414 && g.deviceId === 0x8c) ? "software renderer" : "display only";
+  return g.integrated ? "integrated" : "discrete";
 }

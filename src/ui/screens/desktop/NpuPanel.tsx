@@ -1,33 +1,42 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { native, type HardwareInfo, type NpuBenchOutput, type NpuInfo, type NpuResult, type NpuRuntimes, type RuntimeCheck } from "../../../desktop/native";
-import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, npuMetrics, peaks, telemetryStage, type Lamp, type Peak, type Stage } from "../../../desktop/npu";
+import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, npuMetrics, npuNotFound, peaks, telemetryStage, type Lamp, type Peak, type Stage } from "../../../desktop/npu";
+import { useOs } from "../../../desktop/platform";
 import { latest, useTelemetry } from "../../../desktop/telemetry";
 import { setState, useAppState } from "../../../state/store";
 import { bytes, sig } from "../../format";
 import { Literal, Notice } from "../../components/bits";
 import { toast } from "../../components/Toasts";
-import { prettyName } from "../../../desktop/vendors";
+import { adapterKeyLabel, prettyName } from "../../../desktop/vendors";
 import { Glyph } from "../../icons/Glyph";
 import { HEAD_ICON, Spark, Tile } from "./common";
 
-/** The runtime checks load OpenVINO, so they run once per app session unless asked again. */
-let checked: Promise<NpuRuntimes> | null = null;
+/** The runtime checks load OpenVINO, so they run once per NPU per app session unless asked again. */
+const checked = new Map<string, Promise<NpuRuntimes>>();
 
-function useRuntimes(): { rt: NpuRuntimes | null; error: string | null; recheck: () => void } {
+function useRuntimes(luid: string | null): { rt: NpuRuntimes | null; error: string | null; recheck: () => void } {
   const [rt, setRt] = useState<NpuRuntimes | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
-    if (n > 0) checked = null;
-    checked ??= native.npuRuntimes();
+    const key = luid ?? "";
+    if (n > 0) checked.delete(key);
+    let check = checked.get(key);
+    if (!check) {
+      check = native.npuRuntimes(luid ?? undefined);
+      checked.set(key, check);
+      // A failed check is not kept, so the next look tries again.
+      check.catch(() => checked.delete(key));
+    }
     let live = true;
     setRt(null);
-    checked.then((r) => live && setRt(r)).catch((e) => live && setError(String((e as Error)?.message ?? e)));
+    setError(null);
+    check.then((r) => live && setRt(r)).catch((e) => live && setError(String((e as Error)?.message ?? e)));
     return () => {
       live = false;
     };
-  }, [n]);
+  }, [n, luid]);
   return { rt, error, recheck: () => setN((k) => k + 1) };
 }
 
@@ -66,7 +75,7 @@ function Detected(props: { n: NpuInfo }) {
     ["Generation (from the PCI ID)", n.generation],
     ["Driver", [n.driver.provider, n.driver.version, n.driver.date].filter(Boolean).join(", ") || null],
     ["Driver package", [n.driver.inf, n.driver.service && `service ${n.driver.service}`].filter(Boolean).join(", ") || null],
-    ["LUID", n.luid],
+    ["Adapter", n.luid ? adapterKeyLabel(n.luid) : null],
     ["Shared memory limit", n.sharedMemoryBytes ? bytes(n.sharedMemoryBytes) : null],
     ["Device path", n.instanceId],
   ];
@@ -223,6 +232,9 @@ function PeakBars(props: { list: Peak[]; streaming: NpuResult | null }) {
 
 function Results(props: { bench: NpuBenchOutput }) {
   const b = props.bench;
+  // Windows counts NPU time per process; Linux counts it for the device only, which this benchmark
+  // dominates while it runs.
+  const perProcess = useOs() !== "linux";
   return (
     <>
       {b.compilerNote && (
@@ -254,8 +266,15 @@ function Results(props: { bench: NpuBenchOutput }) {
                 <td class="num">{r.latency ? `${sig(r.latency.median, 3)} ms` : "–"}</td>
                 <td class="num">{r.gops === null ? "–" : r.gops >= 1000 ? `${sig(r.gops / 1e3, 3)} TOPS` : `${sig(r.gops, 3)} GOPS`}</td>
                 <td class="num">{r.weightGbs === null ? "–" : `${sig(r.weightGbs, 3)} GB/s`}</td>
-                <td class="num" title="NPU engine time Windows attributes to MachLume Studio, per inference, and its share of the timed wall time">
-                  {r.ownBusyMs === null ? "–" : `${sig(r.ownBusyMs, 3)} ms`}
+                <td
+                  class="num"
+                  title={
+                    perProcess
+                      ? "NPU engine time Windows attributes to MachLume Studio, per inference, and its share of the timed wall time"
+                      : "NPU engine time of every program (Linux does not count it per program), per inference, and its share of the timed wall time"
+                  }
+                >
+                  {(perProcess ? r.ownBusyMs : r.npuBusyMs) === null ? "–" : `${sig((perProcess ? r.ownBusyMs : r.npuBusyMs)!, 3)} ms`}
                   {r.busyShare !== null && <div class="small faint">{sig(r.busyShare * 100, 2)}% of the time</div>}
                 </td>
                 <td class="num">{r.maxRelErr === null ? "–" : <span class={r.checkOk ? "tag ok" : "tag bad"}>{r.checkOk ? "matches" : "differs"}, {sig(r.maxRelErr * 100, 2)}%</span>}</td>
@@ -265,8 +284,10 @@ function Results(props: { bench: NpuBenchOutput }) {
         </table>
       </div>
       <p class="small muted">
-        Latency is wall time per inference, from this app through OpenVINO to the NPU and back. NPU busy is the engine time Windows counted for this app, so the gap between them is host
-        overhead. Each output is compared with the same computation on the CPU; FP16 rounding over thousands of terms gives errors of a few tenths of a percent.
+        Latency is wall time per inference, from this app through OpenVINO to the NPU and back.{" "}
+        {perProcess
+          ? "NPU busy is the engine time Windows counted for this app, so the gap between them is host overhead."
+          : "NPU busy is the engine time the kernel driver counted for every program together, which this benchmark dominates while it runs; the gap between them is host overhead."} Each output is compared with the same computation on the CPU; FP16 rounding over thousands of terms gives errors of a few tenths of a percent.
       </p>
     </>
   );
@@ -276,7 +297,7 @@ function NpuCard(props: { n: NpuInfo }) {
   const { n } = props;
   const t = useTelemetry();
   const app = useAppState();
-  const { rt, error, recheck } = useRuntimes();
+  const { rt, error, recheck } = useRuntimes(n.luid);
   const [run, setRun] = useState<{ fraction: number; label: string } | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const bench = benchFor(app.npuBench, n);
@@ -383,24 +404,19 @@ function NpuCard(props: { n: NpuInfo }) {
 /** The NPU section of the Hardware screen: every NPU found, or why there is none. */
 export function NpuSection(props: { hw: HardwareInfo }) {
   const { hw } = props;
+  const none = npuNotFound(hw.npuExpected, useOs());
   if (!hw.npus.length)
     return (
       <section class="panel" id="npu" aria-labelledby="npu-h">
         <h2 id="npu-h">Neural processor (NPU)</h2>
-        {hw.npuExpected ? (
-          <Notice kind="warn" title="No NPU found, but this processor has one">
-            <p class="small">
-              The {hw.npuExpected.processor} specification lists an NPU ({hw.npuExpected.tops} TOPS {hw.npuExpected.precision}), but Windows reports none. It may be turned off in the
-              firmware setup (BIOS or UEFI), or its driver may be missing: check Device Manager under Neural processors and System devices.
-            </p>
+        {none.title ? (
+          <Notice kind="warn" title={none.title}>
+            <p class="small">{none.text}</p>
           </Notice>
         ) : (
-          <p class="small">This PC has no NPU that Windows reports.</p>
+          <p class="small">{none.text}</p>
         )}
-        <p class="small muted">
-          Checked: DXCore adapters of hardware type NPU, Plug and Play devices of the ComputeAccelerator class, and PCI devices whose IDs are NPUs in Intel's and AMD's own drivers
-          (found even without a driver).
-        </p>
+        <p class="small muted">{none.checked}</p>
       </section>
     );
   return (

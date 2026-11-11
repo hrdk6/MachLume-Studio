@@ -6,7 +6,7 @@ import { sig } from "../../format";
 import { Notice, Segmented } from "../../components/bits";
 import { TimeSeries, type Series } from "../../components/TimeSeries";
 import { Glyph } from "../../icons/Glyph";
-import { gpuLuids, metricById, metricsIn, npuLuids } from "./common";
+import { gpuKeys, metricById, metricsIn, missingReason, npuKeys } from "./common";
 import { huesOf } from "./hues";
 
 /** Chart icons sit in the caption, at its text size. */
@@ -57,7 +57,7 @@ export function Monitor() {
   const avg = cost.length ? cost.reduce((a, b) => a + b, 0) / cost.length : 0;
   const interval = catalog?.intervalMs ?? 500;
   const zones = metricsIn(catalog, "thermal").filter((m) => m.id.endsWith(".temp"));
-  const gpus = gpuLuids(catalog);
+  const gpus = gpuKeys(catalog);
   const gpuName = (luid: string) => prettyName(metricById(catalog, `gpu.${luid}.util`)?.label.replace(" busiest engine", "")) || "GPU";
   // With one GPU "GPU" says which; with several, each chart names its GPU.
   const gpuTitle = (luid: string) => (gpus.length > 1 ? gpuName(luid) : "GPU");
@@ -109,16 +109,23 @@ export function Monitor() {
         <TimeSeries title="CPU utilisation" icon={<Glyph name="cpu" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["cpu.util"])} />
         <TimeSeries title="CPU clock (average over cores)" icon={<Glyph name="cpu" size={ICON} />} unit="GHz" endMs={end} windowMs={windowMs} series={series(["cpu.freq"], ["Effective frequency"])} />
         <TimeSeries
-          title="Power (RAPL through Windows)"
+          title="Processor power (RAPL)"
           icon={<Glyph name="power" size={ICON} />}
           unit="W"
           endMs={end}
           windowMs={windowMs}
           series={series(["power.package", "power.cores", "power.igpu"], ["Package", "Cores", "Integrated GPU"])}
-          empty="This PC does not expose processor power."
+          empty={missingReason(catalog, ["power.package"], ["CPU package power"]) ?? "This PC does not expose processor power."}
         />
         <TimeSeries title="Memory in use" icon={<Glyph name="memory" size={ICON} />} unit="%" yMax={100} endMs={end} windowMs={windowMs} series={series(["mem.used_pct"])} />
-        <TimeSeries title="Hard page faults (memory pressure)" icon={<Glyph name="memory" size={ICON} />} unit="pages/s" endMs={end} windowMs={windowMs} series={series(["mem.hard_faults"], ["Hard faults"])} />
+        <TimeSeries
+          title="Hard page faults (memory pressure)"
+          icon={<Glyph name="memory" size={ICON} />}
+          unit={metricById(catalog, "mem.hard_faults")?.unit ?? "pages/s"}
+          endMs={end}
+          windowMs={windowMs}
+          series={series(["mem.hard_faults"], ["Hard faults"])}
+        />
         {gpus.map((luid) => {
           const engines = metricsIn(catalog, "gpu").filter((m) => m.id.startsWith(`gpu.${luid}.`) && !m.id.endsWith(".util"));
           return (
@@ -140,7 +147,7 @@ export function Monitor() {
           .filter((luid) => metricById(catalog, `gpu.${luid}.clock`))
           .map((luid) => (
             <TimeSeries
-              title={`${gpuTitle(luid)} clock (Intel driver)`}
+              title={`${gpuTitle(luid)} clock`}
               icon={<Glyph name="gpu" size={ICON} />}
               unit="MHz"
               endMs={end}
@@ -152,12 +159,12 @@ export function Monitor() {
           .filter((luid) => metricById(catalog, `gpu.${luid}.power`))
           .map((luid) => (
             <TimeSeries
-              title={`${gpuTitle(luid)} power (Intel driver)`}
+              title={`${gpuTitle(luid)} power`}
               icon={<Glyph name="gpu" size={ICON} />}
               unit="W"
               endMs={end}
               windowMs={windowMs}
-              series={series([`gpu.${luid}.power`, "power.igpu"], ["Driver energy counter", "RAPL integrated GPU"])}
+              series={series([`gpu.${luid}.power`, "power.igpu"], ["Reported by its driver", "RAPL integrated GPU"])}
             />
           ))}
         {gpus.map((luid) => (
@@ -170,7 +177,7 @@ export function Monitor() {
             series={series([`gpu.${luid}.mem.shared`, `gpu.${luid}.mem.dedicated`], ["Shared (system RAM)", "Dedicated"])}
           />
         ))}
-        {npuLuids(catalog).map((luid) => {
+        {npuKeys(catalog).map((luid) => {
           const label = metricById(catalog, `npu.${luid}.util`)!.label.replace(/ busy$/, "");
           const name = prettyName(label);
           const engines = metricsIn(catalog, "npu").filter((m) => m.id.startsWith(`npu.${luid}.`) && !m.id.endsWith(".util") && !m.id.endsWith(".clock"));

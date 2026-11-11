@@ -61,7 +61,29 @@ export function Notice(props: { kind?: "bad" | "warn" | "ok" | "info"; title?: s
   );
 }
 
-const LITERAL = /(\/set parameter \S+ \d+|ollama pull [^\s,]*[^\s,.]|num_thread|num_ctx \d+|OLLAMA_[A-Z_]+=\d+|[A-Z]:\\[^\s),]*[^\s),.])/;
+/**
+ * Commands, settings and file paths in a sentence. Paths: Windows ("C:\\..."), the home folder ("~/...")
+ * and the Linux system folders ("/usr/...", "/dev/accel"), never ending in the sentence's punctuation.
+ * Commands: Ollama's, and the few sudo lines the app tells people to run themselves. One capturing group
+ * only, so that splitting keeps each literal once.
+ */
+const LITERAL = new RegExp(
+  "(" +
+    [
+      String.raw`\/set parameter \S+ \d+`,
+      String.raw`ollama pull [^\s,]*[^\s,.]`,
+      String.raw`sudo (?:apt install|dnf install|systemctl [a-z-]+|usermod -aG \w+) [^\s,)]*[^\s,).]`,
+      String.raw`Environment="[A-Z_]+=[^"\s]*"`,
+      String.raw`\[Service\]`,
+      "num_thread",
+      String.raw`num_ctx \d+`,
+      String.raw`OLLAMA_[A-Z_]+=\d+`,
+      String.raw`[A-Z]:\\[^\s),]*[^\s),.]`,
+      String.raw`~\/[^\s),]*[^\s),.]`,
+      String.raw`\/(?:usr|dev|sys|proc|etc|opt|var|lib|lib64|home|run|tmp)\/[^\s),]*[^\s),.]`,
+    ].join("|") +
+    ")",
+);
 
 /** Plain text and literals in turn: every odd part is a command, a setting or a file path. */
 export const splitLiterals = (text: string): string[] => text.split(LITERAL);

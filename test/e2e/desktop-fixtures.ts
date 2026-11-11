@@ -13,6 +13,8 @@ export interface Gpu {
   luid: string;
   integrated?: boolean;
   software?: boolean;
+  /** The kernel driver, on Linux ("i915", "nvidia"). */
+  driver?: string;
 }
 export interface Npu {
   name: string;
@@ -24,6 +26,10 @@ export interface Npu {
 }
 export interface Scenario {
   id: string;
+  /** The OS the native side reports; Windows when absent. */
+  os?: "windows" | "linux";
+  /** How the app was installed, as getBundleType answers ("nsis" when absent on Windows, "appimage" on Linux). */
+  bundle?: "nsis" | "appimage" | "deb" | "rpm" | null;
   cpu: { vendor: string; brand: string };
   gpus: Gpu[];
   npus?: Npu[];
@@ -109,20 +115,62 @@ export const SCENARIOS: Scenario[] = [
   },
 ];
 
+/**
+ * A Linux laptop as the native side reports it there: PCI addresses as adapter keys, the kernel's engine
+ * names, NVML for the NVIDIA GPU, package power unavailable (RAPL is root-only), a hybrid CPU, and an NPU
+ * found through /sys/class/accel.
+ */
+export const LINUX: Scenario = {
+  id: "linux-intel-nvidia",
+  os: "linux",
+  bundle: "appimage",
+  cpu: { vendor: "GenuineIntel", brand: "Intel(R) Core(TM) Ultra 7 155H" },
+  gpus: [
+    { name: "Intel Arc Graphics", vendor: "Intel", vendorId: 0x8086, deviceId: 0x7d55, luid: "pci_0000_00_02_0", integrated: true, driver: "i915" },
+    { name: "NVIDIA GeForce RTX 4060 Laptop GPU", vendor: "NVIDIA", vendorId: 0x10de, deviceId: 0x28e0, luid: "pci_0000_01_00_0", driver: "nvidia" },
+  ],
+  npus: [{ name: "Intel AI Boost", vendor: "Intel", vendorId: 0x8086, deviceId: 0x7d1d, luid: "pci_0000_00_0b_0" }],
+  names: { cpu: "Intel® Core™ Ultra 7 155H", gpus: ["Intel Arc Graphics", "NVIDIA GeForce RTX 4060 Laptop GPU"], npus: ["Intel AI Boost"] },
+  cpuLabel: "Intel® Core™ Ultra 7 155H",
+};
+
+/** The reason the native side gives on Linux for RAPL power (telemetry/linux.rs). */
+export const RAPL_REASON =
+  "Linux lets only root read the processor's energy counters (RAPL) since a 2020 security fix (CVE-2020-8694); MachLume Studio runs without root, so it does not read them; docs/LINUX.md explains how to give your account read access and what that exposes.";
+
 /** What discovery and telemetry would report on the scenario's PC, in the native side's shapes (desktop/native.ts). */
 export function fixture(s: Scenario) {
+  const linux = s.os === "linux";
   const hw = {
-    os: "Windows 11 25H2 (build 26200)",
-    cpu: {
-      vendor: s.cpu.vendor,
-      brand: s.cpu.brand,
-      physicalCores: 8,
-      logicalProcessors: 16,
-      coreClasses: [{ efficiencyClass: 0, cores: 8, logicalProcessors: 16 }],
-      logicalClasses: Array(16).fill(0),
-      caches: [{ level: 2, kind: "unified", sizeBytes: 1 << 20, count: 8 }],
-      features: ["SSE4.2", "AVX2", "FMA"],
-    },
+    os: linux ? "Ubuntu 24.04.1 LTS (Linux 6.8.0-49-generic)" : "Windows 11 25H2 (build 26200)",
+    platform: linux ? "linux" : "windows",
+    cpu: linux
+      ? {
+          vendor: s.cpu.vendor,
+          brand: s.cpu.brand,
+          physicalCores: 16,
+          logicalProcessors: 22,
+          coreClasses: [
+            { efficiencyClass: 1, cores: 6, logicalProcessors: 12 },
+            { efficiencyClass: 0, cores: 10, logicalProcessors: 10 },
+          ],
+          logicalClasses: [...Array(12).fill(1), ...Array(10).fill(0)],
+          logicalIds: Array.from({ length: 22 }, (_, i) => String(i)),
+          caches: [{ level: 2, kind: "unified", sizeBytes: 2 << 20, count: 8 }],
+          features: ["SSE4.2", "AVX2", "FMA", "AVX-VNNI"],
+          defaultThreads: 6,
+        }
+      : {
+          vendor: s.cpu.vendor,
+          brand: s.cpu.brand,
+          physicalCores: 8,
+          logicalProcessors: 16,
+          coreClasses: [{ efficiencyClass: 0, cores: 8, logicalProcessors: 16 }],
+          logicalClasses: Array(16).fill(0),
+          caches: [{ level: 2, kind: "unified", sizeBytes: 1 << 20, count: 8 }],
+          features: ["SSE4.2", "AVX2", "FMA"],
+          defaultThreads: 8,
+        },
     memory: { totalBytes: 32e9, availableBytes: 20e9 },
     gpus: s.gpus.map((g) => ({
       name: g.name,
@@ -134,6 +182,7 @@ export function fixture(s: Scenario) {
       integrated: Boolean(g.integrated),
       software: Boolean(g.software),
       vendor: g.vendor,
+      driver: g.driver ?? null,
     })),
     npus: (s.npus ?? []).map((n) => ({
       name: n.name,
@@ -143,17 +192,19 @@ export function fixture(s: Scenario) {
       subsystem: null,
       revision: null,
       kind: n.kind ?? "npu",
-      generation: null,
-      instanceId: null,
+      generation: linux ? "Meteor Lake generation" : null,
+      instanceId: linux ? "0000:00:0b.0" : null,
       hardwareIds: [],
       luid: n.luid,
-      driver: { provider: n.vendor, version: "1.0.0.0", date: "2026-01-01", inf: null, service: null },
+      driver: linux
+        ? { provider: "Linux kernel", version: "6.8.0-49-generic", date: null, inf: null, service: "intel_vpu" }
+        : { provider: n.vendor, version: "1.0.0.0", date: "2026-01-01", inf: null, service: null },
       status: "working",
-      statusDetail: "",
+      statusDetail: linux ? "The intel_vpu driver runs it, and this account can open /dev/accel/accel0." : "",
       problemCode: null,
       dedicatedMemoryBytes: null,
-      sharedMemoryBytes: 8e9,
-      identifiedBy: ["DXCore"],
+      sharedMemoryBytes: linux ? null : 8e9,
+      identifiedBy: linux ? ["Its PCI ID 8086:7d1d is an NPU in the list of Linux's intel_vpu driver.", "The kernel bound intel_vpu to it and created /dev/accel/accel0."] : ["DXCore"],
       dxAttributes: [],
       publishedPeak: null,
     })),
@@ -166,8 +217,36 @@ export function fixture(s: Scenario) {
   m("cpu.freq", "CPU effective frequency", "cpu", "GHz");
   m("mem.used_pct", "Memory in use", "memory", "%");
   m("mem.available", "Memory available", "memory", "GB");
-  m("mem.hard_faults", "Hard page faults", "memory", "pages/s");
+  m("mem.hard_faults", "Hard page faults", "memory", linux ? "faults/s" : "pages/s");
+  const unavailable: { label: string; group: string; source: string; reason: string }[] = [];
+  if (linux) {
+    m("mem.pressure", "Memory pressure (PSI)", "memory", "%");
+    for (const [label, domain] of [
+      ["CPU package power", "intel-rapl:0"],
+      ["CPU core power", "intel-rapl:0:0"],
+      ["Integrated GPU power", "intel-rapl:0:1"],
+    ])
+      unavailable.push({ label: label!, group: "power", source: `/sys/class/powercap/${domain}/energy_uj`, reason: RAPL_REASON });
+    m("thermal.cpu_package.temp", "CPU package temperature", "thermal", "°C");
+    m("thermal.zone0.temp", "Thermal zone 0 (acpitz)", "thermal", "°C");
+    m("thermal.cpu.throttle", "CPU thermal throttling", "thermal", "%");
+    m("thermal.fan1.rpm", "Fan 1 (thinkpad)", "thermal", "RPM");
+  }
   for (const g of s.gpus.filter((x) => !x.software)) {
+    if (linux) {
+      // i915: the device's busy share (RC6) and the user's programs' engine time; NVIDIA: NVML.
+      m(`gpu.${g.luid}.util`, `${g.name} busy`, "gpu", "%");
+      if (g.driver === "i915") {
+        for (const e of ["render", "copy", "video", "video-enhance"]) m(`gpu.${g.luid}.${e}`, `${g.name} ${e} (your programs)`, "gpu", "%");
+        m(`gpu.${g.luid}.mem.shared`, `${g.name} memory in use (your programs)`, "gpu-memory", "GB");
+      } else {
+        m(`gpu.${g.luid}.mem.dedicated`, `${g.name} dedicated memory in use`, "gpu-memory", "GB");
+        m(`gpu.${g.luid}.temp`, `${g.name} temperature`, "gpu-sensor", "°C");
+        m(`gpu.${g.luid}.power`, `${g.name} power`, "gpu-sensor", "W");
+      }
+      m(`gpu.${g.luid}.clock`, `${g.name} clock`, "gpu-sensor", "MHz");
+      continue;
+    }
     for (const e of ["3d", "compute", "copy"]) m(`gpu.${g.luid}.${e}`, `${g.name} ${e}`, "gpu", "%");
     m(`gpu.${g.luid}.util`, `${g.name} busiest engine`, "gpu", "%");
     m(`gpu.${g.luid}.mem.dedicated`, `${g.name} dedicated memory in use`, "gpu-memory", "GB");
@@ -175,14 +254,15 @@ export function fixture(s: Scenario) {
   }
   for (const n of (s.npus ?? []).filter((x) => (x.kind ?? "npu") === "npu")) {
     m(`npu.${n.luid}.util`, `${n.name} busy`, "npu", "%");
-    m(`npu.${n.luid}.mem.shared`, `${n.name} shared memory in use`, "npu-memory", "GB");
+    if (linux) m(`npu.${n.luid}.clock`, `${n.name} clock`, "npu", "MHz");
+    else m(`npu.${n.luid}.mem.shared`, `${n.name} shared memory in use`, "npu-memory", "GB");
   }
   m("disk.read", "Disk read", "disk", "MB/s");
   m("disk.write", "Disk write", "disk", "MB/s");
   m("net.rx", "Network received", "network", "MB/s");
   m("net.tx", "Network sent", "network", "MB/s");
   m("app.collector", "Collector time per sample", "app", "ms");
-  return { hw, catalog: { metrics, unavailable: [], intervalMs: 500 } };
+  return { hw, catalog: { metrics, unavailable, intervalMs: 500 }, bundle: s.bundle === undefined ? (linux ? "appimage" : "nsis") : s.bundle, linux };
 }
 
 /** What the update feed announces in a test, as the updater plugin hands it to the window. */
@@ -203,7 +283,7 @@ export interface UpdateAnswer {
 export async function mockNative(page: Page, s: Scenario, opts: { update?: UpdateAnswer | null } = {}) {
   await page.addInitScript((data) => {
     localStorage.setItem("machlume-studio:intro", "seen");
-    const { hw, catalog, update } = data;
+    const { hw, catalog, update, bundle, linux } = data;
     const invoked: string[] = [];
     Object.assign(window, { mockInvoked: invoked });
     const callbacks = new Map<number, (m: unknown) => void>();
@@ -223,8 +303,21 @@ export async function mockNative(page: Page, s: Scenario, opts: { update?: Updat
       telemetry_history: history,
       ollama_status: { running: false, version: null, models: [], loaded: [], error: "Ollama is not running." },
       sessions_list: [],
-      npu_runtimes: { name: "", luid: null, checks: [{ id: "openvino", label: "OpenVINO", status: "not-installed", detail: "Not installed in this test.", facts: [] }], openvino: null, tookMs: 1 },
+      npu_runtimes: linux
+        ? {
+            name: "Intel AI Boost",
+            luid: "pci_0000_00_0b_0",
+            checks: [
+              { id: "level-zero", label: "Intel Level Zero NPU driver", status: "ready", detail: "Intel's NPU driver answers through Level Zero.", facts: [] },
+              { id: "openvino", label: "OpenVINO", status: "not-installed", detail: "Not installed in this test.", facts: [] },
+            ],
+            openvino: null,
+            tookMs: 1,
+          }
+        : { name: "", luid: null, checks: [{ id: "openvino", label: "OpenVINO", status: "not-installed", detail: "Not installed in this test.", facts: [] }], openvino: null, tookMs: 1 },
       "plugin:updater|check": update,
+      "plugin:app|bundle_type": bundle,
+      restart_app: null,
       "plugin:resources|close": null,
     };
     // The object @tauri-apps/api calls into; its presence is also what makes the app run as the desktop app.

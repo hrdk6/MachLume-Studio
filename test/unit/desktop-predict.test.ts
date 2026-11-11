@@ -149,3 +149,25 @@ describe("prediction for a recorded Ollama run", () => {
     expect(p.assumptions.join(" ")).toMatch(/different model/);
   });
 });
+
+describe("llama.cpp's defaults, when Ollama's log is missing", () => {
+  const { result, facts } = session("warm");
+  const cpu = { logicalProcessors: 14, physicalCores: 10, coreClasses: [{ efficiencyClass: 1, cores: 4, logicalProcessors: 8 }, { efficiencyClass: 0, cores: 6, logicalProcessors: 6 }] };
+
+  it("names the rule, and the count when the CPU is known", () => {
+    const plain = predictRun({ ...result, engineConfig: null }, facts, NATIVE);
+    if ("error" in plain) throw new Error(plain.error);
+    expect(plain.assumptions.join(" ")).toContain("llama.cpp's defaults are assumed: half the logical processors as threads,");
+    const linux = predictRun({ ...result, engineConfig: null }, facts, NATIVE, { cpu: { ...cpu, defaultThreads: 4 }, os: "linux" });
+    if ("error" in linux) throw new Error(linux.error);
+    expect(linux.assumptions.join(" ")).toContain("llama.cpp's defaults are assumed: its default of 4 threads (one per performance core),");
+    // The ceilings were measured on 7 threads: the like-for-like advice names llama.cpp's default.
+    expect(linux.assumptions.join(" ")).toContain("llama.cpp's default here is 4 threads but the ceilings were measured on 7; measure again at 4");
+  });
+
+  it("says why the log could not be read", () => {
+    const p = predictRun({ ...result, engineConfig: null, engineConfigNote: "Ollama's log is in the systemd journal, which this user may not read." }, facts, NATIVE);
+    if ("error" in p) throw new Error(p.error);
+    expect(p.assumptions.join(" ")).toContain("Ollama's log was not readable (Ollama's log is in the systemd journal, which this user may not read), so llama.cpp's defaults are assumed");
+  });
+});

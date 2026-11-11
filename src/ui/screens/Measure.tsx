@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { profileBackend, profileCpuEngine, type BenchResult, type DeviceProfile } from "../../bench/types";
 import { native, type HardwareInfo } from "../../desktop/native";
+import { engineName } from "../../desktop/platform";
 import { HIDDEN_MESSAGE } from "../../bench/visibility";
 import { activeProfile, setState, useAppState } from "../../state/store";
 import { useCaps } from "../caps";
@@ -14,7 +15,7 @@ import { ManualCeilings } from "../components/ManualCeilings";
 import { RooflineChart } from "../components/RooflineChart";
 
 const ERROR_TEXT: Record<string, string> = {
-  "device-lost": "The GPU device was lost (the driver reset it, or WebView2 reclaimed it). Close other programs that use the GPU heavily and try again.",
+  "device-lost": "The GPU device was lost (the driver reset it, or the app's web engine reclaimed it). Close other programs that use the GPU heavily and try again.",
   oom: "The GPU ran out of memory for the bandwidth buffers. Close other programs and try again.",
   validation: "WebGPU rejected one of the benchmark shaders. This is a bug or an unsupported GPU; the message below has details.",
   internal: "The benchmark failed unexpectedly.",
@@ -415,9 +416,9 @@ export function Measure() {
 
       {caps && (
         <details class="why">
-          <summary>What the app's web engine (WebView2) reports about this device</summary>
+          <summary>What the app's web engine ({engineName()}) reports about this device</summary>
           <div class="body">
-            <p class="small muted">Adapter strings are best effort; WebView2 may leave them empty on purpose.</p>
+            <p class="small muted">Adapter strings are best effort; {engineName()} may leave them empty on purpose.</p>
             <div class="table-wrap">
               <table>
                 <tbody>
@@ -430,7 +431,7 @@ export function Measure() {
                       ["GPU device", caps.env.gpuDevice || "(not exposed)"],
                       ["Description", caps.env.gpuDescription || "(not exposed)"],
                       ["Fallback adapter", caps.env.isFallbackAdapter ? "yes (software)" : "no"],
-                      ["Device memory hint", caps.env.deviceMemoryGB ? `${caps.env.deviceMemoryGB} GB (capped by WebView2)` : "(not exposed)"],
+                      ["Device memory hint", caps.env.deviceMemoryGB ? `${caps.env.deviceMemoryGB} GB (capped by ${engineName()})` : "(not exposed)"],
                       ...Object.entries(caps.env.limits).map(([k, v]) => [k, v >= 2 ** 20 ? `${(v / 2 ** 20).toFixed(0)} MiB` : String(v)]),
                     ] as [string, string][]
                   ).map(([k, v]) => (

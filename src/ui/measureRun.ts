@@ -4,6 +4,7 @@ import { runSuite, type SuiteOptions, type SuiteOutput } from "../bench/suite";
 import type { Backend, CeilingKey, DeviceProfile, EnvSummary, Stat } from "../bench/types";
 import { cpuSimdSupported, cpuThreads, runCpuSuite } from "../cpu/suite";
 import { isDesktop } from "../desktop/native";
+import { engineName } from "../desktop/platform";
 import { NATIVE_STATS, runNativeSuite } from "../desktop/nativeBench";
 import { newId, saveProfile } from "../state/store";
 
@@ -114,7 +115,7 @@ export async function runMeasurement(
   const backend: Backend = target;
   if (backend === "webgpu" && caps.gpu.kind !== "ok") return { output: null, profile: null, error: { kind: "unsupported", message: caps.gpu.reason } };
   if (backend === "cpu" && !cpuSimdSupported())
-    return { output: null, profile: null, error: { kind: "unsupported", message: "This window (WebView2) does not support WebAssembly SIMD, which the CPU benchmarks need." } };
+    return { output: null, profile: null, error: { kind: "unsupported", message: `This window (${engineName()}) does not support WebAssembly SIMD, which the CPU benchmarks need.` } };
   const lock = await wakeLock();
   try {
     let output: SuiteOutput;

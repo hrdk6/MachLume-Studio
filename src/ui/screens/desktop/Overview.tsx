@@ -13,7 +13,7 @@ import { href } from "../../router";
 import { Literal, Notice } from "../../components/bits";
 import { balancedColumns, useWidth } from "../../components/useWidth";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
-import { gpuLuids, metricById, metricsIn, ModelName, npuLuids, PartName, Spark, Tile } from "./common";
+import { gpuKeys, metricById, metricsIn, missingReason, ModelName, npuKeys, PartName, Spark, TelemetryProblem, Tile } from "./common";
 import { nativeProfileOf, useOllamaCalibration, useSavedSessions } from "./useCalibration";
 
 interface Step {
@@ -229,6 +229,11 @@ function ThisPc(props: { hw: HardwareInfo }) {
 }
 
 /** The desktop app's home: what this PC is doing right now, from live measurements only. */
+/** The sum of two readings; none when neither has one, so a missing reading is not shown as 0. */
+function sum(a: number | null, b: number | null): number | null {
+  return a === null && b === null ? null : (a ?? 0) + (b ?? 0);
+}
+
 export function Overview() {
   const t = useTelemetry();
   const { hardware: hw, catalog, samples } = t;
@@ -246,7 +251,7 @@ export function Overview() {
   const setup = useSetup();
   const [tilesBox, tilesWidth] = useWidth<HTMLElement>(1000);
   // The CPU, power and memory, each GPU and NPU, each thermal zone, disk and network.
-  const tileCount = 5 + gpuLuids(catalog).length + npuLuids(catalog).length + zones.length;
+  const tileCount = 5 + gpuKeys(catalog).length + npuKeys(catalog).length + zones.length;
   const collector = samples.slice(-20).map((s) => s.collectorUs / 1e3);
   const avgCost = collector.length ? collector.reduce((a, b) => a + b, 0) / collector.length : null;
 
@@ -256,11 +261,7 @@ export function Overview() {
         <h1>This PC, live</h1>
         <p>{hw ? <ThisPc hw={hw} /> : "Reading the hardware…"}</p>
       </div>
-      {t.error && (
-        <Notice kind="bad" title="Telemetry is not running">
-          <p class="small">{t.error}</p>
-        </Notice>
-      )}
+      {t.error && <TelemetryProblem error={t.error} />}
       {!t.error && stale && samples.length > 0 && (
         <Notice kind="warn" title="Readings are stale">
           <p class="small">No new sample for a few intervals. Collection may be paused (Live monitor) or the system is very busy.</p>
@@ -300,7 +301,7 @@ export function Overview() {
           spark={spark("mem.used_pct", "var(--mem)", 100)}
           icon={<Glyph name="memory" />}
         />
-        {gpuLuids(catalog).map((luid) => {
+        {gpuKeys(catalog).map((luid) => {
           const util = metricById(catalog, `gpu.${luid}.util`);
           return (
             <Tile
@@ -321,7 +322,7 @@ export function Overview() {
             />
           );
         })}
-        {npuLuids(catalog).map((luid) => {
+        {npuKeys(catalog).map((luid) => {
           const util = metricById(catalog, `npu.${luid}.util`);
           const shared = latest(t, `npu.${luid}.mem.shared`);
           return (
@@ -353,7 +354,8 @@ export function Overview() {
         ))}
         <Tile
           label="Disk"
-          value={(latest(t, "disk.read") ?? 0) + (latest(t, "disk.write") ?? 0)}
+          value={sum(latest(t, "disk.read"), latest(t, "disk.write"))}
+          unavailable={missingReason(catalog, ["disk.read", "disk.write"], ["Disk"], "disk")}
           unit="MB/s"
           sub={<>read {rate(latest(t, "disk.read"))}, write {rate(latest(t, "disk.write"))}</>}
           spark={spark("disk.read", "var(--ink-2)")}
@@ -361,7 +363,8 @@ export function Overview() {
         />
         <Tile
           label="Network"
-          value={(latest(t, "net.rx") ?? 0) + (latest(t, "net.tx") ?? 0)}
+          value={sum(latest(t, "net.rx"), latest(t, "net.tx"))}
+          unavailable={missingReason(catalog, ["net.rx", "net.tx"], ["Network"], "network")}
           unit="MB/s"
           sub={<>in {rate(latest(t, "net.rx"))}, out {rate(latest(t, "net.tx"))}</>}
           spark={spark("net.rx", "var(--ink-2)")}

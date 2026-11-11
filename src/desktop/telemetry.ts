@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from "preact/hooks";
 import { native, type Catalog, type HardwareInfo, type Sample } from "./native";
+import { setPlatform } from "./platform";
 
 /** Ten minutes at the default 500 ms interval. */
 const WINDOW = 1200;
@@ -12,15 +13,21 @@ interface Store {
   hardware: HardwareInfo | null;
   catalog: Catalog | null;
   samples: Sample[];
+  /** Why telemetry (the catalogue, its history or the stream) is not running. */
   error: string | null;
+  /** Why hardware discovery failed. It is read on its own, so either can fail without the other. */
+  hardwareError: string | null;
   /** Wall-clock time of the last sample, to detect a stalled collector. */
   lastWall: number;
 }
 
-const store: Store = { hardware: null, catalog: null, samples: [], error: null, lastWall: 0 };
+const store: Store = { hardware: null, catalog: null, samples: [], error: null, hardwareError: null, lastWall: 0 };
 const listeners = new Set<() => void>();
 let started: Promise<void> | null = null;
+let hardware: Promise<void> | null = null;
 let pending = false;
+
+const message = (e: unknown) => String((e as Error)?.message ?? e);
 
 function notify() {
   // Coalesce to one render per frame even if samples arrive faster.
@@ -32,12 +39,32 @@ function notify() {
   });
 }
 
+/** Hardware discovery, once; a failed attempt is not kept, so asking again retries it. */
+function loadHardware(): Promise<void> {
+  if (!hardware)
+    hardware = (async () => {
+      try {
+        const hw = await native.hardwareInfo();
+        store.hardware = hw;
+        store.hardwareError = null;
+        // From now on the UI words things for the OS the native side reports (platform.ts).
+        setPlatform(hw.platform);
+      } catch (e) {
+        store.hardwareError = message(e);
+        hardware = null;
+      }
+      notify();
+    })();
+  return hardware;
+}
+
 export function startTelemetry(): Promise<void> {
+  // What this PC is does not depend on the collector: a catalogue that fails leaves the hardware readable.
+  void loadHardware();
   if (!started)
     started = (async () => {
       try {
-        const [hw, catalog, history] = await Promise.all([native.hardwareInfo(), native.telemetryCatalog(), native.telemetryHistory(600)]);
-        store.hardware = hw;
+        const [catalog, history] = await Promise.all([native.telemetryCatalog(), native.telemetryHistory(600)]);
         store.catalog = catalog;
         store.samples = history.slice(-WINDOW);
         store.lastWall = history.at(-1)?.wallMs ?? 0;
@@ -50,13 +77,21 @@ export function startTelemetry(): Promise<void> {
         store.error = null;
         watchStaleness();
       } catch (e) {
-        store.error = String((e as Error)?.message ?? e);
+        store.error = message(e);
         // Not kept: the next screen that needs telemetry tries again.
         started = null;
       }
       notify();
     })();
   return started;
+}
+
+/** Asks again after a failure ("Try again"): the hardware, the collector, or both, whichever failed. */
+export async function retryTelemetry(): Promise<void> {
+  store.error = null;
+  store.hardwareError = null;
+  notify();
+  await Promise.all([loadHardware(), startTelemetry()]);
 }
 
 let staleTimer: ReturnType<typeof setInterval> | null = null;

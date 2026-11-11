@@ -1,8 +1,10 @@
 import type { ComponentChildren } from "preact";
+import { useState } from "preact/hooks";
 import type { Catalog, MetricInfo, Sample } from "../../../desktop/native";
-import { metricIndex, seriesOf } from "../../../desktop/telemetry";
+import { metricIndex, retryTelemetry, seriesOf } from "../../../desktop/telemetry";
 import { sig } from "../../format";
 import { niceMax } from "../../components/axis";
+import { Notice } from "../../components/bits";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
 
 /** Workload phase colours, shared by every chart and legend. */
@@ -22,24 +24,78 @@ export function metricById(catalog: Catalog | null, id: string): MetricInfo | un
   return catalog?.metrics.find((m) => m.id === id);
 }
 
-/** Hardware GPUs (not the software rasterizer), keyed by the LUID used in metric ids. */
-export function gpuLuids(catalog: Catalog | null): string[] {
+/**
+ * Hardware GPUs (not the software rasterizer), keyed as metric ids key them: a LUID on Windows
+ * ("luid_0x..._0x..."), a PCI address on Linux ("pci_0000_00_02_0"). The key is opaque here; metric ids
+ * are split at dots, so a key never holds one.
+ */
+export function gpuKeys(catalog: Catalog | null): string[] {
   const out = new Set<string>();
   for (const m of catalog?.metrics ?? []) {
-    const k = m.id.match(/^gpu\.(luid_[0-9a-f_x]+)\.util$/);
+    const k = /^gpu\.([^.]+)\.util$/.exec(m.id);
     if (k) out.add(k[1]!);
   }
   return [...out];
 }
 
-/** NPUs with live counters, keyed by the LUID used in metric ids. */
-export function npuLuids(catalog: Catalog | null): string[] {
+/** NPUs with live counters, keyed as metric ids key them (see `gpuKeys`). */
+export function npuKeys(catalog: Catalog | null): string[] {
   const out: string[] = [];
   for (const m of catalog?.metrics ?? []) {
-    const k = m.id.match(/^npu\.(luid_[0-9a-f_x]+)\.util$/);
+    const k = /^npu\.([^.]+)\.util$/.exec(m.id);
     if (k) out.push(k[1]!);
   }
   return out;
+}
+
+/** What a GPU's utilisation measures, from its label: the busiest engine (Windows) or the driver's busy figure (Linux). */
+const UTIL_SUFFIX = / (busiest engine|busy)$/;
+
+/** A GPU's name, from the label of its utilisation metric ("Intel(R) Arc(TM) 130T GPU busiest engine", "... busy"). */
+export function gpuNameOf(utilLabel: string | null | undefined): string {
+  return (utilLabel ?? "").replace(UTIL_SUFFIX, "");
+}
+
+/** What the utilisation of that GPU is: "busiest engine" or "busy". */
+export function utilWord(utilLabel: string | null | undefined): string {
+  return UTIL_SUFFIX.exec(utilLabel ?? "")?.[1] ?? "busy";
+}
+
+/**
+ * Why a reading is missing, from the catalogue's list of what this PC cannot measure: the entries
+ * whose label starts with one of `labels`, or failing that the entries of `group`. Undefined while
+ * any of `ids` is in the catalogue (its data is on the way) or before the catalogue is known; a plain
+ * "Not reported on this PC." when it is absent with no reason given.
+ */
+export function missingReason(catalog: Catalog | null, ids: string[], labels: string[], group?: string): string | undefined {
+  if (!catalog || ids.some((id) => catalog.metrics.some((m) => m.id === id))) return undefined;
+  const byLabel = catalog.unavailable.filter((u) => labels.some((l) => u.label.toLowerCase().startsWith(l.toLowerCase())));
+  const found = byLabel.length ? byLabel : group ? catalog.unavailable.filter((u) => u.group === group) : [];
+  if (!found.length) return "Not reported on this PC.";
+  if (found.length === 1) return found[0]!.reason;
+  return found.map((u) => `${u.label}: ${u.reason}`).join(" ");
+}
+
+/** Telemetry or hardware discovery that failed, with the error and a way to ask again. */
+export function TelemetryProblem(props: { error: string; title?: string }) {
+  const [trying, setTrying] = useState(false);
+  return (
+    <Notice kind="bad" title={props.title ?? "Telemetry is not running"}>
+      <p class="small">{props.error}</p>
+      <button
+        class="btn secondary small"
+        type="button"
+        disabled={trying}
+        onClick={async () => {
+          setTrying(true);
+          await retryTelemetry().catch(() => undefined);
+          setTrying(false);
+        }}
+      >
+        {trying ? "Trying again…" : "Try again"}
+      </button>
+    </Notice>
+  );
 }
 
 /**

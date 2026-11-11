@@ -162,6 +162,17 @@ describe("advice", () => {
     expect(a.some((x) => x.id === "big-huge" && x.kind === "warn")).toBe(true);
   });
 
+  it("says what the OS does when memory runs short", () => {
+    const rows = [row("llama3", "tight", 12.5), row("huge", "too big", null)];
+    const win = advise(rows, { totalRam: 16e9, freeNow: 3e9, threads: null, igpu: null, os: "windows" });
+    expect(win.find((x) => x.id === "big-huge")!.body).toContain("Windows would page constantly;");
+    expect(win.find((x) => x.id === "tight-llama3")!.body).toContain("Windows will page other programs, or parts of the model, to disk while it runs");
+    const linux = advise(rows, { totalRam: 16e9, freeNow: 3e9, threads: null, igpu: null, os: "linux" });
+    expect(linux.find((x) => x.id === "big-huge")!.body).toContain("The system would swap constantly;");
+    expect(linux.find((x) => x.id === "tight-llama3")!.body).toContain("The system will swap other programs out");
+    expect(linux.map((x) => x.body).join(" ")).not.toContain("Windows");
+  });
+
   it("recommends a thread count only when it is meaningfully faster", () => {
     const t = threadAdvice({ measuredAt: "", cpu: "", points: [{ threads: 7, gemm: 700, gemv: 57 }, { threads: 14, gemm: 960, gemv: 64 }] }, 7, speed)!;
     const tip = advise([row("llama3", "comfortable", null)], { totalRam: 16e9, freeNow: 8e9, threads: t, igpu: null }).find((x) => x.id === "threads")!;
@@ -172,9 +183,12 @@ describe("advice", () => {
   });
 
   it("weighs the integrated GPU by measured bandwidth", () => {
-    const faster = advise([], { totalRam: 16e9, freeNow: 8e9, threads: null, igpu: { name: "Arc", gpuGBs: 90, cpuGBs: 60 } })[0]!;
+    const faster = advise([], { totalRam: 16e9, freeNow: 8e9, threads: null, igpu: { name: "Arc", gpuGBs: 90, cpuGBs: 60 }, os: "windows" })[0]!;
     expect(faster.kind).toBe("tip");
-    expect(faster.body).toContain("OLLAMA_IGPU_ENABLE=1");
+    expect(faster.body).toContain("set OLLAMA_IGPU_ENABLE=1 for Ollama, restart it and profile a run.");
+    // On Linux the setting belongs in the Ollama service's environment.
+    const linux = advise([], { totalRam: 16e9, freeNow: 8e9, threads: null, igpu: { name: "Arc", gpuGBs: 90, cpuGBs: 60 }, os: "linux" })[0]!;
+    expect(linux.body).toContain('run sudo systemctl edit ollama.service, add Environment="OLLAMA_IGPU_ENABLE=1" under [Service], restart it with sudo systemctl restart ollama');
     const slower = advise([], { totalRam: 16e9, freeNow: 8e9, threads: null, igpu: { name: "Arc", gpuGBs: 40, cpuGBs: 60 } })[0]!;
     expect(slower.kind).toBe("good");
   });

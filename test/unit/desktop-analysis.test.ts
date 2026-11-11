@@ -124,3 +124,56 @@ describe("desktop workload analysis", () => {
     expect(obs.find((o) => o.id === "decode-bandwidth")).toBeUndefined();
   });
 });
+
+describe("observations worded for the OS", () => {
+  /** The same run without package power and thermal readings, as most Linux PCs record it. */
+  function bare(unavailable: Catalog["unavailable"]): ProfileResult {
+    const r = run();
+    const keep = (id: string) => id !== "power.package" && !id.startsWith("thermal");
+    r.catalog = { ...catalog, unavailable, metrics: catalog.metrics.filter((m) => keep(m.id)) };
+    r.samples = r.samples.map((s) => ({ ...s, values: s.values.filter((_, i) => keep(catalog.metrics[i]!.id)) }));
+    return r;
+  }
+  const RAPL = "RAPL energy counters (/sys/class/powercap/intel-rapl:0/energy_uj) are readable by root only on this kernel.";
+
+  it("keeps Windows' wording on Windows", () => {
+    const obs = observe(bare([]), null, { os: "windows" });
+    expect(obs.find((o) => o.id === "energy")!.evidence).toBe("This PC does not report processor power to Windows.");
+    expect(obs.find((o) => o.id === "thermal")!.evidence).toBe("This PC exposes no ACPI thermal zones.");
+    const full = observe(run(), facts, { streamGBs: 55, fileBytes: 40e9, os: "windows" });
+    expect(full.find((o) => o.id === "load-source")!.evidence).toContain("Windows' file cache in RAM");
+    expect(full.find((o) => o.id === "memory-pressure")!.evidence).toMatch(/^Hard page faults averaged [\d.]+\/s during decode \(15\/s before\)/);
+    expect(full.find((o) => o.id === "thermal")!.evidence).toContain("ACPI thermal zones");
+  });
+
+  it("on Linux, gives the catalogue's reason and names Linux's sources", () => {
+    const obs = observe(bare([{ label: "CPU package power", group: "power", source: "/sys/class/powercap/intel-rapl:0/energy_uj", reason: RAPL }]), null, { os: "linux" });
+    expect(obs.find((o) => o.id === "energy")!.evidence).toBe(RAPL);
+    expect(obs.find((o) => o.id === "thermal")!.evidence).toBe("This PC reports no throttling counters to Linux.");
+
+    const r = run();
+    r.catalog = {
+      ...catalog,
+      metrics: catalog.metrics.map((m) =>
+        m.id === "mem.hard_faults" ? { ...m, unit: "faults/s" } : m.id.endsWith(".throttle") ? { ...m, source: "/sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_total_time_ms" } : m,
+      ),
+    };
+    const linux = observe(r, facts, { streamGBs: 55, fileBytes: 40e9, os: "linux" });
+    const text = linux.map((o) => `${o.title} ${o.evidence}`).join(" ");
+    expect(linux.find((o) => o.id === "load-source")!.evidence).toContain("Linux's page cache in RAM");
+    const faults = linux.find((o) => o.id === "memory-pressure")!;
+    expect(faults.evidence).toMatch(/^Major page faults averaged [\d.]+ faults\/s during decode \(15 faults\/s before\)/);
+    expect(faults.figures![0]).toMatchObject({ label: "Major faults", unit: "faults/s" });
+    expect(linux.find((o) => o.id === "thermal")!.evidence).toBe(
+      "From /sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_total_time_ms. Any time spent throttled counts; they cover what the processor reports to the kernel, not every clock limit.",
+    );
+    expect(text).not.toMatch(/Windows|ACPI|DXCore/);
+  });
+
+  it("says why llama.cpp's configuration is missing when Ollama's log could not be read", () => {
+    const r = { ...run(), engineConfig: null, engineConfigNote: "Ollama's log is in the systemd journal, which this user may not read." };
+    expect(observe(r, null).find((o) => o.id === "threads")).toMatchObject({ verdict: "unknown", evidence: "Ollama's log, which says how llama.cpp ran, could not be read: Ollama's log is in the systemd journal, which this user may not read." });
+    // Sessions from before the note have no such observation.
+    expect(observe(run(), null).find((o) => o.id === "threads")).toBeUndefined();
+  });
+});

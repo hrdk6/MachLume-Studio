@@ -6,10 +6,10 @@ import { Toasts } from "./ui/components/Toasts";
 import { href, navigate, useRoute, type Route } from "./ui/router";
 import { introSeen, markIntroSeen } from "./ui/intro/plan";
 import { sig } from "./ui/format";
-import { isStale, latest, useTelemetry } from "./desktop/telemetry";
+import { isStale, latest, metricIndex, useTelemetry } from "./desktop/telemetry";
 import { native } from "./desktop/native";
 import { startDailyCheck, updateAnnouncement, useUpdateStatus } from "./desktop/updates";
-import { gpuLuids, npuLuids } from "./ui/screens/desktop/common";
+import { gpuKeys, npuKeys } from "./ui/screens/desktop/common";
 import { activeProfile, setState, useAppState } from "./state/store";
 import { Measure } from "./ui/screens/Measure";
 import { Predict } from "./ui/screens/Predict";
@@ -51,8 +51,8 @@ function SafeTicker() {
 
 function Ticker() {
   const t = useTelemetry();
-  const gpu = gpuLuids(t.catalog)[0];
-  const npu = npuLuids(t.catalog)[0];
+  const gpu = gpuKeys(t.catalog)[0];
+  const npu = npuKeys(t.catalog)[0];
   const cells: { label: string; id: string; unit: string; part: string }[] = [
     { label: "CPU", id: "cpu.util", unit: "%", part: "comp" },
     { label: "Power", id: "power.package", unit: "W", part: "none" },
@@ -60,9 +60,12 @@ function Ticker() {
     ...(gpu ? [{ label: "GPU", id: `gpu.${gpu}.util`, unit: "%", part: "meas" }] : []),
     ...(npu ? [{ label: "NPU", id: `npu.${npu}.util`, unit: "%", part: "meas" }] : []),
   ];
+  // A reading this PC cannot supply (package power, on most Linux PCs) takes no space; the Overview and
+  // the Hardware screen say why it is missing.
+  const shown = t.catalog ? cells.filter((c) => metricIndex(t.catalog, c.id) >= 0) : cells;
   return (
     <a class="ticker" data-stale={isStale(t) || undefined} href={href("monitor")} title="Open the Live monitor" aria-label="Live readings: open the Live monitor">
-      {cells.map((c) => {
+      {shown.map((c) => {
         const v = latest(t, c.id);
         return (
           <span class="ticker-cell" data-part={c.part}>

@@ -9,6 +9,8 @@ import type { Ceilings } from "../bench/types";
 import { CPU_PREFILL_CHUNK, predictDecode, predictPrefill } from "../model/predict";
 import type { ModelArch, PhasePrediction, QuantId } from "../model/types";
 import type { EngineConfig, ModelFacts, ProfileResult } from "./native";
+import type { Os } from "./platform";
+import { llamaDefaultRule, llamaDefaultThreads, type ThreadCpu } from "./threads";
 
 /** ggml types timed with the 4-bit kernels (about 4.5 bits per weight) and with the 8-bit ones. */
 const FOUR_BIT = new Set(["Q4_0", "Q4_1", "Q4_K", "IQ4_NL", "IQ4_XS", "MXFP4"]);
@@ -122,11 +124,15 @@ export interface RunPrediction {
 
 const GPU_SHARE_LIMIT = 0.01;
 
+/** A sentence's worth of text without its final full stop, to sit inside another sentence. */
+const clause = (s: string) => s.trim().replace(/\.$/, "");
+
 /**
  * Predicts TTFT (prefill time) and decode speed for the workload of a recorded run and sets them
  * against Ollama's own timings. `c` must be native CPU ceilings; the run must have been CPU-only.
+ * `opts.cpu` (the PC's CPU) names llama.cpp's default thread count where Ollama's log did not give one.
  */
-export function predictRun(r: ProfileResult, f: ModelFacts, c: Ceilings): RunPrediction | { error: string } {
+export function predictRun(r: ProfileResult, f: ModelFacts, c: Ceilings, opts: { cpu?: ThreadCpu | null; os?: Os } = {}): RunPrediction | { error: string } {
   const loaded = r.loaded.find((m) => m.name === r.model);
   if (loaded && loaded.sizeBytes > 0 && loaded.sizeVramBytes / loaded.sizeBytes > GPU_SHARE_LIMIT)
     return { error: `Ollama placed ${Math.round((100 * loaded.sizeVramBytes) / loaded.sizeBytes)}% of the model on the GPU. Predictions cover CPU-only runs for now.` };
@@ -152,8 +158,16 @@ export function predictRun(r: ProfileResult, f: ModelFacts, c: Ceilings): RunPre
   const threads = cfg?.threads ?? null;
   if (threads !== null && c.threads !== undefined && threads !== c.threads)
     assumptions.push(`Ollama ran llama.cpp on ${threads} threads but the ceilings were measured on ${c.threads}; measure again at ${threads} for a like-for-like prediction.`);
-  if (!r.engineConfig) assumptions.push("Ollama's log was not readable, so llama.cpp's defaults are assumed: half the logical processors as threads, repacked 4-bit weights, 512-token micro-batches.");
+  // llama.cpp's own count, where the log did not say: from the CPU when known, else as a rule.
+  const def = opts.cpu ? llamaDefaultThreads(opts.cpu, opts.os) : null;
+  const defText = opts.cpu ? `its default of ${def} threads (${llamaDefaultRule(opts.cpu, opts.os)})` : "half the logical processors as threads";
+  if (!r.engineConfig)
+    assumptions.push(
+      `Ollama's log was not readable${r.engineConfigNote ? ` (${clause(r.engineConfigNote)})` : ""}, so llama.cpp's defaults are assumed: ${defText}, repacked 4-bit weights, 512-token micro-batches.`,
+    );
   else if (!cfg) assumptions.push("Ollama's log describes a different model's load, so llama.cpp's defaults are assumed for this one.");
+  if (threads === null && def !== null && c.threads !== undefined && def !== c.threads)
+    assumptions.push(`llama.cpp's default here is ${def} threads but the ceilings were measured on ${c.threads}; measure again at ${def} for a like-for-like prediction.`);
 
   const P = e.promptTokens;
   const G = e.evalTokens;

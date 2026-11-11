@@ -1,7 +1,7 @@
 /**
  * Advice for the models the user already has in Ollama (milestone 7): does each fit in this PC's memory,
  * how fast will it run, and what would make it faster. Built only from exact or measured inputs: the
- * tensor table (bytes and shapes), the native CPU ceilings, the user's saved runs, Windows' memory
+ * tensor table (bytes and shapes), the native CPU ceilings, the user's saved runs, the OS's memory
  * figures and Ollama's own log. Pure functions, unit-tested in test/unit/desktop-models.test.ts.
  */
 import type { Ceilings, DeviceProfile } from "../bench/types";
@@ -10,7 +10,9 @@ import type { Route } from "../ui/router";
 import type { Figure } from "./analysis";
 import { calibratedPrediction, COLD_LOAD_MS, type OllamaCalibration, type SavedSession } from "./calibration";
 import type { ModelFacts } from "./native";
+import { currentOs, type Os } from "./platform";
 import { archFromFacts } from "./predict";
+import { windowsDefaultThreads } from "./threads";
 
 /** Ollama's default context window (its log on the development PC: n_ctx = 4096). */
 export const DEFAULT_CTX = 4096;
@@ -45,12 +47,12 @@ export function memoryNeed(f: ModelFacts, ctx = DEFAULT_CTX, loadedBytes: number
 
 export type Fit = "comfortable" | "tight" | "too big";
 
-/** Above this share of RAM, Windows and the user's programs cannot keep running beside the model. */
+/** Above this share of RAM, the OS and the user's programs cannot keep running beside the model. */
 export const MAX_RAM_SHARE = 0.85;
 
 /**
  * "comfortable": fits in the memory free right now. "tight": fits in RAM, but not in what is free, so
- * Windows pages other programs (or the model) out while it runs. "too big": more than 85% of RAM.
+ * the OS pages or swaps other programs (or the model) out while it runs. "too big": more than 85% of RAM.
  * `freeNow` should already include the model's own memory if it is loaded.
  */
 export function fitVerdict(need: number, totalRam: number, freeNow: number): Fit {
@@ -224,9 +226,12 @@ export function measuredThreadAdvice(runs: ThreadRun[], current: number, model: 
   );
 }
 
-/** Thread counts worth trying: llama.cpp's default, one per performance core, and every logical processor. */
-export function threadCandidates(logical: number, performanceCores: number): number[] {
-  const def = logical <= 4 ? logical : Math.floor(logical / 2);
+/**
+ * Thread counts worth trying: llama.cpp's default, one per performance core, and every logical processor.
+ * `defaultThreads` is llama.cpp's default here (threads.ts `llamaDefaultThreads`); without it, its Windows rule.
+ */
+export function threadCandidates(logical: number, performanceCores: number, defaultThreads?: number): number[] {
+  const def = defaultThreads && defaultThreads > 0 ? defaultThreads : windowsDefaultThreads(logical);
   return [...new Set([performanceCores, def, logical].filter((n) => n > 0))].sort((a, b) => a - b);
 }
 
@@ -270,6 +275,10 @@ export function decodeOf(r: ModelRow): { tps: number; basis: Advice["basis"] } |
   return { tps: s.calibrated?.decodeTps ?? s.decodeTps, basis: "predicted" };
 }
 
+/** On Linux Ollama runs as a systemd service, so the setting belongs in the service's environment. */
+const IGPU_LINUX =
+  ' To try it, give the Ollama service the setting: run sudo systemctl edit ollama.service, add Environment="OLLAMA_IGPU_ENABLE=1" under [Service], restart it with sudo systemctl restart ollama and profile a run.';
+
 export function advise(
   rows: ModelRow[],
   ctx: {
@@ -278,9 +287,12 @@ export function advise(
     threads: ThreadAdvice | null;
     /** Ollama set an integrated GPU aside (from its log), and what the GPU and CPU measured, if both were. */
     igpu: { name: string; gpuGBs: number | null; cpuGBs: number | null } | null;
+    /** The OS the advice is worded for; the one the app runs on unless given. */
+    os?: Os;
   },
 ): Advice[] {
   const out: Advice[] = [];
+  const linux = (ctx.os ?? currentOs()) === "linux";
   const usable = rows.filter((r) => r.fit && r.fit !== "too big" && decodeOf(r));
   const fastest = usable.reduce<ModelRow | null>((a, b) => (!a || decodeOf(b)!.tps > decodeOf(a)!.tps ? b : a), null);
   if (fastest) {
@@ -302,7 +314,7 @@ export function advise(
         id: `big-${r.name}`,
         kind: "warn",
         title: `${r.name} is too big for this PC`,
-        body: `It needs about ${gb(r.need.total)} at a ${DEFAULT_CTX}-token context, more than ${Math.round(MAX_RAM_SHARE * 100)}% of the ${gb(ctx.totalRam)} of RAM. Windows would page constantly; a smaller or more strongly quantized version fits better.`,
+        body: `It needs about ${gb(r.need.total)} at a ${DEFAULT_CTX}-token context, more than ${Math.round(MAX_RAM_SHARE * 100)}% of the ${gb(ctx.totalRam)} of RAM. ${linux ? "The system would swap" : "Windows would page"} constantly; a smaller or more strongly quantized version fits better.`,
         basis: "predicted",
         figures: [gbFigure("Needs", r.need.total), gbFigure("RAM", ctx.totalRam)],
       });
@@ -311,7 +323,7 @@ export function advise(
         id: `tight-${r.name}`,
         kind: "warn",
         title: `${r.name} fits, but only by pushing other programs out of memory`,
-        body: `It needs about ${gb(r.need.total)} (${gb(r.need.weights)} of weights, ${gb(r.need.kv)} of KV cache) and ${gb(ctx.freeNow)} is free now. Windows will page other programs, or parts of the model, to disk while it runs, which slows both. Closing programs helps; so does a shorter context: num_ctx 2048 saves ${gb(r.need.kv / 2)}.`,
+        body: `It needs about ${gb(r.need.total)} (${gb(r.need.weights)} of weights, ${gb(r.need.kv)} of KV cache) and ${gb(ctx.freeNow)} is free now. ${linux ? "The system will swap other programs out, or drop parts of the model from memory and read them from disk again," : "Windows will page other programs, or parts of the model, to disk"} while it runs, which slows both. Closing programs helps; so does a shorter context: num_ctx 2048 saves ${gb(r.need.kv / 2)}.`,
         basis: "predicted",
         figures: [gbFigure("Needs", r.need.total), gbFigure("Free now", ctx.freeNow)],
       });
@@ -365,7 +377,7 @@ export function advise(
       title: ratio > 1.1 ? `${g.name} might generate faster than the CPU` : `${g.name} would not speed up generation`,
       body:
         `Ollama sets the integrated GPU aside by default. Generation is limited by memory bandwidth, and the GPU's benchmark streamed ${g.gpuGBs.toFixed(0)} GB/s against the CPU's ${g.cpuGBs.toFixed(0)} GB/s, so the GPU ${ratio > 1.1 ? `could be about ${ratio.toFixed(1)}× faster` : "has no bandwidth advantage"}.` +
-        (ratio > 1.1 ? " To try it, set OLLAMA_IGPU_ENABLE=1 for Ollama, restart it and profile a run." : ""),
+        (ratio > 1.1 ? (linux ? IGPU_LINUX : " To try it, set OLLAMA_IGPU_ENABLE=1 for Ollama, restart it and profile a run.") : ""),
       basis: "predicted",
     });
   }

@@ -9,6 +9,7 @@
  */
 import type { ModelFacts, Phase, ProfileResult, Sample } from "./native";
 import { npuActivityObservation } from "./npu";
+import { currentOs, type Os } from "./platform";
 
 export type Verdict = "measured" | "consistent" | "not observed" | "unknown";
 
@@ -70,7 +71,7 @@ export function integrate(r: ProfileResult, id: string, name: Phase["name"]): nu
   for (let k = 1; k < pts.length; k++) {
     const a = Math.max(pts[k - 1]!.tMs, p.startMs);
     const b = Math.min(pts[k]!.tMs, p.endMs);
-    // A PDH rate is the average over the interval that ends at the sample.
+    // A rate (PDH's on Windows, a counter's difference on Linux) is the average over the interval that ends at the sample.
     if (b > a) total += pts[k]!.values[i]! * ((b - a) / 1e3);
   }
   return total;
@@ -83,8 +84,16 @@ export function weightBytesPerToken(f: ModelFacts): number {
 
 const fmt = (x: number, d = 3) => (Number.isFinite(x) ? Number(x.toPrecision(d)).toString() : "–");
 
-export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { streamGBs?: number | null; fileBytes?: number | null } = {}): Observation[] {
+/** Why the catalogue lists a reading as unavailable: the first entry whose label matches. */
+function unavailableReason(r: ProfileResult, label: RegExp): string | null {
+  return r.catalog.unavailable.find((u) => label.test(u.label))?.reason ?? null;
+}
+
+/** `opts.os` is the OS the sentences are worded for; the one the app runs on unless given. */
+export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { streamGBs?: number | null; fileBytes?: number | null; os?: Os } = {}): Observation[] {
   const out: Observation[] = [];
+  const os = opts.os ?? currentOs();
+  const linux = os === "linux";
   const e = r.engine;
   const loaded = r.loaded.find((m) => m.name === r.model);
 
@@ -124,6 +133,8 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       ],
     });
   }
+  else if (!cfg && r.engineConfigNote)
+    out.push({ id: "threads", title: "How llama.cpp ran", verdict: "unknown", evidence: `Ollama's log, which says how llama.cpp ran, could not be read: ${r.engineConfigNote}` });
   if (cfg?.igpuDropped)
     out.push({
       id: "igpu",
@@ -165,7 +176,13 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
         { label: "During decode", value: fmt(pkgDecode), unit: "W" },
       ],
     });
-  else out.push({ id: "energy", title: "Energy per generated token", verdict: "unknown", evidence: "This PC does not report processor power to Windows." });
+  else
+    out.push({
+      id: "energy",
+      title: "Energy per generated token",
+      verdict: "unknown",
+      evidence: linux ? (unavailableReason(r, /^CPU package power/i) ?? "This PC does not report processor power to Linux.") : "This PC does not report processor power to Windows.",
+    });
 
   /* CPU clock during decode */
   const fBase = stat(r, "cpu.freq", "baseline").mean;
@@ -196,7 +213,7 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
       id: "load-source",
       title: share !== null && share > 0.5 ? "The model was read from disk while loading" : "Loading read little from disk",
       verdict: share === null ? "measured" : "consistent",
-      evidence: `${fmt(readMB)} MB were read from disk during the ${fmt((load.endMs - load.startMs) / 1e3)} s load phase${file ? `; the model file is ${fmt(file / 1e6)} MB` : ""}.${share !== null && share < 0.5 ? " Most of the file came from Windows' file cache in RAM, which is why a second load is faster." : ""} Disk counters cover every process, not only Ollama.`,
+      evidence: `${fmt(readMB)} MB were read from disk during the ${fmt((load.endMs - load.startMs) / 1e3)} s load phase${file ? `; the model file is ${fmt(file / 1e6)} MB` : ""}.${share !== null && share < 0.5 ? ` Most of the file came from ${linux ? "Linux's page cache" : "Windows' file cache"} in RAM, which is why a second load is faster.` : ""} Disk counters cover every process, not only Ollama.`,
       figures: [
         { label: "Read from disk", value: fmt(readMB), unit: "MB" },
         { label: "Load phase", value: fmt((load.endMs - load.startMs) / 1e3), unit: "s" },
@@ -210,34 +227,49 @@ export function observe(r: ProfileResult, facts: ModelFacts | null, opts: { stre
   const availLoad = stat(r, "mem.available", "decode").mean;
   if (fault !== null) {
     const pressured = fault > 500 && fault > 3 * (faultBase ?? 0);
+    // The catalogue's unit: pages/s on Windows (PDH's Pages/sec), faults/s on Linux (the kernel's pgmajfault).
+    const unit = r.catalog.metrics.find((m) => m.id === "mem.hard_faults")?.unit || "/s";
+    const avail = availLoad !== null ? `, with ${fmt(availLoad)} GB of RAM available` : "";
     out.push({
       id: "memory-pressure",
       title: pressured ? "Memory pressure during decode" : "No memory pressure during decode",
       verdict: pressured ? "consistent" : "not observed",
       concern: pressured,
-      evidence: `Hard page faults averaged ${fmt(fault)}/s during decode (${fmt(faultBase ?? NaN)}/s before)${availLoad !== null ? `, with ${fmt(availLoad)} GB of RAM available` : ""}.${pressured ? " Paging to disk slows anything that touches the paged memory, including model weights." : ""}`,
+      evidence: linux
+        ? `Major page faults averaged ${fmt(fault)} ${unit} during decode (${fmt(faultBase ?? NaN)} ${unit} before)${avail}.${pressured ? " Each one waits for a page read from disk, from swap or from a file mapped into memory such as the model, which slows anything that touches that memory, including model weights." : ""}`
+        : `Hard page faults averaged ${fmt(fault)}/s during decode (${fmt(faultBase ?? NaN)}/s before)${avail}.${pressured ? " Paging to disk slows anything that touches the paged memory, including model weights." : ""}`,
       figures: [
-        { label: "Hard faults", value: fmt(fault), unit: "/s" },
+        linux ? { label: "Major faults", value: fmt(fault), unit } : { label: "Hard faults", value: fmt(fault), unit: "/s" },
         ...(availLoad !== null ? [{ label: "RAM available", value: fmt(availLoad), unit: "GB" }] : []),
       ],
     });
   }
 
   /* Thermal throttling */
-  const throttleIds = r.catalog.metrics.filter((m) => m.id.endsWith(".throttle")).map((m) => m.id);
-  if (throttleIds.length) {
-    const any = throttleIds.some((id) => ["load", "prefill", "decode"].some((p) => (stat(r, id, p as Phase["name"]).max ?? 0) > 0));
+  const throttles = r.catalog.metrics.filter((m) => m.id.endsWith(".throttle"));
+  if (throttles.length) {
+    const any = throttles.some((m) => ["load", "prefill", "decode"].some((p) => (stat(r, m.id, p as Phase["name"]).max ?? 0) > 0));
+    // On Linux the counters come from the processor through the kernel; their source names the files.
+    const sources = [...new Set(throttles.map((m) => m.source).filter(Boolean))].join("; ");
     out.push({
       id: "thermal",
-      title: any ? "The firmware reported throttling during the run" : "No firmware throttling during the run",
+      title: any ? `The ${linux ? "processor" : "firmware"} reported throttling during the run` : `No ${linux ? "throttling reported" : "firmware throttling"} during the run`,
       verdict: any ? "consistent" : "not observed",
       concern: any,
-      evidence: "From the ACPI thermal zones' throttle-reason flags. They cover what the firmware reports, not every clock limit.",
+      evidence: linux
+        ? `From ${sources || "the kernel's throttling counters"}. Any time spent throttled counts; they cover what the processor reports to the kernel, not every clock limit.`
+        : "From the ACPI thermal zones' throttle-reason flags. They cover what the firmware reports, not every clock limit.",
     });
-  } else out.push({ id: "thermal", title: "Thermal throttling", verdict: "unknown", evidence: "This PC exposes no ACPI thermal zones." });
+  } else
+    out.push({
+      id: "thermal",
+      title: "Thermal throttling",
+      verdict: "unknown",
+      evidence: linux ? (unavailableReason(r, /throttl/i) ?? "This PC reports no throttling counters to Linux.") : "This PC exposes no ACPI thermal zones.",
+    });
 
   /* The NPU: what it did, measured rather than assumed */
-  for (const a of r.npu ?? []) out.push({ id: `npu-${a.luid}`, ...npuActivityObservation(a) });
+  for (const a of r.npu ?? []) out.push({ id: `npu-${a.luid}`, ...npuActivityObservation(a, os) });
 
   return out;
 }

@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { observe } from "../../src/desktop/analysis";
 import type { Catalog, NpuActivity, NpuBenchOutput, NpuInfo, NpuResult, NpuRuntimes, ProfileResult } from "../../src/desktop/native";
-import { benchFor, bestCompute, bestStreaming, detectedStage, executionStage, npuActivityObservation, npuMetrics, peaks, telemetryStage } from "../../src/desktop/npu";
+import {
+  benchFor,
+  bestCompute,
+  bestStreaming,
+  detectedStage,
+  executionStage,
+  linuxNpuDriver,
+  npuAccessNote,
+  npuActivityObservation,
+  npuMetrics,
+  npuNotFound,
+  peaks,
+  telemetryStage,
+} from "../../src/desktop/npu";
 
 const LUID = "luid_0x00000000_0x0000fd7a";
 
@@ -107,30 +120,55 @@ describe("NPU stages", () => {
   it("detection depends on the driver, not only on the device being present", () => {
     expect(detectedStage(npu())).toMatchObject({ lamp: "ok", title: "Detected" });
     expect(detectedStage(npu()).detail).toContain("3 sources identify it");
-    const none = detectedStage(npu({ status: "no-driver", statusDetail: "No driver is installed for this device.", luid: null }));
+    const none = detectedStage(npu({ status: "no-driver", statusDetail: "No driver is installed for this device.", luid: null }), "windows");
     expect(none.lamp).toBe("bad");
     expect(none.title).toBe("Found, but no driver");
+    expect(none.detail).toBe("3 sources identify it. No driver is installed for this device. Install the NPU driver from the PC or processor maker.");
     expect(detectedStage(npu({ status: "disabled" })).lamp).toBe("warn");
+  });
+
+  it("on Linux, names the kernel driver and firmware an NPU without a driver needs", () => {
+    const intel = detectedStage(npu({ status: "no-driver", statusDetail: "No kernel driver is bound to this PCI device.", luid: null }), "linux");
+    expect(intel.detail).toBe(
+      "3 sources identify it. No kernel driver is bound to this PCI device. Linux runs it with the intel_vpu kernel driver (part of Linux since 6.3), which also needs the NPU's firmware from the linux-firmware package.",
+    );
+    expect(detectedStage(npu({ status: "no-driver", vendor: "AMD", statusDetail: "" }), "linux").detail).toContain("amdxdna kernel driver (part of Linux since 6.14)");
+    expect(linuxNpuDriver("Qualcomm")).toBeNull();
   });
 
   it("live telemetry lists what is measured and what the driver does not report", () => {
     const m = npuMetrics(catalog, npu());
     expect(m.metrics.map((x) => x.group)).toEqual(["npu", "npu-memory"]);
     expect(m.unavailable).toHaveLength(3);
-    const st = telemetryStage(catalog, npu());
+    const st = telemetryStage(catalog, npu(), "windows");
     expect(st.lamp).toBe("ok");
     expect(st.detail).toBe("Windows reports how busy it is and the memory it uses. Not reported by the driver: clock, temperature and power.");
     // An NPU without a DXCore adapter has no counters.
-    const off = telemetryStage(catalog, npu({ luid: null }));
+    const off = telemetryStage(catalog, npu({ luid: null }), "windows");
     expect(off.lamp).toBe("off");
+  });
+
+  it("on Linux, the counters are the kernel driver's", () => {
+    const key = "pci_0000_00_0b_0";
+    const linux: Catalog = {
+      intervalMs: 500,
+      metrics: [{ id: `npu.${key}.util`, label: "Intel(R) AI Boost busy", group: "npu", unit: "%", source: "/sys/class/accel/accel0/device/npu_busy_time_us", note: null }],
+      unavailable: [],
+    };
+    expect(telemetryStage(linux, npu({ luid: key }), "linux").detail).toBe("The kernel driver reports how busy it is.");
+    expect(telemetryStage({ ...linux, metrics: [] }, npu({ luid: key }), "linux").detail).toBe("The kernel driver reports no counters for this device.");
   });
 
   it("execution is only verified by a benchmark that ran on this NPU", () => {
     expect(executionStage(null, null).lamp).toBe("live");
     expect(executionStage(runtimes, null)).toMatchObject({ lamp: "warn", title: "Ready, not yet run" });
-    const done = executionStage(runtimes, bench([result({})]));
+    const done = executionStage(runtimes, bench([result({})]), "windows");
     expect(done).toMatchObject({ lamp: "ok", title: "Ran work, verified" });
-    expect(done.detail).toContain("Windows counted 1.47 s of NPU time");
+    expect(done.detail).toContain("Windows counted 1.47 s of NPU time for MachLume Studio.");
+    // Linux counts the whole device's time, not each program's: the sentence says so.
+    const linux = executionStage(runtimes, bench([result({ ownBusyMs: null })]), "linux");
+    expect(linux.lamp).toBe("ok");
+    expect(linux.detail).toContain("the kernel driver counted 1.47 s of NPU time while they ran, from every program (it does not count per program).");
     // A run without Windows' confirmation is not "verified".
     expect(executionStage(runtimes, bench([result({})], false)).lamp).toBe("warn");
     // No runtime: the reason is the OpenVINO check's.
@@ -182,10 +220,18 @@ describe("NPU during a profiled run", () => {
   const a = (over: Partial<NpuActivity>): NpuActivity => ({ name: "Intel(R) AI Boost", luid: LUID, busyMs: 0, ollamaBusyMs: 0, ollamaProcesses: 2, windowMs: 12_400, ...over });
 
   it("says the NPU was idle when Windows counted no engine time", () => {
-    const o = npuActivityObservation(a({}));
+    const o = npuActivityObservation(a({}), "windows");
     expect(o.verdict).toBe("not observed");
     expect(o.title).toBe("The NPU was idle: this run did not use it");
-    expect(o.evidence).toContain("0 ms of NPU engine time during the 12.4 s run");
+    expect(o.evidence).toBe("Windows counted 0 ms of NPU engine time during the 12.4 s run, from DXCore's running-time counters for the Intel(R) AI Boost.");
+  });
+
+  it("on Linux, names the kernel driver's counter, which cannot tell programs apart", () => {
+    expect(npuActivityObservation(a({}), "linux").evidence).toBe("The kernel driver counted 0 ms of NPU engine time during the 12.4 s run, from its busy-time counter for the Intel(R) AI Boost.");
+    const busy = npuActivityObservation(a({ busyMs: 300, ollamaBusyMs: null }), "linux");
+    expect(busy.title).toBe("The NPU worked, but not for Ollama");
+    expect(busy.evidence).toBe("The kernel driver counted 300 ms of NPU engine time during the 12.4 s run, but cannot say which program used it.");
+    expect(npuActivityObservation(a({ busyMs: null }), "linux").evidence).toBe("The kernel driver reports no running time for this NPU.");
   });
 
   it("attributes NPU time to Ollama only when Windows does", () => {
@@ -195,6 +241,7 @@ describe("NPU during a profiled run", () => {
     expect(other.evidence).toContain("none of it from Ollama's 2 processes");
     expect(npuActivityObservation(a({ busyMs: 300, ollamaBusyMs: null })).evidence).toContain("cannot say which program");
     expect(npuActivityObservation(a({ busyMs: null })).verdict).toBe("unknown");
+    expect(npuActivityObservation(a({ busyMs: null }), "windows").evidence).toBe("Windows reports no running time for this NPU.");
   });
 
   it("appears among a run's observations, and not for older sessions", () => {
@@ -214,5 +261,33 @@ describe("NPU during a profiled run", () => {
     expect(observe(base, null).some((o) => o.id.startsWith("npu-"))).toBe(false);
     const obs = observe({ ...base, npu: [a({})] }, null).find((o) => o.id === `npu-${LUID}`);
     expect(obs?.verdict).toBe("not observed");
+  });
+});
+
+describe("no NPU found", () => {
+  const expected = { processor: "Intel Core Ultra 5 225H", tops: 13, precision: "INT8" };
+
+  it("on Windows, points to the firmware setup and Device Manager", () => {
+    const w = npuNotFound(expected, "windows");
+    expect(w.title).toBe("No NPU found, but this processor has one");
+    expect(w.text).toBe(
+      "The Intel Core Ultra 5 225H specification lists an NPU (13 TOPS INT8), but Windows reports none. It may be turned off in the firmware setup (BIOS or UEFI), or its driver may be missing: check Device Manager under Neural processors and System devices.",
+    );
+    expect(w.checked).toMatch(/^Checked: DXCore adapters of hardware type NPU, Plug and Play devices/);
+    expect(npuNotFound(null, "windows")).toMatchObject({ title: null, text: "This PC has no NPU that Windows reports." });
+  });
+
+  it("on Linux, points to the kernel driver, its firmware and /dev/accel", () => {
+    const l = npuNotFound(expected, "linux");
+    expect(l.text).toContain("but Linux reports none.");
+    expect(l.text).toContain("appears under /dev/accel once its kernel driver (intel_vpu for Intel, amdxdna for AMD) and that driver's firmware are loaded.");
+    expect(l.checked).toBe("Checked: PCI devices against the NPU IDs in Linux's intel_vpu and amdxdna drivers, and /sys/class/accel.");
+    expect(npuNotFound(null, "linux").text).toBe("This PC has no NPU that Linux reports.");
+    for (const t of [l.text, l.checked]) expect(t).not.toMatch(/Windows|DXCore|Device Manager/);
+  });
+
+  it("names the render group only on Linux", () => {
+    expect(npuAccessNote("linux")).toContain("render group");
+    expect(npuAccessNote("windows")).toBeNull();
   });
 });

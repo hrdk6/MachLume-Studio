@@ -259,7 +259,7 @@ code,
   padding: 0.08em 0.42em;
   border-radius: var(--radius-1);
   background: color-mix(in srgb, var(--ink) 7%, transparent);
-  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono", monospace;
   font-size: 0.86em;
   /* A long path or command breaks rather than widening a narrow window. */
   overflow-wrap: anywhere;
@@ -2996,4 +2996,23 @@ html:has(.intro) {
   .toast::after {
     display: none;
   }
+}
+
+/* WebKitGTK (the app's engine on Linux) and older WebKit style scrollbars with their own pseudo-elements;
+   Chromium prefers the standard scrollbar-width and scrollbar-color above when they apply. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--rule-strong) padding-box;
+}
+.nav.many ul::-webkit-scrollbar,
+.nav::-webkit-scrollbar {
+  display: none;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GpuAdapter, HardwareInfo, NpuInfo } from "../../src/desktop/native";
-import { cpuMaker, cpuName, makersOf, prettyName, vendorOf } from "../../src/desktop/vendors";
+import { adapterKeyLabel, adapterKind, cpuMaker, cpuName, makersOf, prettyName, vendorOf } from "../../src/desktop/vendors";
 
 function gpu(over: Partial<GpuAdapter>): GpuAdapter {
   return {
@@ -13,6 +13,7 @@ function gpu(over: Partial<GpuAdapter>): GpuAdapter {
     integrated: true,
     software: false,
     vendor: "Intel",
+    driver: null,
     ...over,
   };
 }
@@ -99,5 +100,26 @@ describe("device names", () => {
     expect(cpuName("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics")).toBe("AMD Ryzen 7 7840HS w/ Radeon 780M Graphics");
     expect(cpuName("Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Oryon(TM) CPU")).toBe("Snapdragon® X Elite - X1E78100 - Qualcomm® Oryon™");
     expect(cpuName("")).toBe("");
+  });
+});
+
+describe("adapter keys and kinds", () => {
+  it("shows a key as people write it: a PCI address on Linux, a LUID on Windows", () => {
+    expect(adapterKeyLabel("pci_0000_00_02_0")).toBe("PCI 0000:00:02.0");
+    expect(adapterKeyLabel("pci_0000_c4_00_1")).toBe("PCI 0000:c4:00.1");
+    expect(adapterKeyLabel("pci_10000_01_00_0")).toBe("PCI 10000:01:00.0");
+    expect(adapterKeyLabel("luid_0x00000000_0x0000f8ad")).toBe("LUID 0x00000000_0x0000f8ad");
+    // Anything else is opaque and shown as it is.
+    expect(adapterKeyLabel("accel0")).toBe("accel0");
+    expect(adapterKeyLabel("pci_0000_00_02")).toBe("pci_0000_00_02");
+    expect(adapterKeyLabel(null)).toBe("");
+  });
+
+  it("calls only Windows' Basic Render Driver a software renderer", () => {
+    expect(adapterKind(SOFTWARE)).toBe("software renderer");
+    // On Linux a software adapter is one that only drives a display, such as a server's management controller.
+    expect(adapterKind(gpu({ name: "ASPEED Graphics Family", vendorId: 0x1a03, deviceId: 0x2000, vendor: "ASPEED", software: true, luid: "pci_0000_02_00_0", driver: "ast" }))).toBe("display only");
+    expect(adapterKind(gpu({}))).toBe("integrated");
+    expect(adapterKind(gpu({ integrated: false, name: "NVIDIA GeForce RTX 4060 Laptop GPU", vendor: "NVIDIA", vendorId: 0x10de, luid: "pci_0000_01_00_0", driver: "nvidia" }))).toBe("discrete");
   });
 });

@@ -7,6 +7,7 @@ import { PROMPT_BUCKETS } from "../../engine/prompts";
 import { defaultVerifyModel, MODELS, modelById, verifiableModels, verifyQuantFor } from "../../model/catalog";
 import { summarizeErrors } from "../../model/errors";
 import { memoryEstimate } from "../../model/memory";
+import { engineName, singleThreadReason } from "../../desktop/platform";
 import { QUANTS, quantIdsFor } from "../../model/quant";
 import { calibrationFor } from "../../model/runs";
 import type { EngineBuild, QuantId } from "../../model/types";
@@ -207,7 +208,7 @@ export function Verify() {
           <h2 id="cfg-h">Run setup</h2>
           <p class="small muted">
             {cpu
-              ? `Engine: llama.cpp on the CPU (wllama), ${cpuThreads()} thread${cpuThreads() === 1 ? "" : "s"}${wllamaNeedsCompat() ? ", compatibility build (slower: WebView2 here lacks JSPI or Memory64)" : ""}.`
+              ? `Engine: llama.cpp on the CPU (wllama), ${cpuThreads()} thread${cpuThreads() === 1 ? "" : "s"}${wllamaNeedsCompat() ? `, compatibility build (slower: ${engineName()} here lacks JSPI or Memory64)` : ""}.${cpuThreads() === 1 && singleThreadReason() ? ` ${singleThreadReason()}` : ""}`
               : "Engine: WebLLM on the GPU (WebGPU)."}
           </p>
           <div class="fields">

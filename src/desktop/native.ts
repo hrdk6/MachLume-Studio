@@ -27,12 +27,19 @@ export interface GpuAdapter {
   name: string;
   vendorId: number;
   deviceId: number;
+  /**
+   * The adapter's key in metric ids ("gpu.<key>.util"): its LUID on Windows ("luid_0x..._0x..."), its PCI
+   * address on Linux ("pci_0000_00_02_0" for 0000:00:02.0). Opaque except for display (vendors.ts `adapterKeyLabel`).
+   */
   luid: string;
   dedicatedVideoMemory: number;
   sharedSystemMemory: number;
   integrated: boolean;
+  /** Windows' software rasterizer, or on Linux an adapter that only drives a display. */
   software: boolean;
   vendor: string;
+  /** The kernel driver that runs it on Linux ("i915", "xe", "amdgpu", "nvidia"); null on Windows. */
+  driver: string | null;
 }
 
 /** A vendor's published peak for the processor's own NPU (hardware/npu_specs.rs). */
@@ -44,7 +51,7 @@ export interface PublishedPeak {
   checked: string;
 }
 
-/** An NPU or other compute-only accelerator, from DXCore and Plug and Play (hardware/npu.rs). */
+/** An NPU or other compute-only accelerator: from DXCore and Plug and Play on Windows (hardware/npu.rs), from PCI and /sys/class/accel on Linux. */
 export interface NpuInfo {
   name: string;
   vendor: string;
@@ -70,6 +77,8 @@ export interface NpuInfo {
 
 export interface HardwareInfo {
   os: string;
+  /** Which OS this is, for wording and for what the UI offers (desktop/platform.ts). Absent from older native builds. */
+  platform?: "windows" | "linux" | "macos" | (string & {});
   cpu: {
     vendor: string;
     brand: string;
@@ -78,10 +87,16 @@ export interface HardwareInfo {
     coreClasses: CoreClass[];
     /** Efficiency class of each logical processor, in the order of `logicalIds`; the highest class is the performance cores. */
     logicalClasses: number[];
-    /** Each logical processor as "group,number" (a CPU with more than 64 spans several processor groups). */
+    /** Each logical processor as the OS names it: "group,number" on Windows (a CPU with more than 64 spans several processor groups), the CPU number on Linux. */
     logicalIds?: string[];
     caches: CacheInfo[];
     features: string[];
+    /**
+     * The thread count llama.cpp picks by itself here, which Ollama runs with unless num_thread is set:
+     * half the logical processors on Windows, one per physical core (per performance core on a hybrid
+     * Intel CPU) on Linux. Absent or 0 from older versions (models.ts `llamaDefaultThreads`).
+     */
+    defaultThreads?: number;
   };
   memory: { totalBytes: number; availableBytes: number };
   gpus: GpuAdapter[];
@@ -244,7 +259,7 @@ export interface EngineTimings {
   prefillTps: number;
 }
 
-/** NPU engine time during a profiled run, measured with DXCore's counters (workload.rs). */
+/** NPU engine time during a profiled run, from DXCore's counters on Windows and the NPU driver's on Linux (workload.rs). */
 export interface NpuActivity {
   name: string;
   luid: string;
@@ -270,6 +285,8 @@ export interface ProfileResult {
   samples: Sample[];
   /** Absent in sessions recorded before Ollama's log was read. */
   engineConfig?: EngineConfig | null;
+  /** Why Ollama's log (llama.cpp's configuration) could not be read, when it could not. Absent in older sessions. */
+  engineConfigNote?: string | null;
   /** Absent in sessions recorded before NPU support. */
   npu?: NpuActivity[];
 }
@@ -416,6 +433,8 @@ export const native = {
     ch.onmessage = onEvent;
     return invoke<NpuBenchOutput>("bench_npu", { request, onEvent: ch });
   },
-  /** Saves an HTML report under Downloads\MachLume Studio; returns the path written. */
+  /** Saves an HTML report under the Downloads folder's MachLume Studio folder; returns the path written. */
   reportSave: (name: string, html: string) => call<string>("report_save", { name, html }),
+  /** Starts the app again, after an update was installed in place (the AppImage on Linux). */
+  restartApp: () => call<void>("restart_app"),
 };

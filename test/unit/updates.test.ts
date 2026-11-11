@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS, dailyCheckDue, plainNotes, progressText, updateAnnouncement, updateErrorText } from "../../src/desktop/updates";
+import { DAY_MS, dailyCheckDue, installWay, packageInstall, plainNotes, progressText, releasePage, updateAnnouncement, updateErrorText } from "../../src/desktop/updates";
 
 const NOW = Date.UTC(2026, 10, 9, 12);
 
@@ -54,6 +54,39 @@ describe("what went wrong", () => {
     ).toMatch(/signed for another version/);
     expect(updateErrorText("something new", "install")).toBe("The update was not installed.");
   });
+
+  it("says when the feed has nothing for this kind of installation", () => {
+    const pick = "This release has no update for this kind of installation; download it from the release page.";
+    expect(updateErrorText("the platform `linux-x86_64` was not found in the response `platforms` object", "check")).toBe(pick);
+    expect(updateErrorText('None of the fallback platforms `["linux-x86_64-deb", "linux-x86_64"]` were found in the response `platforms` object', "check")).toBe(pick);
+  });
+});
+
+describe("what installing means, by how the app was installed", () => {
+  it("runs the installer on Windows, replaces an AppImage, and leaves packages to the package manager", () => {
+    expect(installWay("nsis")).toBe("installer");
+    expect(installWay("msi")).toBe("installer");
+    expect(installWay("appimage")).toBe("in-place");
+    expect(installWay("deb")).toBe("package");
+    expect(installWay("rpm")).toBe("package");
+    // A development build, and macOS, which has no release: checking only.
+    expect(installWay(null)).toBe("none");
+    expect(installWay("app")).toBe("none");
+  });
+
+  it("names a package's release page and the one line that installs it", () => {
+    expect(releasePage("0.5.0")).toBe("https://github.com/hrdk6/MachLume-Studio-releases/releases/tag/desktop-v0.5.0");
+    expect(packageInstall("deb", "0.5.0")).toEqual({ file: "MachLume-Studio_0.5.0_amd64.deb", command: "sudo apt install ./MachLume-Studio_0.5.0_amd64.deb" });
+    expect(packageInstall("rpm", "0.5.0")).toEqual({ file: "MachLume-Studio-0.5.0-1.x86_64.rpm", command: "sudo dnf install ./MachLume-Studio-0.5.0-1.x86_64.rpm" });
+    expect(packageInstall("appimage", "0.5.0")).toBeNull();
+    expect(packageInstall("nsis", "0.5.0")).toBeNull();
+  });
+
+  it("puts only a real version into a link or a command", () => {
+    expect(releasePage("0.5.0-beta.1")).toBe("https://github.com/hrdk6/MachLume-Studio-releases/releases/tag/desktop-v0.5.0-beta.1");
+    expect(releasePage("0.5.0/../../evil")).toBe("https://github.com/hrdk6/MachLume-Studio-releases/releases");
+    expect(packageInstall("deb", "0.5.0; rm -rf ~")).toBeNull();
+  });
 });
 
 describe("what a screen reader hears", () => {
@@ -61,7 +94,7 @@ describe("what a screen reader hears", () => {
     expect(updateAnnouncement({ kind: "checking", daily: true }, "0.3.0")).toBe("");
     expect(updateAnnouncement({ kind: "current", daily: true }, "0.3.0")).toBe("");
     expect(updateAnnouncement({ kind: "failed", during: "check", daily: true, message: "x" }, "0.3.0")).toBe("");
-    expect(updateAnnouncement({ kind: "available", version: "0.4.0", current: "0.3.0", date: null, notes: "" }, "0.3.0")).toBe("MachLume Studio 0.4.0 is out.");
+    expect(updateAnnouncement({ kind: "available", version: "0.4.0", current: "0.3.0", date: null, notes: "", way: "installer", bundle: "nsis" }, "0.3.0")).toBe("MachLume Studio 0.4.0 is out.");
   });
 
   it("from a check the user asked for, every answer", () => {
@@ -69,5 +102,12 @@ describe("what a screen reader hears", () => {
     expect(updateAnnouncement({ kind: "current", daily: false }, "0.3.0")).toBe("0.3.0 is the newest version.");
     expect(updateAnnouncement({ kind: "failed", during: "check", daily: false, message: "x" }, "0.3.0")).toBe("Could not check for updates.");
     expect(updateAnnouncement({ kind: "failed", during: "install", daily: false, message: "x" }, "0.3.0")).toBe("The update was not installed.");
+  });
+
+  it("while installing, what happens to the app on this kind of installation", () => {
+    expect(updateAnnouncement({ kind: "installing", version: "0.4.0", way: "installer" }, "0.3.0")).toBe("Starting the installer. MachLume Studio closes now.");
+    expect(updateAnnouncement({ kind: "installing", version: "0.4.0", way: "in-place" }, "0.3.0")).toBe("Checking the signature and replacing this AppImage.");
+    expect(updateAnnouncement({ kind: "restart", version: "0.4.0", error: null }, "0.3.0")).toBe("MachLume Studio 0.4.0 is installed. Restart it to finish.");
+    expect(updateAnnouncement({ kind: "restart", version: "0.4.0", error: "no" }, "0.3.0")).toBe("MachLume Studio could not restart itself.");
   });
 });

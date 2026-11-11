@@ -9,6 +9,7 @@ import type { EngineProgress, VerifiedRun } from "../engine/types";
 import type { DeviceProfile } from "../bench/types";
 import type { EngineBuild, ModelArch, QuantId } from "../model/types";
 import { setState } from "../state/store";
+import { engineName } from "../desktop/platform";
 
 export interface VerifyParams {
   model: ModelArch;
@@ -43,7 +44,7 @@ export function explainEngineError(message: string): string {
   if (/out of memory|OOM|allocation|Device lost|device was lost/i.test(message))
     return "The GPU ran out of memory or was reset. Try a smaller model or a shorter context window, and close other programs.";
   if (/network|fetch|Failed to fetch|NetworkError/i.test(message)) return "The model download failed. Check the connection and try again; partial downloads are resumed from the cache.";
-  if (/QuotaExceeded|quota/i.test(message)) return "WebView2 refused to store the model (storage quota). Free some space or delete other cached models.";
+  if (/QuotaExceeded|quota/i.test(message)) return `${engineName()} refused to store the model (storage quota). Free some space or delete other cached models.`;
   if (message === HIDDEN_MESSAGE) return "Nothing was saved: timings from a hidden window are not measurements of this device.";
   if (/RuntimeError|memory access out of bounds|Out of memory|Cannot allocate/i.test(message))
     return "The CPU engine ran out of memory. Try a smaller model or the 4-bit build, and close other programs.";

@@ -1,10 +1,13 @@
 /**
  * The NPU as the desktop UI presents it: three separate stages of evidence (detected, measured live,
  * ran work), the peaks a measurement is compared with, and what the NPU did during a profiled run.
- * Pure functions, unit-tested in test/unit/desktop-npu.test.ts.
+ * On Windows, DXCore counts the NPU's running time, per program; on Linux the NPU's kernel driver counts
+ * it for the whole device. The sentences take the OS as a parameter (the one the app runs on unless
+ * given). Pure functions, unit-tested in test/unit/desktop-npu.test.ts.
  */
 import type { Verdict } from "./analysis";
-import type { Catalog, MetricInfo, NpuActivity, NpuBenchOutput, NpuInfo, NpuResult, NpuRuntimes, UnavailableMetric } from "./native";
+import type { Catalog, MetricInfo, NpuActivity, NpuBenchOutput, NpuInfo, NpuResult, NpuRuntimes, PublishedPeak, UnavailableMetric } from "./native";
+import { currentOs, type Os } from "./platform";
 
 export type Lamp = "ok" | "warn" | "bad" | "off" | "live";
 
@@ -14,15 +17,38 @@ export interface Stage {
   detail: string;
 }
 
-/** Stage 1: whether Windows found the device, and whether its driver works. */
-export function detectedStage(n: NpuInfo): Stage {
+/** Who counts the NPU's running time, to begin a sentence: "Windows" (DXCore's counters) or "The kernel driver" (Linux). */
+export function npuCounter(os: Os): string {
+  return os === "linux" ? "The kernel driver" : "Windows";
+}
+
+/** Who counts it, inside a sentence. */
+const counterIn = (os: Os) => (os === "linux" ? "the kernel driver" : "Windows");
+
+/** Linux's driver for an NPU of this maker, and the kernel release that first had it. */
+export function linuxNpuDriver(vendor: string): { module: string; since: string } | null {
+  if (/^intel/i.test(vendor)) return { module: "intel_vpu", since: "6.3" };
+  if (/^amd/i.test(vendor)) return { module: "amdxdna", since: "6.14" };
+  return null;
+}
+
+/** What an NPU without a driver needs on Linux: its kernel driver and that driver's firmware, by maker. */
+function linuxDriverHint(vendor: string): string {
+  const d = linuxNpuDriver(vendor);
+  return d
+    ? `Linux runs it with the ${d.module} kernel driver (part of Linux since ${d.since}), which also needs the NPU's firmware from the linux-firmware package.`
+    : "Linux needs a kernel driver for it, and that driver's firmware.";
+}
+
+/** Stage 1: whether the OS found the device, and whether its driver works. */
+export function detectedStage(n: NpuInfo, os: Os = currentOs()): Stage {
   const sources = n.identifiedBy.length;
   const by = `${sources} source${sources === 1 ? "" : "s"} identify it`;
   switch (n.status) {
     case "working":
       return { lamp: "ok", title: "Detected", detail: `${by}, and its driver is running.` };
     case "no-driver":
-      return { lamp: "bad", title: "Found, but no driver", detail: `${by}. ${n.statusDetail} Install the NPU driver from the PC or processor maker.` };
+      return { lamp: "bad", title: "Found, but no driver", detail: `${by}. ${n.statusDetail} ${os === "linux" ? linuxDriverHint(n.vendor) : "Install the NPU driver from the PC or processor maker."}` };
     case "disabled":
       return { lamp: "warn", title: "Found, but disabled", detail: `${by}. ${n.statusDetail}` };
     case "problem":
@@ -48,17 +74,17 @@ function listMissing(u: UnavailableMetric[], name: string): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
-/** Stage 2: which live counters Windows provides for it. */
-export function telemetryStage(catalog: Catalog | null, n: NpuInfo): Stage {
+/** Stage 2: which live counters the OS provides for it. */
+export function telemetryStage(catalog: Catalog | null, n: NpuInfo, os: Os = currentOs()): Stage {
   const { metrics, unavailable } = npuMetrics(catalog, n);
   const missing = listMissing(unavailable, n.name);
   if (!metrics.length)
-    return { lamp: "off", title: "No live counters", detail: unavailable[0]?.reason ?? "Windows reports no counters for this device." };
+    return { lamp: "off", title: "No live counters", detail: unavailable[0]?.reason ?? `${npuCounter(os)} reports no counters for this device.` };
   const have = [metrics.some((m) => m.id.endsWith(".util")) && "how busy it is", metrics.some((m) => m.group === "npu-memory") && "the memory it uses", metrics.some((m) => m.id.endsWith(".clock")) && "its clock"].filter(Boolean) as string[];
   return {
     lamp: "ok",
     title: "Measured live",
-    detail: `Windows reports ${have.join(" and ")}${missing ? `. Not reported by the driver: ${missing}` : ""}.`,
+    detail: `${npuCounter(os)} reports ${have.join(" and ")}${missing ? `. Not reported by the driver: ${missing}` : ""}.`,
   };
 }
 
@@ -67,16 +93,20 @@ export function benchFor(bench: NpuBenchOutput | null, n: Pick<NpuInfo, "luid">)
   return bench && bench.npu.luid === n.luid ? bench : null;
 }
 
-/** Stage 3: whether work has actually run on it, proven by OpenVINO and by Windows' counters. */
-export function executionStage(rt: NpuRuntimes | null, bench: NpuBenchOutput | null): Stage {
+/**
+ * Stage 3: whether work has actually run on it, proven by OpenVINO and by the OS's counters: the app's
+ * own NPU time where the OS counts per program (Windows), the whole device's otherwise (Linux).
+ */
+export function executionStage(rt: NpuRuntimes | null, bench: NpuBenchOutput | null, os: Os = currentOs()): Stage {
   const done = bench?.results.filter((r) => r.status === "ok") ?? [];
   if (bench && bench.verified && done.length) {
-    const own = done.reduce((s, r) => s + (r.ownBusyMs ?? 0) * r.inferences, 0);
+    const own = done.every((r) => r.ownBusyMs !== null);
+    const ms = done.reduce((s, r) => s + ((own ? r.ownBusyMs : r.npuBusyMs) ?? 0) * r.inferences, 0);
     const date = new Date(bench.startedWallMs).toLocaleDateString(undefined, { day: "numeric", month: "short" });
     return {
       lamp: "ok",
       title: "Ran work, verified",
-      detail: `${done.length} workload${done.length === 1 ? "" : "s"} ran on it on ${date}: OpenVINO named the NPU as the device, and Windows counted ${fmt(own / 1e3)} s of NPU time for MachLume Studio.`,
+      detail: `${done.length} workload${done.length === 1 ? "" : "s"} ran on it on ${date}: OpenVINO named the NPU as the device, and ${counterIn(os)} counted ${fmt(ms / 1e3)} s of NPU time ${own ? "for MachLume Studio" : "while they ran, from every program (it does not count per program)"}.`,
     };
   }
   if (!rt) return { lamp: "live", title: "Checking", detail: "Testing which runtimes can open the NPU." };
@@ -125,9 +155,10 @@ export function peaks(n: NpuInfo, rt: NpuRuntimes | null, bench: NpuBenchOutput 
 }
 
 /** What the NPU did during a profiled Ollama run, as an observation. */
-export function npuActivityObservation(a: NpuActivity): { title: string; verdict: Verdict; evidence: string } {
+export function npuActivityObservation(a: NpuActivity, os: Os = currentOs()): { title: string; verdict: Verdict; evidence: string } {
   const window = `${fmt(a.windowMs / 1e3)} s`;
-  if (a.busyMs === null) return { title: `${a.name} during the run`, verdict: "unknown", evidence: "Windows reports no running time for this NPU." };
+  const who = npuCounter(os);
+  if (a.busyMs === null) return { title: `${a.name} during the run`, verdict: "unknown", evidence: `${who} reports no running time for this NPU.` };
   if (a.ollamaBusyMs !== null && a.ollamaBusyMs >= 0.5)
     return {
       title: "Ollama used the NPU",
@@ -138,16 +169,46 @@ export function npuActivityObservation(a: NpuActivity): { title: string; verdict
     return {
       title: "The NPU was idle: this run did not use it",
       verdict: "not observed",
-      evidence: `Windows counted ${fmt(a.busyMs)} ms of NPU engine time during the ${window} run, from DXCore's running-time counters for the ${a.name}.`,
+      evidence: `${who} counted ${fmt(a.busyMs)} ms of NPU engine time during the ${window} run, from ${os === "linux" ? "its busy-time counter" : "DXCore's running-time counters"} for the ${a.name}.`,
     };
   return {
     title: "The NPU worked, but not for Ollama",
     verdict: "measured",
     evidence:
       a.ollamaBusyMs === null
-        ? `Windows counted ${fmt(a.busyMs)} ms of NPU engine time during the ${window} run, but cannot say which program used it.`
-        : `Windows counted ${fmt(a.busyMs)} ms of NPU engine time during the ${window} run, none of it from Ollama's ${a.ollamaProcesses} process${a.ollamaProcesses === 1 ? "" : "es"}: another program used the NPU.`,
+        ? `${who} counted ${fmt(a.busyMs)} ms of NPU engine time during the ${window} run, but cannot say which program used it.`
+        : `${who} counted ${fmt(a.busyMs)} ms of NPU engine time during the ${window} run, none of it from Ollama's ${a.ollamaProcesses} process${a.ollamaProcesses === 1 ? "" : "es"}: another program used the NPU.`,
   };
+}
+
+/**
+ * What the NPU section says when the OS reports no NPU: a warning when the processor's specification
+ * lists one (`expected`), else a plain statement; then what was checked.
+ */
+export function npuNotFound(expected: Pick<PublishedPeak, "processor" | "tops" | "precision"> | null, os: Os = currentOs()): { title: string | null; text: string; checked: string } {
+  const linux = os === "linux";
+  const checked = linux
+    ? "Checked: PCI devices against the NPU IDs in Linux's intel_vpu and amdxdna drivers, and /sys/class/accel."
+    : "Checked: DXCore adapters of hardware type NPU, Plug and Play devices of the ComputeAccelerator class, and PCI devices whose IDs are NPUs in Intel's and AMD's own drivers (found even without a driver).";
+  if (!expected) return { title: null, text: `This PC has no NPU that ${linux ? "Linux" : "Windows"} reports.`, checked };
+  const spec = `The ${expected.processor} specification lists an NPU (${expected.tops} TOPS ${expected.precision}), but ${linux ? "Linux" : "Windows"} reports none.`;
+  return {
+    title: "No NPU found, but this processor has one",
+    text: linux
+      ? `${spec} It may be turned off in the firmware setup (BIOS or UEFI), or its driver may be missing: a working NPU appears under /dev/accel once its kernel driver (intel_vpu for Intel, amdxdna for AMD) and that driver's firmware are loaded.`
+      : `${spec} It may be turned off in the firmware setup (BIOS or UEFI), or its driver may be missing: check Device Manager under Neural processors and System devices.`,
+    checked,
+  };
+}
+
+/**
+ * Who may open the NPU, on Linux: programs reach it through its device under /dev/accel, which needs read
+ * and write access; distributions usually grant that to the render group. Null elsewhere.
+ */
+export function npuAccessNote(os: Os = currentOs()): string | null {
+  return os === "linux"
+    ? "Programs open the NPU through its device under /dev/accel, which needs read and write access to it; distributions usually grant that to the render group (to join it: sudo usermod -aG render $USER, then log in again)."
+    : null;
 }
 
 function fmt(x: number, d = 3): string {

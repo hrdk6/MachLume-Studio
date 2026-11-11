@@ -559,7 +559,7 @@ export async function runSuite(adapter: GPUAdapter, opts: SuiteOptions): Promise
         timing: timer.effectiveSource,
         detail: { threads: f16.wg * 256, flopPerDispatch: fmaFlops(f16.wg), dispatchesPerSample: f16.reps, sampleMs: +(f16.sampleS * 1e3).toFixed(2) },
       });
-    } else unavailable("fma-f16", "fma", "FMA peak, f16", "GFLOP/s", "This GPU or WebView2 does not expose the shader-f16 feature.");
+    } else unavailable("fma-f16", "fma", "FMA peak, f16", "GFLOP/s", "This GPU or the app's web engine does not expose the shader-f16 feature.");
     stepIdx++;
 
     progress("Kernel self-check (GEMM vs CPU)");

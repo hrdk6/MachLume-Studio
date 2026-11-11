@@ -1,12 +1,13 @@
 import { useEffect } from "preact/hooks";
 import { latest, useTelemetry } from "../../../desktop/telemetry";
-import { cpuMaker, MAKER, makersOf, prettyName, TRADEMARKS } from "../../../desktop/vendors";
+import { adapterKeyLabel, adapterKind, cpuMaker, MAKER, makersOf, prettyName, TRADEMARKS } from "../../../desktop/vendors";
+import { osName, useOs } from "../../../desktop/platform";
 import { useCaps } from "../../caps";
 import { bytes, sig } from "../../format";
 import { Notice } from "../../components/bits";
 import { Glyph, type GlyphName } from "../../icons/Glyph";
 import { useRoute } from "../../router";
-import { gpuLuids, HEAD_ICON, metricById, Spark, Tile } from "./common";
+import { gpuKeys, HEAD_ICON, metricById, Spark, TelemetryProblem, Tile } from "./common";
 import { NpuSection } from "./NpuPanel";
 
 const GROUP_LABEL: Record<string, string> = {
@@ -47,12 +48,13 @@ export function Hardware() {
   const caps = useCaps();
   const { hardware: hw, catalog } = t;
   const { params } = useRoute();
+  const os = useOs();
   const focus = params.get("focus");
   // Deep links (the command palette's "NPU") land on their section once it is drawn.
   useEffect(() => {
     if (focus && hw) document.getElementById(focus)?.scrollIntoView({ block: "start" });
   }, [focus, Boolean(hw)]);
-  if (!hw || !catalog) return <p class="small muted">Reading the hardware…</p>;
+  if (!hw || !catalog) return t.error ? <TelemetryProblem error={t.error} title="The hardware could not be read" /> : <p class="small muted">Reading the hardware…</p>;
   const hybrid = new Set(hw.cpu.logicalClasses).size > 1;
   const groups = [...new Set(catalog.metrics.map((m) => m.group))];
   const cpu = cpuMaker(hw.cpu);
@@ -62,7 +64,9 @@ export function Hardware() {
     <>
       <div class="page-head">
         <h1>Hardware</h1>
-        <p>What this PC is and what it can measure, read from the CPU, Windows and the browser engine inside this app. Nothing here needs administrator rights.</p>
+        <p>
+          What this PC is and what it can measure, read from the CPU, {osName(os)} and the web engine inside this app. Nothing here needs administrator rights.
+        </p>
       </div>
       {hw.notes.length > 0 && (
         <Notice kind="warn" title="Some hardware details could not be read">
@@ -85,7 +89,7 @@ export function Hardware() {
             <p class="small muted">
               Central processing unit
               {cpu.vendor
-                ? `, made by ${MAKER[cpu.vendor]} according to ${cpu.from === "CPUID" ? "CPUID" : "its name, as Windows reports it"}`
+                ? `, made by ${MAKER[cpu.vendor]} according to ${cpu.from === "CPUID" ? "CPUID" : `its name, as ${osName(os)} reports it`}`
                 : hw.cpu.vendor
                   ? `, CPUID vendor ${hw.cpu.vendor}`
                   : ""}
@@ -167,9 +171,9 @@ export function Hardware() {
 
       <section class="panel" aria-labelledby="gpu-h">
         <h2 id="gpu-h">Graphics adapters</h2>
-        {gpuLuids(catalog).length > 0 && (
+        {gpuKeys(catalog).length > 0 && (
           <div class="tiles hw-tiles">
-            {gpuLuids(catalog).map((luid) => {
+            {gpuKeys(catalog).map((luid) => {
               const util = metricById(catalog, `gpu.${luid}.util`);
               return (
                 <Tile
@@ -206,10 +210,11 @@ export function Hardware() {
                   <th scope="row" class="wrap">
                     {prettyName(g.name) || "Unnamed adapter"}
                     <div class="small faint">
-                      {g.vendor} {g.vendorId.toString(16).padStart(4, "0")}:{g.deviceId.toString(16).padStart(4, "0")}, {g.luid}
+                      {g.vendor} {g.vendorId.toString(16).padStart(4, "0")}:{g.deviceId.toString(16).padStart(4, "0")}, {adapterKeyLabel(g.luid)}
+                      {g.driver ? `, driver ${g.driver}` : ""}
                     </div>
                   </th>
-                  <td>{g.software ? "software renderer" : g.integrated ? "integrated" : "discrete"}</td>
+                  <td>{adapterKind(g)}</td>
                   <td>{bytes(g.dedicatedVideoMemory)}</td>
                   <td>{bytes(g.sharedSystemMemory)}</td>
                 </tr>
