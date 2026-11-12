@@ -99,6 +99,26 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Fails in seconds, not after a 15-minute build, when the secret is not the text that
+      # `npx tauri signer generate` wrote into the .key file: base64 of minisign's secret key, whose first
+      # line reads "untrusted comment: rsign encrypted secret key". The usual mistake is the key file's
+      # path, which does not exist on the runner; the public key is the other.
+      - name: The updater's signing key is the .key file's text
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is not set: installed copies could not verify this release."
+            exit 1
+          fi
+          decoded=$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '\r\n' | base64 -d 2>/dev/null || true)
+          case "$decoded" in
+            "untrusted comment:"*"secret key"*) echo "The signing key has the form tauri signer generate writes." ;;
+            *)
+              echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is not the text of the private key that 'npx tauri signer generate' wrote (it may hold the key file's path, or the public key). Set it to the file's contents, for example: gh secret set TAURI_SIGNING_PRIVATE_KEY < \"\$HOME/.tauri/machlume-studio.key\""
+              exit 1
+              ;;
+          esac
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -170,6 +190,26 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Fails in seconds, not after a 15-minute build, when the secret is not the text that
+      # `npx tauri signer generate` wrote into the .key file: base64 of minisign's secret key, whose first
+      # line reads "untrusted comment: rsign encrypted secret key". The usual mistake is the key file's
+      # path, which does not exist on the runner; the public key is the other.
+      - name: The updater's signing key is the .key file's text
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is not set: installed copies could not verify this release."
+            exit 1
+          fi
+          decoded=$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | tr -d '\r\n' | base64 -d 2>/dev/null || true)
+          case "$decoded" in
+            "untrusted comment:"*"secret key"*) echo "The signing key has the form tauri signer generate writes." ;;
+            *)
+              echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is not the text of the private key that 'npx tauri signer generate' wrote (it may hold the key file's path, or the public key). Set it to the file's contents, for example: gh secret set TAURI_SIGNING_PRIVATE_KEY < \"\$HOME/.tauri/machlume-studio.key\""
+              exit 1
+              ;;
+          esac
       # What Tauri v2 needs to build on Debian and Ubuntu (https://v2.tauri.app/start/prerequisites/), and
       # patchelf, which the AppImage bundler uses.
       - name: Tauri's build packages

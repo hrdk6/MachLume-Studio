@@ -440,8 +440,10 @@ release" skips drafts and pre-releases), so publishing the draft is what offers 
   password stay out of the repository. If the private key is lost, installed copies accept no further
   update, and their users must download the next version by hand.
 - **Secrets the release workflow needs** (Settings, Secrets and variables, Actions, in this repository):
-  `TAURI_SIGNING_PRIVATE_KEY` (the `.key` file's text), `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and
-  `RELEASES_TOKEN`, a fine-grained token with Contents read and write on the releases repository only.
+  `TAURI_SIGNING_PRIVATE_KEY` (the `.key` file's text, not its path:
+  `gh secret set TAURI_SIGNING_PRIVATE_KEY < "$HOME/.tauri/machlume-studio.key"` on the PC that holds it),
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and `RELEASES_TOKEN`, a fine-grained token with Contents read and
+  write on the releases repository only. Each build job checks the key's form before it builds.
 - `scripts/updater-manifest.mjs` writes `latest.json` only after checking the installer's signature the
   way the app will (the public key, the file, the version), so a release the app would refuse is never
   drafted.
