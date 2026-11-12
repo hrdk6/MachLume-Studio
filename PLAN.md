@@ -458,7 +458,12 @@ without disturbing it?* Yes, on the development PC:
     - CI on GitHub, on the pull request: the UI checks, the Rust tests on Windows (75 passed, 2 opt-in
       skipped) and on Ubuntu 24.04 (114 passed, 2 opt-in skipped), and clippy on both, all passed.
   - **Not done.**
-    - The release workflow has not run on GitHub; the AppImage is built only there.
+    - The release workflow, run by hand on the branch (2026-11-12), built the Windows installer and, on
+      Ubuntu 22.04, the .deb, the .rpm and the AppImage (111.7 MiB), then stopped when signing them:
+      the secret `TAURI_SIGNING_PRIVATE_KEY` does not hold the .key file's text (it decodes with "Invalid
+      symbol 58, offset 1", as a Windows path would). The owner sets it from the file
+      (`gh secret set TAURI_SIGNING_PRIVATE_KEY < "$HOME/.tauri/machlume-studio.key"`) and runs the
+      workflow again; each build job now checks the key's form first.
     - No profiled Ollama run on Linux yet: Ollama is not installed on the development PC, and this
       session's safety policy blocked running a downloaded Ollama binary. The log parsing is tested on
       Linux-shaped logs and journal output.
