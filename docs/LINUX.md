@@ -25,8 +25,11 @@ one.
 A .deb or .rpm installs system-wide, which needs administrator rights. MachLume Studio never asks for
 them, so it does not install those packages itself (docs/DECISIONS.md, "Updates on Linux").
 
-The .deb recommends `gstreamer1.0-libav`, which plays the first-run film. Without an H.264 decoder the
-app skips the film and shows its still instead; nothing else needs it.
+The AppImage carries GStreamer and its plugins (the media framework WebKitGTK uses), so it plays the
+first-run film on any distribution; it is about 100 MB larger for it. A first build left them out and its
+window stayed blank on a newer distribution, whose plugins did not match the bundled GStreamer. The .deb
+and .rpm use the system's, and the .deb recommends `gstreamer1.0-libav` for the film. Without an H.264
+decoder the app skips the film and shows its still instead; nothing else needs it.
 
 ## What it reads
 

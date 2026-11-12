@@ -210,12 +210,16 @@ jobs:
               exit 1
               ;;
           esac
-      # What Tauri v2 needs to build on Debian and Ubuntu (https://v2.tauri.app/start/prerequisites/), and
-      # patchelf, which the AppImage bundler uses.
+      # What Tauri v2 needs to build on Debian and Ubuntu (https://v2.tauri.app/start/prerequisites/),
+      # patchelf, which the AppImage bundler uses, and GStreamer's plugins, which it copies into the AppImage
+      # (bundleMediaFramework in tauri.linux.conf.json). Without them the AppImage ran WebKitGTK against the
+      # host's plugins, and on a distribution newer than this runner their version differs from the bundled
+      # GStreamer's: no audio sink, and a blank window. The libav plugin also plays the first-run film.
       - name: Tauri's build packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-pulseaudio
       - uses: actions/setup-node@v7
         with:
           node-version: 24

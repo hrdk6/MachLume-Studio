@@ -34,7 +34,7 @@
         }
       },
       "appimage": {
-        "bundleMediaFramework": false,
+        "bundleMediaFramework": true,
         "files": {
           "/usr/share/metainfo/app.machlumestudio.desktop.metainfo.xml": "linux/app.machlumestudio.desktop.metainfo.xml"
         }
